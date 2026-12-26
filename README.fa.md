@@ -6,7 +6,7 @@
 <h3 align="center">فروشگاه دانلود فایل با پنل مدیریت فارسی</h3>
 
 <p align="center">
-  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white">
   <img alt="nginx" src="https://img.shields.io/badge/nginx-SSL-009639?logo=nginx&logoColor=white">
   <img alt="OS" src="https://img.shields.io/badge/Ubuntu%20%7C%20Debian-supported-E95420?logo=ubuntu&logoColor=white">
 </p>
@@ -75,7 +75,7 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 
 ۱. زبان، دامنه، ایمیل اختیاری و اطلاعات حساب مدیر را دریافت می‌کند.
 
-۲. پیش‌نیازهای سیستمیِ نصب‌نشده، nginx و در صورت نیاز Node.js را نصب می‌کند.
+۲. فهرست APT و بسته‌های نصب‌شده را به‌روزرسانی می‌کند (حداکثر هر ۲۴ ساعت یک‌بار) و سپس پیش‌نیازهای لازم، nginx و در صورت نیاز Node.js 24 را نصب می‌کند.
 
 ۳. فایل‌های برنامه را در مسیر `/var/www/apk-store` قرار می‌دهد.
 

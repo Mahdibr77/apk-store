@@ -6,7 +6,7 @@
 <h3 align="center">A self-hosted file download store with a Persian admin panel</h3>
 
 <p align="center">
-  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white">
+  <img alt="Node.js" src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white">
   <img alt="nginx" src="https://img.shields.io/badge/nginx-SSL-009639?logo=nginx&logoColor=white">
   <img alt="OS" src="https://img.shields.io/badge/Ubuntu%20%7C%20Debian-supported-E95420?logo=ubuntu&logoColor=white">
 </p>
@@ -74,7 +74,7 @@ If you leave the domain empty, the site uses the server IP over HTTP. The manage
 ## 🧭 What the installer does
 
 1. Collects the language, domain, optional email and manager account details.
-2. Installs missing system prerequisites, nginx and Node.js when required.
+2. Updates the APT package index and installed packages (at most once every 24 hours), then installs missing prerequisites, nginx and Node.js 24 when required.
 3. Downloads the application into `/var/www/apk-store`.
 4. Installs Node.js dependencies and creates the manager account on a fresh installation.
 5. Creates a restricted Linux service account and the `apk-store` systemd service.

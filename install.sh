@@ -126,10 +126,27 @@ install_node() {
 }
 
 # بسته‌ای که از قبل نصب باشد رد می‌شود؛ فقط بسته‌های ناقص نصب می‌شوند
-pkg_missing() { local m=(); for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || m+=("$p"); done; printf '%s\n' "${m[@]}"; }
+pkg_missing() {
+  local p status
+  for p in "$@"; do
+    status="$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null || true)"
+    [ "$status" = installed ] || printf '%s\n' "$p"
+  done
+}
 
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
+  # Update/upgrade once per 24 hours. Interrupted runs do not write the timestamp.
+  local apt_stamp="/var/lib/apk-store-apt-upgrade.timestamp" now last
+  now="$(date +%s)"
+  last="$(cat "$apt_stamp" 2>/dev/null || echo 0)"
+  if ! [[ "$last" =~ ^[0-9]+$ ]] || [ "$((now - last))" -ge 86400 ] || [ "$last" -gt "$now" ]; then
+    run "$(t "Updating package lists" "Be-rooz kardan-e list-e package-ha")" apt-get update
+    run "$(t "Upgrading installed packages" "Ertegha-ye package-haye nasb-shode")" apt-get upgrade -y
+    printf '%s\n' "$now" >"$apt_stamp"
+  else
+    ok "$(t "APT update/upgrade completed within the last 24 hours; skipped" "APT dar ۲۴ saat gozashte anjam shode; rad shod")"
+  fi
   local missing; missing="$(pkg_missing curl ca-certificates tar openssl nginx)"
   if [ -n "$missing" ]; then
     run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
@@ -139,8 +156,10 @@ install_packages() {
     ok "$(t "nginx and tools already installed" "nginx va abzar-ha ghablan nasb shode")"
   fi
   local major=0
-  command -v node >/dev/null && major="$(node -p 'process.versions.node.split(".")[0]')"
-  if [ "$major" -lt 20 ] || ! command -v npm >/dev/null; then
+  if command -v node >/dev/null 2>&1; then
+    major="$(node -p 'Number(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)"
+  fi
+  if [ "$major" -lt 24 ] || ! command -v npm >/dev/null 2>&1; then
     run "$(t "Installing Node.js 24" "Nasb-e Node.js 24")" install_node
   else
     ok "$(t "Node.js is already installed" "Node.js ghablan nasb shode")"
@@ -165,7 +184,12 @@ get_source() {
 backup() {
   local bk stamp; stamp="$(date +%Y%m%d-%H%M%S)"; bk="/root/apk-store-backup-$stamp.tar.gz"
   [ -n "${BACKUP_DIR:-}" ] && bk="$BACKUP_DIR/backup.tar.gz"
-  (umask 077; tar -C "$DIR" -czf "$bk" data .env)
+  local -a items=()
+  [ -d "$DIR/data" ] && items+=(data)
+  [ -f "$DIR/.env" ] && items+=(.env)
+  [ "${#items[@]}" -gt 0 ] || die "$(t "No data or .env found to back up." "Data ya .env baraye backup peyda nashod.")"
+  mkdir -p "$(dirname "$bk")"
+  (umask 077; tar -C "$DIR" -czf "$bk" "${items[@]}")
   ok "$(t "Backup saved: $bk" "Backup zakhire shod: $bk")"
 }
 
@@ -202,7 +226,16 @@ MAX_FILE_MB=1024
 EOF
     )
   else
-    PORT="$(sed -n 's/^PORT=//p' "$DIR/.env")"; PORT="${PORT:-3000}"
+    local ports
+    ports="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1)"
+    if [ -z "$ports" ]; then
+      PORT=3000
+    elif [[ "$ports" =~ ^[0-9]{1,5}$ ]] && [ "$ports" -ge 1 ] && [ "$ports" -le 65535 ]; then
+      PORT="$ports"
+    else
+      die "$(t "Invalid PORT in $DIR/.env (expected 1-65535)." "PORT dar .env eshtebahe; bayad 1 ta 65535 bashe.")"
+    fi
+    grep -Eq '^SESSION_SECRET=.{24,}$' "$DIR/.env" || die "$(t "SESSION_SECRET is missing or too short in .env." "SESSION_SECRET dar .env vojood nadarad ya kootah ast.")"
   fi
 }
 
@@ -293,6 +326,10 @@ setup_ssl() {
   if [ -n "$DOMAIN" ]; then
     local cb; cb="$(pkg_missing certbot python3-certbot-nginx)"
     if [ -n "$cb" ]; then
+      run "$(t "Refreshing package list for Certbot" "Be-rooz kardan-e list baraye Certbot")" apt-get update
+      cb="$(pkg_missing certbot python3-certbot-nginx)"
+    fi
+    if [ -n "$cb" ]; then
       # shellcheck disable=SC2086
       run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq $cb
     else
@@ -316,7 +353,12 @@ setup_ssl() {
 health_check() {
   local i
   for i in $(seq 1 20); do
-    curl -fs -o /dev/null "http://127.0.0.1:$PORT/" && { ok "$(t "The site is responding" "Site javab mide")"; return; }
+    if curl -fs -o /dev/null "http://127.0.0.1:$PORT/" &&
+       curl -fs -o /dev/null "http://127.0.0.1:$PORT/admin.html" &&
+       curl -fs -o /dev/null "http://127.0.0.1:$PORT/api/apps"; then
+      ok "$(t "Site, admin panel and public API are responding" "Site, panel va API javab midan")"
+      return
+    fi
     sleep 1
   done
   journalctl -u "$SVC" -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
@@ -343,7 +385,12 @@ finish() {
 STATE="${STATE_DIR:-/var/lib/apk-store-install}"
 PIDFILE="$STATE/install.pid"
 
-cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; rm -f "$PIDFILE"; }
+TAILPID=""
+cleanup() {
+  [ -z "$TAILPID" ] || { kill "$TAILPID" 2>/dev/null || true; wait "$TAILPID" 2>/dev/null || true; }
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  rm -f "$PIDFILE"
+}
 
 # اجرای یک مرحله؛ اگر قبلاً انجام شده باشد رد می‌شود
 stage() {
@@ -387,15 +434,34 @@ main() {
   trap '' HUP
   mkdir -p "$STATE"
   # اگر نصب دیگری در حال اجراست، فقط لاگش را نشان بده (و pid آن را پاک نکن)
-  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
-    follow_running; return 0
+  exec 9>"$STATE/install.lock"
+  if ! flock -n 9; then
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+      follow_running
+      return 0
+    fi
+    die "$(t "Another installer process holds the lock. Check $LOG." "Yek nasb-konande dige dar hale ejrast. Log ro check kon: $LOG")"
   fi
   trap cleanup EXIT
   local resuming=0; [ -n "$(ls -A "$STATE" 2>/dev/null)" ] && resuming=1
   if [ "$resuming" -eq 1 ]; then printf '\n--- resumed %s ---\n' "$(date)" >>"$LOG"; else : >"$LOG"; fi
   echo $$ >"$PIDFILE"
   local fresh=1
-  [ -s "$DIR/data/users.json" ] && fresh=0
+  if [ -e "$DIR/data/users.json" ]; then
+    [ -s "$DIR/data/users.json" ] || die "$(t "Existing users.json is empty; refusing to overwrite account data." "users.json khali ast; baraye hefz-e etelaat edame nemidaham.")"
+    command -v python3 >/dev/null 2>&1 || die "$(t "Python 3 is required to validate the existing users file safely." "Baraye barresi-e amn-e users.json, Python 3 lazem ast.")"
+    python3 - "$DIR/data/users.json" <<'PY' || die "$(t "Existing users.json is invalid or has no manager account. Restore a backup before updating." "users.json mojood eshtebahe ya hesab-e modir nadarad; ghabl az update backup ra bargardaan.")"
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    users = json.load(f)
+if not isinstance(users, list) or not any(
+    isinstance(u, dict) and u.get("role") == "manager" and u.get("id") and u.get("hash")
+    for u in users
+):
+    raise SystemExit(1)
+PY
+    fresh=0
+  fi
 
   banner
   if [ -f "$CONF" ]; then
@@ -416,16 +482,19 @@ main() {
   # از اینجا به بعد خروجی در لاگ است؛ اگر ترمینال وصل باشد، همان‌جا دنبال می‌شود
   exec >>"$LOG" 2>&1
   tail -n 0 -f "$LOG" >/dev/tty 2>/dev/null &
-  local tailpid=$!
+  TAILPID=$!
 
   stage prereq "$(t "Prerequisites" "Pish-niaz-ha")" install_packages
   stage app    "$(t "Application" "Barname")"       application_stage
+  # A resumed run may skip the app stage; restore PORT from the preserved .env.
+  write_env
   stage svc    "$(t "Service and permissions" "Service va mojavez-ha")" service_stage
   stage web    "$(t "Web server and SSL" "Web server va SSL")" web_stage
   stage check  "$(t "Final check" "Barresi-ye akhar")" health_check
 
   finish
-  sleep 1; kill "$tailpid" 2>/dev/null || true
+  sleep 1
+  [ -z "$TAILPID" ] || { kill "$TAILPID" 2>/dev/null || true; wait "$TAILPID" 2>/dev/null || true; TAILPID=""; }
   rm -rf "$STATE"   # نصب کامل شد؛ دفعه‌ی بعد به‌عنوان به‌روزرسانی اجرا می‌شود
 }
 

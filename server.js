@@ -47,8 +47,16 @@ function store(file) {
   return {
     arr,
     save() {
-      q = q.then(async () => { const t = file + '.tmp'; await fsp.writeFile(t, JSON.stringify(arr, null, 2)); await fsp.rename(t, file); })
-        .catch(e => console.error('save error', e));
+      // Keep writes serialized, but never turn a failed write into a success.
+      const write = q.catch(() => {}).then(async () => {
+        const tmp = file + '.tmp-' + process.pid;
+        await fsp.writeFile(tmp, JSON.stringify(arr, null, 2), { mode: 0o600 });
+        await fsp.rename(tmp, file);
+      });
+      q = write.catch(e => {
+        console.error('save error (' + path.basename(file) + '):', e);
+        throw e;
+      });
       return q;
     }
   };
@@ -335,7 +343,7 @@ function cleanBanner(input, old) {
 const bannerLive = (b, now) => !!b.active && (!b.startAt || b.startAt <= now) && (!b.endAt || b.endAt > now);
 const bannerPub = b => ({ id: b.id, rev: b.updatedAt || b.createdAt || 0, title: b.title, text: b.text, image: b.image, link: b.link, btnText: b.btnText, newTab: b.newTab, placement: b.placement, dismissible: b.dismissible, width: b.width, height: b.height, mWidth: b.mWidth, mHeight: b.mHeight, fit: b.fit });
 
-if (!fs.existsSync(SETTINGS_FILE)) { settingsDB.arr.push(settings); settingsDB.save(); }
+if (!fs.existsSync(SETTINGS_FILE)) { settingsDB.arr.push(settings); settingsDB.save().catch(e => console.error('initial settings save failed', e)); }
 const rid = () => crypto.randomBytes(6).toString('hex');
 
 // مدیر اولیه (فقط اگر هنوز کاربری وجود ندارد)
@@ -344,7 +352,7 @@ if (!users.length) {
   if (!hash && process.env.ADMIN_PASSWORD) hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12);
   if (!hash) { console.error('برای اولین اجرا ADMIN_USER و ADMIN_PASSWORD را در .env بگذارید.'); process.exit(1); }
   users.push({ id: rid(), username: process.env.ADMIN_USER || 'admin', hash, role: 'manager', ver: 1, createdAt: Date.now() });
-  usersDB.save();
+  usersDB.save().catch(e => console.error('initial manager save failed', e));
 }
 // دسترسی‌های قابل تنظیم برای معاون‌ها (مدیر همیشه همه را دارد)
 const DEF_PERMS = { upload: true, edit: true, delete: false, password: false, template: false, look: false, ads: false, support: false, users: false, texts: false, panel: false, dlbtn: false };
@@ -353,7 +361,7 @@ const cleanPerms = p => { const o = {}; PERM_KEYS.forEach(k => { o[k] = !!(p && 
 const can = (u, k) => u.role === 'manager' || !!(u.perms && u.perms[k]);
 let migrated = false;
 users.forEach(u => { if (u.role === 'deputy' && !u.perms) { u.perms = { ...DEF_PERMS }; migrated = true; } });
-if (migrated) usersDB.save();
+if (migrated) usersDB.save().catch(e => console.error('permission migration save failed', e));
 const DUMMY_HASH = bcrypt.hashSync('dummy-password', 12);
 
 // ---------- توکن ورود ----------
@@ -426,7 +434,7 @@ const ALLOW_ALL = process.env.ALLOW_ALL_TYPES !== 'false';
 const typeOk = e => !!FILE_TYPES[e] || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
 let migApps = false;
 apps.forEach(a => { if (!a.ext) { a.ext = extOf(a.file) || 'apk'; migApps = true; } });
-if (migApps) appsDB.save();
+if (migApps) appsDB.save().catch(e => console.error('app migration save failed', e));
 function imgExt(b) {
   if (b.length > 8 && b[0] === 0x89 && b.slice(1, 4).toString() === 'PNG') return '.png';
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return '.jpg';
@@ -535,6 +543,27 @@ async function handleImageUpload(req, res, dir, urlPrefix, fieldKey) {
 
 // ---------- اپ ----------
 const app = express();
+// Express 4 does not forward rejected async route handlers automatically.
+for (const method of ['get', 'post', 'put', 'delete', 'patch']) {
+  const original = app[method].bind(app);
+  app[method] = function (route, ...handlers) {
+    if (handlers.length) {
+      handlers = handlers.map(handler => {
+        if (typeof handler !== 'function') return handler;
+        return function (req, res, next) {
+          try {
+            const result = handler.call(this, req, res, next);
+            if (result && typeof result.then === 'function') result.catch(next);
+            return result;
+          } catch (error) {
+            return next(error);
+          }
+        };
+      });
+    }
+    return original(route, ...handlers);
+  };
+}
 app.disable('x-powered-by');
 {
   const tp = process.env.TRUST_PROXY;
@@ -643,7 +672,7 @@ app.get('/api/banners', (_req, res) => {
 const clickLimiter = rateLimit({ windowMs: 60e3, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'تعداد درخواست زیاد است.' } });
 app.post('/api/banners/:id/click', clickLimiter, (req, res) => {
   const b = banners.find(x => x.id === req.params.id);
-  if (b && bannerLive(b, Date.now())) { b.clicks = (b.clicks || 0) + 1; bannersDB.save(); }
+  if (b && bannerLive(b, Date.now())) { b.clicks = (b.clicks || 0) + 1; bannersDB.save().catch(e => console.error('banner click save failed', e)); }
   res.sendStatus(204);
 });
 app.get('/api/apps', (_req, res) => {
@@ -676,7 +705,7 @@ app.get('/download/:id', (req, res) => {
   const filePath = path.join(APK_DIR, a.file);
   if (!fs.existsSync(filePath)) return res.status(404).send('فایل روی سرور پیدا نشد.');
   const rg = req.headers.range;
-  if (req.method === 'GET' && (!rg || /^bytes=0-/.test(rg))) { a.downloads = (a.downloads || 0) + 1; appsDB.save(); }
+  if (req.method === 'GET' && (!rg || /^bytes=0-/.test(rg))) { a.downloads = (a.downloads || 0) + 1; appsDB.save().catch(e => console.error('download counter save failed', e)); }
   const ext = a.ext || 'apk';
   const fname = ((a.name + (a.version ? '-' + a.version : '')).replace(/[^\p{L}\p{N}._-]+/gu, '_') || a.id) + '.' + ext;
   res.setHeader('Content-Type', (FILE_TYPES[ext] && FILE_TYPES[ext].mime) || 'application/octet-stream');
