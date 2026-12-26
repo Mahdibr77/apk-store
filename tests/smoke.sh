@@ -115,7 +115,8 @@ code="$(status_code -b "$COOKIE" -H 'Content-Type: application/gzip' --data-bina
 # Change current data, remove the uploaded APK, then restore the saved archive.
 curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' -d '{"siteName":"Changed After Backup"}' "$BASE/api/admin/settings" >/dev/null
 rm "$TMP/uploads/apk/$APP_ID.zip"
-curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.ok||!j.restarting)process.exit(1)})'
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" >"$TMP/restore-response.json"
+node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!j.ok||!j.restarting)process.exit(1)' <"$TMP/restore-response.json"
 
 stop_server
 start_server
