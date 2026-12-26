@@ -228,12 +228,16 @@ EOF
   else
     local ports
     ports="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1)"
-    if [[ "$ports" =~ ^[0-9]{1,5}$ ]] && [ "$ports" -ge 1 ] && [ "$ports" -le 65535 ]; then
+    if [ -z "$ports" ]; then
+      PORT=3000
+    elif [[ "$ports" =~ ^[0-9]{1,5}$ ]] && [ "$ports" -ge 1 ] && [ "$ports" -le 65535 ]; then
       PORT="$ports"
     else
       die "$(t "Invalid PORT in $DIR/.env (expected 1-65535)." "PORT dar .env eshtebahe; bayad 1 ta 65535 bashe.")"
     fi
-    grep -q '^SESSION_SECRET=.{24,}
+    grep -Eq '^SESSION_SECRET=.{24,}$' "$DIR/.env" || die "$(t "SESSION_SECRET is missing or too short in .env." "SESSION_SECRET dar .env vojood nadarad ya kootah ast.")"
+  fi
+}
 
 create_admin() {
   (cd "$DIR" && ADMIN_U="$ADMIN_U" ADMIN_P="$ADMIN_P" node -e '
@@ -443,7 +447,21 @@ main() {
   if [ "$resuming" -eq 1 ]; then printf '\n--- resumed %s ---\n' "$(date)" >>"$LOG"; else : >"$LOG"; fi
   echo $$ >"$PIDFILE"
   local fresh=1
-  [ -s "$DIR/data/users.json" ] && fresh=0
+  if [ -e "$DIR/data/users.json" ]; then
+    [ -s "$DIR/data/users.json" ] || die "$(t "Existing users.json is empty; refusing to overwrite account data." "users.json khali ast; baraye hefz-e etelaat edame nemidaham.")"
+    command -v python3 >/dev/null 2>&1 || die "$(t "Python 3 is required to validate the existing users file safely." "Baraye barresi-e amn-e users.json, Python 3 lazem ast.")"
+    python3 - "$DIR/data/users.json" <<'PY' || die "$(t "Existing users.json is invalid or has no manager account. Restore a backup before updating." "users.json mojood eshtebahe ya hesab-e modir nadarad; ghabl az update backup ra bargardaan.")"
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    users = json.load(f)
+if not isinstance(users, list) or not any(
+    isinstance(u, dict) and u.get("role") == "manager" and u.get("id") and u.get("hash")
+    for u in users
+):
+    raise SystemExit(1)
+PY
+    fresh=0
+  fi
 
   banner
   if [ -f "$CONF" ]; then
