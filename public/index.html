@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1020"><title>فروشگاه فایل</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/style.css?v=303">
+<link rel="stylesheet" href="/templates.css?v=211">
+<link rel="stylesheet" href="/dl-styles.css?v=302">
+</head>
+<body class="store-page">
+<div id="wallpaperLayer" aria-hidden="true" hidden></div>
+<header class="site-header"><a class="brand" href="/"><span class="brand-mark">⬡</span><span id="siteName">فروشگاه فایل</span></a><div class="header-actions"><a id="supportHeaderLink" class="btn ghost sm support-header-link" href="#" target="_blank" rel="noopener noreferrer" hidden>پشتیبانی</a><button type="button" class="btn ghost sm theme-toggle" id="themeToggle" aria-label="تغییر پوسته">☼ تم: سایت</button><a class="admin-link" href="/admin.html">ورود مدیر <span>↗</span></a></div></header>
+<section class="hero wrap-wide"><div class="hero-copy"><span class="eyebrow">DIGITAL LIBRARY</span><h1 id="heroTitle">فایل موردنظرت رو پیدا کن</h1><p id="tagline">دانلود سریع، امن و ساده</p></div><div class="hero-orb" aria-hidden="true"><span></span></div></section>
+<section id="banner-top" class="banner-zone wrap-wide" aria-label="تبلیغات" hidden></section>
+<section class="toolbar wrap-wide"><div class="search-box"><span>⌕</span><input id="q" type="search" placeholder="جستجوی نام فایل..." aria-label="جستجو"></div><select id="t" aria-label="نوع فایل"><option value="">همه‌ی انواع</option></select><span id="count" class="count-label"></span></section>
+<main class="wrap-wide"><div id="list" class="grid"></div><div id="empty" class="empty" hidden><span>⌕</span><strong>چیزی پیدا نشد</strong><p>عبارت جستجو یا فیلتر رو تغییر بده.</p></div></main>
+<section id="banner-bottom" class="banner-zone wrap-wide" aria-label="تبلیغات" hidden></section>
+<footer class="site-footer"><span id="footerText">© تمامی حقوق محفوظ است</span><div class="footer-links"><a id="supportFooterLink" href="#" target="_blank" rel="noopener noreferrer" hidden>پشتیبانی تلگرام</a><a href="/admin.html">مدیریت فروشگاه</a></div></footer>
+
+<a id="supportFab" class="support-fab" href="#" target="_blank" rel="noopener noreferrer" aria-label="پشتیبانی تلگرام" hidden>
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21.9 3.6c.3-.9-.5-1.7-1.4-1.3L2.2 9.4c-1 .4-.9 1.8.1 2.1l4.6 1.4 1.8 5.6c.3.9 1.4 1.1 2 .4l2.7-2.9 4.7 3.4c.8.6 2 .1 2.2-.9l1.6-14.9zM8.6 12.2l9.2-5.7c.2-.1.4.2.2.3l-7.6 7-.3 3.3-1.5-4.9z"/></svg>
+  <span id="supportFabText">پشتیبانی تلگرام</span>
+</a>
+
+<dialog id="pd" class="modal"><div class="modal-icon">🔒</div><h2>این فایل رمز دارد</h2><p id="pdName" class="muted"></p><input id="pdPw" type="password" autocomplete="off" dir="ltr" placeholder="رمز دانلود"><div id="pdMsg" class="msg err"></div><div class="actions"><button id="pdGo" class="btn primary">ادامه دانلود</button><button id="pdCancel" class="btn ghost">انصراف</button></div></dialog>
+
+<dialog id="adModal" class="modal ad-modal">
+  <button id="adCloseX" type="button" class="ad-x" aria-label="بستن تبلیغ" hidden>✕</button>
+  <img id="adImg" class="ad-image" alt="" hidden>
+  <h2 id="adTitle" hidden></h2>
+  <p id="adText" class="ad-text muted" hidden></p>
+  <div id="adTimerNote" class="ad-timer-note" hidden></div>
+  <div id="adActions" class="actions">
+    <a id="adActionBtn" class="btn primary" href="#" hidden>مشاهده</a>
+    <button id="adCloseBtn" type="button" class="btn ghost">بستن</button>
+  </div>
+  <div id="adProgress" class="ad-progress" hidden><i id="adBar"></i></div>
+</dialog>
+
+<script src="/banner.js?v=2" defer></script>
+<script src="/templates.js?v=8" defer></script>
+<script src="/colors.js?v=100" defer></script><script src="/sizes.js?v=306" defer></script>
+<script src="/dl-click.js?v=306" defer></script><script src="/app.js?v=302" defer></script>
+<script src="/txt.js" defer></script>
+</body></html>

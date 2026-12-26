@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تنظیم اندازه‌ها</title>
+<link rel="stylesheet" href="/style.css?v=100"><link rel="stylesheet" href="/sizes-editor.css?v=100"></head>
+<body>
+<div class="se-top">
+  <a class="btn sec sm" href="/admin.html">بازگشت</a>
+  <select id="tpl" aria-label="قالب"></select>
+  <div class="tp-search tp-top"><span aria-hidden="true">🔍</span><input id="tplSearch" type="search" placeholder="جستجوی قالب…" aria-label="جستجوی قالب" autocomplete="off"></div>
+  <select id="device" aria-label="دستگاه"></select><button id="rotate" class="btn sm sec" type="button">⟳ چرخش</button>
+  <div id="results" class="se-tools" hidden></div>
+</div>
+<div id="screen" class="se-screen"><iframe id="frame" title="پیش‌نمایش زنده"></iframe></div>
+<div class="se-fields">
+  <div class="se-tabs"><button class="btn sm primary" data-tab="touch" type="button">✋ لمسی</button><button class="btn sm sec" data-tab="fields" type="button">🎚 اسلایدرها</button><button class="btn sm sec" data-tab="order" type="button">↕ ترتیب</button><button class="btn sm sec" type="button" data-tab="pal">🎨 رنگ قالب</button></div>
+  <div id="touch"></div><div id="fields" hidden></div><div id="pal" class="cl-box" hidden></div><div id="order" hidden></div>
+</div>
+<div class="se-bar"><span id="msg" class="msg"></span><button id="reset" class="btn sm sec" type="button">برگشت به پیش‌فرض</button><button id="save" class="btn sm primary" type="button">✔ اعمال روی سایت</button></div>
+<script src="/templates.js?v=8" defer></script><script src="/colors.js?v=100" defer></script><script src="/sizes.js?v=306" defer></script><script src="/sizes-editor.js?v=306" defer></script>
+<script src="/txt.js" defer></script>
+</body></html>

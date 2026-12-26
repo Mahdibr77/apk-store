@@ -1,0 +1,1090 @@
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var CHUNK = 2 * 1024 * 1024;
+  var allowed = null; // تا رسیدن تنظیمات سرور، محدودیتی در مرورگر اعمال نمی‌شود (سرور خودش بررسی می‌کند)
+  var nf = new Intl.NumberFormat('fa-IR');
+  var fmt = function (b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var PERMS = [['upload', 'آپلود فایل'], ['edit', 'ویرایش فایل'], ['delete', 'حذف فایل'], ['password', 'رمز دانلود'], ['template', 'قالب سایت'], ['look', 'ظاهر، لوگو و فونت'], ['ads', 'تبلیغات و بنر'], ['support', 'پشتیبانی'], ['users', 'مدیریت معاون‌ها'], ['texts', 'ویرایش متن‌ها'], ['panel', 'قالب و لوگوی پنل'], ['dlbtn', 'دکمه‌ی دانلود']];
+  var permBox = function (k) { return document.getElementById('p' + k.charAt(0).toUpperCase() + k.slice(1)); };
+  var can = function (k) { return !!me && (me.role === 'manager' || !!(me.perms && me.perms[k])); };
+  var me = null, resumeTarget = null, udMode = null, edApp = null, pdApp = null;
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+
+  function api(method, url, body) {
+    return fetch(url, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (r.status === 401 && url !== '/api/admin/login') show(false);
+          if (!r.ok) { var e = new Error(j.error || 'خطا'); e.status = r.status; throw e; }
+          return j;
+        });
+      });
+  }
+  function show(ok) {
+    $('dash').hidden = !ok; $('loginBox').hidden = ok;
+    if (!ok) { me = null; return; }
+    $('who').textContent = me.username + ' — ' + (me.role === 'manager' ? 'مدیر' : 'معاون');
+    var sp = ['template', 'look', 'ads', 'support'].filter(can);
+    $('usersPanel').hidden = !can('users');
+    $('settingsPanel').dataset.perms = sp.join(' ');
+    $('settingsPanel').hidden = !sp.length;
+    $('bannersPanel').hidden = !can('ads');
+    $('resetSettings').hidden = sp.length < 4;
+    if (sp.length) loadSettings();
+    if (can('ads')) loadBanners();
+    $('upPanel').hidden = !can('upload');
+    $('pwBox').hidden = !can('password');
+    if (!can('upload')) $('pendPanel').hidden = true;
+    api('GET', '/api/admin/config').then(function (c) { allowed = c.all ? null : c.exts; maxBytes = Number(c.maxBytes) || 0; $('extHint').textContent = c.all ? '(همه‌ی فرمت‌ها)' : '(' + c.exts.join(' · ') + ')'; }).catch(function () {});
+    loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
+  }
+  function enter() { return api('GET', '/api/admin/me').then(function (m) { me = m; show(true); resumeAuthPaused(); }); }
+
+  // ---------- ورود ----------
+  $('loginBtn').onclick = function () {
+    api('POST', '/api/admin/login', { username: $('lu').value, password: $('lp').value })
+      .then(function () { $('lp').value = ''; $('lmsg').textContent = ''; return enter(); })
+      .catch(function (e) { $('lmsg').textContent = e.message; });
+  };
+  $('lp').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('loginBtn').click(); });
+  $('logout').onclick = function () {
+    if (uploads.some(function (u) { return busyState(u.state); }) && !confirm('آپلودهای در حال انجام متوقف می‌شوند (بعداً از «آپلودهای نیمه‌تمام» ادامه می‌دهی). خارج می‌شوی؟')) return;
+    api('POST', '/api/admin/logout').then(function () { dropAllLocal(); show(false); });
+  };
+
+  // ---------- مدیریت آپلودها: همزمان، قابل توقف/ادامه، و ادامه‌ی خودکار بعد از قطع اتصال ----------
+  var uploads = [], creating = false, maxBytes = 0, paintT = null, wl = null, wlBusy = false;
+  var MAX_PARALLEL = 3, MIN_CHUNK = 256 * 1024;
+  var STATE_TEXT = { queued: 'در صف', uploading: 'در حال آپلود', waiting: 'منتظر اتصال', paused: 'متوقف شده', finishing: 'در حال بررسی و انتشار' };
+
+  function msg(text, ok) { var m = $('umsg'); m.className = 'msg ' + (ok ? 'ok' : 'err'); m.textContent = text; }
+  function fmtEta(s) {
+    if (!isFinite(s) || s < 0) return '';
+    s = Math.round(s);
+    if (s < 60) return nf.format(Math.max(1, s)) + ' ثانیه';
+    if (s < 3600) return nf.format(Math.round(s / 60)) + ' دقیقه';
+    var h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+    if (m === 60) { h++; m = 0; }
+    return nf.format(h) + ' ساعت' + (m ? ' و ' + nf.format(m) + ' دقیقه' : '');
+  }
+  function iso(t) { return '\u2066' + t + '\u2069'; } // جلوگیری از به‌هم‌ریختن اعداد انگلیسی در متن راست‌به‌چپ
+  function busyState(st) { return st === 'queued' || st === 'uploading' || st === 'waiting' || st === 'finishing'; }
+
+  // --- کارت زنده‌ی هر آپلود ---
+  function buildCard(u) {
+    var c = el('div', 'active'), top = el('div', 'rowb'), bar = el('div', 'prog'), acts = el('div', 'acts wrap2 mt');
+    u.nName = el('strong', ''); u.nPct = el('span', 'pct', '۰٪');
+    top.appendChild(u.nName); top.appendChild(u.nPct);
+    u.nBar = document.createElement('i'); bar.appendChild(u.nBar);
+    u.nInfo = el('div', 'meta');
+    u.bPause = el('button', 'btn sec sm', '⏸ توقف');
+    u.bResume = el('button', 'btn sm', '▶ ادامه');
+    u.bRetry = el('button', 'btn sec sm', '↻ تلاش مجدد همین الان');
+    u.bCancel = el('button', 'btn danger sm', '✖ لغو کامل');
+    [u.bPause, u.bResume, u.bRetry, u.bCancel].forEach(function (b) { b.type = 'button'; acts.appendChild(b); });
+    u.bPause.onclick = function () { pause(u); };
+    u.bResume.onclick = function () { resume(u); };
+    u.bRetry.onclick = function () { if (u.wake) u.wake(); };
+    u.bCancel.onclick = function () { cancelUpload(u); };
+    c.appendChild(top); c.appendChild(bar); c.appendChild(u.nInfo); c.appendChild(acts);
+    u.card = c; $('queue').appendChild(c);
+  }
+  function infoText(u) {
+    var done = Math.min(u.done, u.total);
+    var info = iso(fmt(done)) + ' از ' + iso(fmt(u.total));
+    if (u.state === 'uploading' && u.speed > 0) {
+      info += ' · ' + iso(fmt(u.speed) + '/s');
+      var eta = fmtEta((u.total - done) / u.speed); if (eta) info += ' · ' + eta + ' مانده';
+    }
+    info += ' · ' + (STATE_TEXT[u.state] || '');
+    if (u.t0) { var sec = Math.round((Date.now() - u.t0) / 1000); info += ' · زمان: ' + nf.format(Math.floor(sec / 60)) + ':' + (sec % 60 < 10 ? '۰' : '') + nf.format(sec % 60); }
+    if (u.note) info += ' · ' + u.note;
+    return info;
+  }
+  function paintCard(u) {
+    var done = Math.min(u.done, u.total), p = u.total ? Math.floor(done / u.total * 100) : 0;
+    u.nName.textContent = (u.replace ? 'جایگزینی: ' : '') + u.name + ' — ' + u.filename;
+    u.nPct.textContent = nf.format(p) + '٪';
+    u.nBar.style.width = p + '%';
+    var left = u.state === 'uploading' && u.speed > 0 ? fmtEta((u.total - done) / u.speed) : '';
+    var sec = u.t0 ? Math.round((Date.now() - u.t0) / 1000) : 0;
+    cells(u.nInfo, [['ارسال‌شده', fmt(done)], ['کل حجم', fmt(u.total)], ['سرعت', u.state === 'uploading' && u.speed > 0 ? fmt(u.speed) + '/s' : '—'],
+      ['باقی‌مانده', left || '—'], ['زمان گذشته', nf.format(Math.floor(sec / 60)) + ':' + (sec % 60 < 10 ? '۰' : '') + nf.format(sec % 60)]],
+      (STATE_TEXT[u.state] || '') + (u.note ? ' · ' + u.note : ''));
+    u.card.className = 'active is-' + u.state + (u.err ? ' is-error' : '');
+    u.bPause.hidden = !(u.state === 'queued' || u.state === 'uploading' || u.state === 'waiting');
+    u.bResume.hidden = u.state !== 'paused';
+    u.bRetry.hidden = u.state !== 'waiting';
+    u.bCancel.hidden = u.state === 'finishing';
+  }
+  function touch(u) { u.dirty = true; if (!paintT) paintT = setTimeout(flush, 100); }
+  function flush() { paintT = null; uploads.forEach(function (u) { if (u.dirty) { u.dirty = false; paintCard(u); } }); summary(); }
+  // هر مقدار در خانه‌ی خودش؛ status خط وضعیت زیر خانه‌هاست
+  function cells(box, list, status) {
+    box.textContent = ''; box.className = 'lx-info';
+    list.forEach(function (p) {
+      var c = el('div', 'lx-cell'), v = el('b', '', p[1]); v.dir = 'auto';
+      c.appendChild(el('span', '', p[0])); c.appendChild(v); box.appendChild(c);
+    });
+    if (status) box.appendChild(el('div', 'lx-status', status));
+  }
+  // خلاصه‌ی زنده‌ی همه‌ی آپلودها
+  function summary() {
+    var box = $('upSum'), done = 0, total = 0, speed = 0, active = 0;
+    uploads.forEach(function (u) { done += Math.min(u.done, u.total); total += u.total; if (u.state === 'uploading') { speed += u.speed; active++; } });
+    box.hidden = !uploads.length;
+    if (!uploads.length) return;
+    cells(box, [['فایل‌ها', nf.format(uploads.length)], ['پیشرفت کل', nf.format(total ? Math.floor(done / total * 100) : 0) + '٪'], ['سرعت کل', active && speed > 0 ? fmt(speed) + '/s' : '—']]);
+    box.classList.add('up-sum');
+  }
+  // زمان و خلاصه حتی وقتی تکه‌ای در راه است هر ثانیه تازه می‌شوند
+  setInterval(function () { uploads.forEach(function (u) { if (u.state === 'uploading') touch(u); }); }, 1000);
+  // با انتخاب فایل، مشخصاتش نشان داده می‌شود و اگر نام خالی باشد پر می‌شود
+  $('apk').addEventListener('change', function () {
+    var f = this.files[0], note = $('pickInfo');
+    note.textContent = f ? '📦 ' + f.name + ' · ' + iso(fmt(f.size)) : '';
+    if (f && !$('n').value.trim()) $('n').value = f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').slice(0, 80);
+  });
+  function setState(u, st, note) { u.state = st; u.note = note || ''; touch(u); wakeSync(); }
+
+  // جلوگیری از خوابیدن صفحه‌ی گوشی در حین آپلود (اگر مرورگر پشتیبانی کند)
+  function wakeSync() {
+    if (!('wakeLock' in navigator)) return;
+    var need = uploads.some(function (u) { return u.state === 'uploading' || u.state === 'waiting' || u.state === 'queued'; });
+    if (need && !wl && !wlBusy && document.visibilityState === 'visible') {
+      wlBusy = true;
+      navigator.wakeLock.request('screen').then(function (l) { wl = l; l.addEventListener('release', function () { wl = null; }); }).catch(function () {}).then(function () { wlBusy = false; });
+    } else if (!need && wl) { var l = wl; wl = null; l.release().catch(function () {}); }
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') wakeSync(); });
+
+  // --- سرعت (میانگین ۶ ثانیه‌ی اخیر) ---
+  function sample(u, done) {
+    var now = Date.now(); u.samples.push([now, done]);
+    while (u.samples.length > 2 && now - u.samples[0][0] > 6000) u.samples.shift();
+    var a = u.samples[0], b = u.samples[u.samples.length - 1], dt = (b[0] - a[0]) / 1000;
+    if (dt >= 1) u.speed = Math.max(0, (b[1] - a[1]) / dt);
+  }
+
+  // --- ارسال یک تکه ---
+  function sendChunk(u, id, blob, offset) {
+    return new Promise(function (resolve) {
+      var x = new XMLHttpRequest(); u.xhr = x;
+      x.open('PUT', '/api/admin/uploads/' + encodeURIComponent(u.sid) + '/chunk?offset=' + offset);
+      x.setRequestHeader('Content-Type', 'application/octet-stream');
+      x.timeout = 120000;
+      x.upload.onprogress = function (e) {
+        if (u.runId !== id || u.xhr !== x) return;
+        u.done = offset + Math.min(e.loaded, blob.size); sample(u, u.done); touch(u);
+      };
+      x.onload = function () { var j = {}; try { j = JSON.parse(x.responseText); } catch (_) {} resolve({ status: x.status, json: j }); };
+      x.onerror = function () { resolve({ status: 0 }); };
+      x.ontimeout = function () { resolve({ status: 0 }); };
+      x.onabort = function () { resolve({ status: -1 }); };
+      x.send(blob);
+    });
+  }
+
+  // --- توقف‌های کنترل‌شده ---
+  function halt(u) { u.runId++; if (u.xhr) { try { u.xhr.abort(); } catch (_) {} } if (u.wake) u.wake(); }
+  function stopWith(u, text) { halt(u); u.err = true; setState(u, 'paused', text); schedule(); }
+  function authPause(u) { halt(u); u.authPaused = true; if (me) show(false); setState(u, 'paused', 'نشست منقضی شد؛ دوباره وارد شوید تا خودکار ادامه پیدا کند'); schedule(); }
+  function removeUpload(u) {
+    halt(u);
+    var i = uploads.indexOf(u); if (i > -1) uploads.splice(i, 1);
+    if (u.card && u.card.parentNode) u.card.parentNode.removeChild(u.card);
+    wakeSync(); schedule();
+  }
+  function dropped(u, text) { removeUpload(u); msg(text, false); loadPending(); }
+  function completed(u) { var n = u.name, rp = u.replace; u.finished = true; removeUpload(u); msg('✅ «' + n + (rp ? '» با موفقیت جایگزین شد.' : '» با موفقیت منتشر شد.'), true); loadApps(); loadPending(); }
+
+  // انتظار قبل از تلاش دوباره؛ با برگشتن اینترنت (رویداد online) یا دکمه‌ی «تلاش مجدد» فوراً ادامه می‌دهد
+  function retryWait(u, id, why) {
+    return new Promise(function (resolve) {
+      if (u.runId !== id) return resolve(false);
+      u.fails++;
+      if (u.fails > 40 && navigator.onLine !== false) { stopWith(u, why + '؛ بعد از چند بار تلاش وصل نشد. «ادامه» را بزنید.'); return resolve(false); }
+      var left = Math.min(30, Math.round(2 * Math.pow(1.5, Math.min(u.fails, 8))));
+      u.samples = []; u.speed = 0; setState(u, 'waiting', why);
+      var finished = false;
+      function end() {
+        if (finished) return; finished = true;
+        clearTimeout(u.timer); u.timer = null; u.wake = null;
+        if (u.runId === id && u.state === 'waiting') { setState(u, 'uploading', ''); resolve(true); } else resolve(false);
+      }
+      u.wake = end;
+      (function tick() {
+        if (finished) return;
+        if (u.runId !== id || u.state !== 'waiting' || left <= 0) return end();
+        u.note = (navigator.onLine === false ? 'اینترنت قطع است' : why) + ' — تلاش بعدی تا ' + nf.format(left) + ' ثانیه';
+        touch(u); left--; u.timer = setTimeout(tick, 1000);
+      })();
+    });
+  }
+
+  // دریافت میزان واقعی دریافت‌شده از سرور
+  async function syncOffset(u, id) {
+    while (u.runId === id) {
+      try {
+        var s = await api('GET', '/api/admin/uploads/' + encodeURIComponent(u.sid));
+        if (u.runId !== id) return false;
+        u.offset = s.received; u.done = s.received; return true;
+      } catch (e) {
+        if (u.runId !== id) return false;
+        if (e.status === 401) { authPause(u); return false; }
+        if (e.status === 404) { dropped(u, 'این آپلود روی سرور پیدا نشد (لغو یا پاک شده است).'); return false; }
+        if (e.status && e.status < 500 && e.status !== 429) { stopWith(u, e.message); return false; }
+        if (!(await retryWait(u, id, 'اتصال برقرار نیست'))) return false;
+      }
+    }
+    return false;
+  }
+
+  async function isPublished(sid) {
+    try { var r = await fetch('/api/apps', { credentials: 'same-origin' }); if (!r.ok) return false; var l = await r.json(); return Array.isArray(l) && l.some(function (a) { return a.id === sid; }); }
+    catch (_) { return false; }
+  }
+
+  async function finishUpload(u, id) {
+    setState(u, 'finishing', '');
+    for (var i = 0; i < 120 && u.runId === id; i++) {
+      try { await api('POST', '/api/admin/uploads/' + encodeURIComponent(u.sid) + '/finish'); if (u.runId === id) completed(u); return; }
+      catch (e) {
+        if (u.runId !== id) return;
+        if (e.status === 401) return authPause(u);
+        if (e.status === 404) { if (await isPublished(u.sid)) return completed(u); return dropped(u, 'آپلود روی سرور پیدا نشد.'); }
+        if (!e.status || e.status === 409 || e.status === 502 || e.status === 503 || e.status === 504) {
+          await sleep(3000); if (u.runId !== id) return;
+          if (await isPublished(u.sid)) return completed(u);
+          continue;
+        }
+        var exists = true; try { await api('GET', '/api/admin/uploads/' + encodeURIComponent(u.sid)); } catch (_) { exists = false; }
+        if (u.runId !== id) return;
+        if (!exists) return dropped(u, e.message);
+        return stopWith(u, e.message);
+      }
+    }
+    if (u.runId === id) stopWith(u, 'انتشار فایل بیش از حد طول کشید؛ بعداً «ادامه» را بزنید.');
+  }
+
+  async function run(u) {
+    var id = ++u.runId;
+    u.t0 = u.t0 || Date.now();
+    u.fails = 0; u.hard = 0; u.c409 = 0; u.samples = []; u.speed = 0; u.err = false;
+    setState(u, 'uploading', '');
+    var live = function () { return u.runId === id; };
+    if (!(await syncOffset(u, id))) return;
+    while (live() && u.offset < u.total) {
+      var size = Math.min(u.chunk, u.total - u.offset);
+      var r = await sendChunk(u, id, u.file.slice(u.offset, u.offset + size), u.offset);
+      if (!live()) return;
+      var j = r.json || {};
+      if (r.status === 200 && Number.isInteger(j.offset)) {
+        u.offset = j.offset; u.done = u.offset; sample(u, u.done);
+        u.fails = 0; u.hard = 0; u.c409 = 0; u.chunk = Math.min(u.chunkCap, u.chunk * 2); touch(u); continue;
+      }
+      if (r.status === 401) return authPause(u);
+      if (r.status === 409) {
+        if (++u.c409 > 40) return stopWith(u, 'همگام‌سازی با سرور ناموفق بود. «ادامه» را بزنید.');
+        await sleep(j.error === 'busy' ? 800 : 150); if (!live()) return;
+        if (!(await syncOffset(u, id))) return;
+        continue;
+      }
+      if (r.status === 413 && u.chunk > MIN_CHUNK) { u.chunk = Math.max(MIN_CHUNK, Math.floor(u.chunk / 2)); u.chunkCap = u.chunk; continue; }
+      if (r.status === 0 || r.status === 408 || r.status === 429 || r.status >= 500) {
+        u.chunk = Math.max(MIN_CHUNK, Math.floor(u.chunk / 2));
+        if (r.status >= 500 && r.status !== 502 && r.status !== 503 && r.status !== 504 && ++u.hard > 5) return stopWith(u, j.error || 'خطای سرور');
+        if (!(await retryWait(u, id, r.status === 0 ? 'اتصال قطع شد' : 'خطای سرور (' + nf.format(r.status) + ')'))) return;
+        continue;
+      }
+      if (r.status === 404) return dropped(u, j.error || 'آپلود روی سرور پیدا نشد.');
+      return stopWith(u, j.error || ('خطا (' + nf.format(r.status) + ')'));
+    }
+    if (!live()) return;
+    await finishUpload(u, id);
+  }
+
+  function schedule() {
+    var running = uploads.filter(function (u) { return u.state === 'uploading' || u.state === 'waiting'; }).length;
+    uploads.slice().forEach(function (u) {
+      if (u.state === 'queued' && running < MAX_PARALLEL) {
+        running++;
+        run(u).catch(function (e) { stopWith(u, (e && e.message) || 'خطای غیرمنتظره'); });
+      }
+    });
+    wakeSync();
+  }
+
+  function pause(u) {
+    if (!(u.state === 'queued' || u.state === 'uploading' || u.state === 'waiting')) return;
+    halt(u); u.err = false; setState(u, 'paused', ''); schedule();
+  }
+  function resume(u) {
+    if (u.state !== 'paused') return;
+    u.authPaused = false; u.err = false; setState(u, 'queued', ''); schedule();
+  }
+  async function cancelUpload(u) {
+    if (u.state === 'finishing' || !confirm('آپلود «' + u.name + '» کاملاً لغو و فایل نیمه‌کاره حذف شود؟')) return;
+    var sid = u.sid; removeUpload(u);
+    try { await api('DELETE', '/api/admin/uploads/' + encodeURIComponent(sid)); } catch (_) {}
+    msg('آپلود لغو شد.', true); loadPending();
+  }
+  function addUpload(o) {
+    var u = { sid: o.sid, replace: !!o.replace, appId: o.appId || null, file: o.file, name: o.name, filename: o.filename, total: o.total, offset: o.offset || 0, done: o.offset || 0,
+      state: 'paused', note: '', runId: 0, fails: 0, hard: 0, c409: 0, chunk: CHUNK, chunkCap: CHUNK, samples: [], speed: 0,
+      xhr: null, timer: null, wake: null, err: false, authPaused: false, dirty: true };
+    uploads.push(u); buildCard(u); touch(u); return u;
+  }
+  function resumeAuthPaused() { uploads.slice().forEach(function (u) { if (u.authPaused && u.state === 'paused') resume(u); }); }
+  function dropAllLocal() { uploads.slice().forEach(removeUpload); }
+
+  window.addEventListener('online', function () { uploads.forEach(function (u) { if (u.wake) u.wake(); }); });
+  window.addEventListener('beforeunload', function (e) {
+    if (uploads.some(function (u) { return busyState(u.state); })) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  $('start').onclick = async function () {
+    if (creating) return;
+    msg('', false);
+    $('pickInfo').textContent = '';
+    var f = $('apk').files[0], ic = $('icon').files[0], name = $('n').value.trim(), ver = $('v').value.trim();
+    if (!name) return msg('نام را وارد کنید.', false);
+    if (!f) return msg('فایل را انتخاب کنید.', false);
+    if (!f.size) return msg('این فایل خالی است.', false);
+    if (maxBytes && f.size > maxBytes) return msg('حجم فایل بیشتر از حد مجاز (' + fmt(maxBytes) + ') است.', false);
+    var fx = (f.name.split('.').pop() || '').toLowerCase();
+    if (!fx || f.name.indexOf('.') < 0) return msg('فایل باید پسوند داشته باشد (مثلاً .zip).', false);
+    if (allowed && allowed.indexOf(fx) < 0) return msg('این نوع فایل مجاز نیست. مجاز: ' + allowed.join(', '), false);
+    if (can('password') && $('pw').value && $('pw').value.length < 4) return msg('رمز دانلود باید حداقل ۴ کاراکتر باشد.', false);
+    if (ic && ic.size > 2 * 1024 * 1024) return msg('آیکون باید حداکثر ۲ مگابایت باشد.', false);
+    creating = true; $('start').disabled = true;
+    try {
+      var s = await api('POST', '/api/admin/uploads', { name: name, version: ver, desc: $('d').value, filename: f.name, total: f.size, password: can('password') ? $('pw').value : '' });
+      if (ic) {
+        var r;
+        try { r = await window.liveFetch('/api/admin/uploads/' + s.id + '/icon', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: ic, credentials: 'same-origin' }); }
+        catch (e) { await api('DELETE', '/api/admin/uploads/' + s.id).catch(function () {}); throw e; }
+        if (!r.ok) { var j = await r.json().catch(function () { return {}; }); await api('DELETE', '/api/admin/uploads/' + s.id).catch(function () {}); throw new Error(j.error || 'خطا در آیکون'); }
+      }
+      // کادر رمز خالی می‌شود؛ رمز را نشان می‌دهیم تا گم نشود
+      var usedPw = can('password') ? $('pw').value : '';
+      $('pwNote').className = 'msg ok'; $('pwNote').textContent = usedPw ? 'رمز «' + name + '»: \u2068' + usedPw + '\u2069 — همین حالا یادداشتش کن.' : '';
+      var u = addUpload({ sid: s.id, file: f, name: name, filename: f.name, total: f.size });
+      ['n', 'v', 'd', 'pw', 'apk', 'icon'].forEach(function (k) { $(k).value = ''; });
+      resume(u); loadPending();
+    } catch (e) { msg(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message, false); }
+    finally { creating = false; $('start').disabled = false; }
+  };
+
+  function loadPending() {
+    if (!can('upload')) return;
+    api('GET', '/api/admin/uploads').then(function (list) {
+      list = list.filter(function (s) { return !uploads.some(function (u) { return u.sid === s.id; }); });
+      $('pendPanel').hidden = !list.length;
+      var box = $('pend'); box.textContent = '';
+      list.forEach(function (s) {
+        var r = el('div', 'row'), g = el('div', 'grow');
+        g.appendChild(el('strong', '', (s.replace ? '🔄 جایگزینی: ' : '') + (s.name + ' ' + (s.version || '')).trim()));
+        var p = Math.floor(s.received / s.total * 100);
+        g.appendChild(el('div', 'meta', s.filename + ' · ' + nf.format(p) + '٪ (' + iso(fmt(s.received)) + ' از ' + iso(fmt(s.total)) + ')' + (me && me.role === 'manager' ? ' · توسط ' + s.owner : '')));
+        var acts = el('div', 'acts');
+        var go = el('button', 'btn sm', '▶ ادامه (انتخاب همان فایل)');
+        go.onclick = function () { resumeTarget = s; $('resumeFile').value = ''; $('resumeFile').click(); };
+        var del = el('button', 'btn danger sm', 'لغو');
+        del.onclick = function () { if (confirm('این آپلود نیمه‌تمام حذف شود؟')) api('DELETE', '/api/admin/uploads/' + s.id).then(loadPending).catch(function (e) { alert(e.message); }); };
+        acts.appendChild(go); acts.appendChild(del);
+        r.appendChild(g); r.appendChild(acts); box.appendChild(r);
+      });
+    }).catch(function () {});
+  }
+  $('resumeFile').onchange = function () {
+    var f = this.files[0], s = resumeTarget; if (!f || !s) return;
+    if (uploads.some(function (u) { return u.sid === s.id; })) return;
+    if (f.size !== s.total) return alert('این فایل با فایل اصلی یکی نیست (حجم اصلی: ' + fmt(s.total) + '). همان فایل قبلی را انتخاب کنید.');
+    if (f.name !== s.filename && !confirm('نام این فایل («' + f.name + '») با فایل اصلی («' + s.filename + '») فرق دارد. مطمئنی همان فایل است؟')) return;
+    var u = addUpload({ sid: s.id, replace: s.replace, appId: s.replaceId || null, file: f, name: s.name, filename: s.filename, total: s.total, offset: s.received });
+    resume(u); loadPending();
+    if (s.replace && edApp && s.replaceId === edApp.id && $('ed').open) watchReplace(u);
+  };
+
+  // ---------- برنامه‌ها ----------
+  // ---------- دیالوگ ویرایش + جایگزینی فایل ----------
+  var replacing = false, edU = null, edWatch = null, edPicked = null, edPend = null, edSaving = false;
+
+  function edMsgSet(text, ok) { var m = $('edMsg'); m.textContent = text || ''; m.hidden = !text; m.className = 'ed-msg' + (ok ? ' ok' : ''); }
+  function pickError(f) {
+    if (!f.size) return 'این فایل خالی است.';
+    if (maxBytes && f.size > maxBytes) return 'حجم فایل بیشتر از حد مجاز (' + fmt(maxBytes) + ') است.';
+    var fx = (f.name.split('.').pop() || '').toLowerCase();
+    if (!fx || f.name.indexOf('.') < 0) return 'فایل باید پسوند داشته باشد (مثلاً .zip).';
+    if (allowed && allowed.indexOf(fx) < 0) return 'این نوع فایل مجاز نیست. مجاز: ' + allowed.join(', ');
+    return '';
+  }
+  function stopWatch() { if (edWatch) { clearInterval(edWatch); edWatch = null; } }
+
+  // همه‌ی ظاهر دیالوگ از روی وضعیت (فایل انتخاب‌شده / آپلود در حال انجام / آپلود نیمه‌تمام) ساخته می‌شود
+  function syncEd() {
+    var u = edU, canPick = !u && !edPend && !replacing;
+    $('edPick').hidden = !canPick;
+    $('edPendBox').hidden = !(edPend && !u);
+    $('edProg').hidden = !u;
+    $('edDrop').hidden = !!edPicked;
+    $('edNew').hidden = !edPicked;
+    ['edName', 'edVer', 'edDesc'].forEach(function (id) { $(id).disabled = !!u || replacing || edSaving; });
+    if (edPend && !u) {
+      var pp = edPend.total ? Math.floor(edPend.received / edPend.total * 100) : 0;
+      $('edPendInfo').textContent = iso(edPend.filename) + ' · ' + nf.format(pp) + '٪ (' + iso(fmt(edPend.received)) + ' از ' + iso(fmt(edPend.total)) + ')';
+    }
+    var label = 'ذخیره تغییرات', dis = false, busy = false, pct = 0;
+    if (u) {
+      var done = Math.min(u.done, u.total); pct = u.total ? Math.floor(done / u.total * 100) : 0;
+      if (u.finished) { label = '✅ جایگزین شد'; dis = true; busy = true; pct = 100; }
+      else if (u.state === 'paused') label = '▶ ادامه‌ی آپلود (' + nf.format(pct) + '٪)';
+      else if (u.state === 'finishing') { label = 'در حال بررسی و انتشار…'; dis = true; busy = true; pct = 100; }
+      else if (u.state === 'waiting') { label = 'منتظر اتصال… ' + nf.format(pct) + '٪'; dis = true; busy = true; }
+      else if (u.state === 'queued') { label = 'در صف آپلود…'; dis = true; busy = true; }
+      else { label = 'در حال آپلود… ' + nf.format(pct) + '٪'; dis = true; busy = true; }
+      paintEdProg(u);
+    } else if (replacing) { label = 'در حال آماده‌سازی…'; dis = true; busy = true; }
+    else if (edSaving) { label = 'در حال ذخیره…'; dis = true; busy = true; }
+    else if (edPicked) label = '⬆ آپلود و جایگزینی';
+    $('edSaveT').textContent = label;
+    $('edSave').disabled = dis;
+    $('edSave').classList.toggle('is-busy', busy);
+    $('edSave').classList.toggle('is-upload', !!edPicked && !u);
+    $('edSave').style.setProperty('--p', busy ? pct + '%' : '0%');
+  }
+  function paintEdProg(u) {
+    var done = Math.min(u.done, u.total), p = u.total ? Math.floor(done / u.total * 100) : 0;
+    $('edPName').textContent = u.filename; $('edPct').textContent = nf.format(p) + '٪'; $('edBar').style.width = p + '%';
+    $('edInfo').textContent = infoText(u);
+    $('edProg').className = 'ed-prog is-' + u.state + (u.err ? ' is-error' : '');
+    $('edPPause').hidden = !(u.state === 'queued' || u.state === 'uploading' || u.state === 'waiting');
+    $('edPResume').hidden = u.state !== 'paused';
+    $('edPCancel').hidden = u.state === 'finishing' || !!u.finished;
+  }
+
+  function openEd(a) {
+    edApp = a; edPicked = null; edPend = null; replacing = false; edSaving = false; stopWatch(); edU = null;
+    $('edTitle').textContent = 'ویرایش «' + a.name + '»';
+    $('edName').value = a.name || ''; $('edVer').value = a.version || ''; $('edDesc').value = a.desc || '';
+    $('edFile').value = ''; $('edIcon').value = ''; $('edWarn').hidden = true;
+    $('edCur').textContent = 'فایل فعلی: ' + (a.ext || 'file').toUpperCase() + ' · ' + iso(fmt(a.size)) + ' · ' + nf.format(a.downloads || 0) + ' دانلود';
+    $('edReplace').hidden = !can('upload');
+    edMsgSet('');
+    var live = uploads.filter(function (u) { return u.replace && u.appId === a.id && !u.finished; })[0];
+    syncEd();
+    $('ed').showModal();
+    if (live) watchReplace(live); else if (can('upload')) findPend(a);
+  }
+  // آیا برای این برنامه یک جایگزینی نیمه‌تمام (مثلاً بعد از رفرش صفحه) روی سرور مانده است؟
+  async function findPend(a) {
+    try {
+      var list = await api('GET', '/api/admin/uploads');
+      if (edApp !== a || !$('ed').open || edU) return;
+      edPend = list.filter(function (s) { return s.replace && s.replaceId === a.id && !uploads.some(function (u) { return u.sid === s.id; }); })[0] || null;
+      syncEd();
+    } catch (_) {}
+  }
+  function closeEd() { $('ed').close(); }
+  $('edCancel').onclick = closeEd; $('edX').onclick = closeEd;
+  $('ed').addEventListener('close', function () {
+    var u = edU; stopWatch();
+    if (u && uploads.indexOf(u) > -1 && !u.finished) msg('آپلود جایگزینی در پس‌زمینه ادامه دارد؛ پیشرفتش را در «صف آپلود» بالای صفحه ببین.', true);
+  });
+
+  // انتخاب فایل (با کلیک یا کشیدن و رها کردن)
+  function setPicked(f) {
+    edPicked = null; edMsgSet(''); $('edWarn').hidden = true;
+    if (f) {
+      var er = pickError(f);
+      if (er) { $('edFile').value = ''; edMsgSet(er); }
+      else {
+        edPicked = f;
+        $('edNewName').textContent = f.name; $('edNewMeta').textContent = iso(fmt(f.size));
+        var nx = (f.name.split('.').pop() || '').toLowerCase(), cx = edApp && (edApp.ext || '').toLowerCase();
+        if (cx && nx !== cx) { $('edWarn').textContent = '⚠️ پسوند فایل جدید (.' + nx + ') با فایل فعلی (.' + cx + ') فرق دارد؛ نوع فایل در سایت هم تغییر می‌کند.'; $('edWarn').hidden = false; }
+      }
+    } else { $('edFile').value = ''; }
+    syncEd();
+  }
+  $('edFile').addEventListener('change', function () { setPicked($('edFile').files[0] || null); });
+  $('edClear').onclick = function () { setPicked(null); };
+  (function () {
+    var dz = $('edDrop'), dlg = $('ed');
+    ['dragenter', 'dragover'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('drag'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('drag'); }); });
+    // رها کردن فایل بیرون از کادر نباید مرورگر را به خود فایل ببرد
+    ['dragover', 'drop'].forEach(function (ev) { dlg.addEventListener(ev, function (e) { e.preventDefault(); }); });
+    dz.addEventListener('drop', function (e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      try { var dt = new DataTransfer(); dt.items.add(f); $('edFile').files = dt.files; } catch (_) {}
+      setPicked(f);
+    });
+  })();
+
+  // دکمه‌ی اصلی: بسته به وضعیت یکی از این کارها را می‌کند
+  $('edSave').onclick = function () {
+    if (!edApp) return;
+    if (edU) { if (edU.state === 'paused') resume(edU); return; }
+    if (edPicked && can('upload')) return startReplace();
+    saveMeta();
+  };
+  function saveMeta() {
+    var name = $('edName').value.trim();
+    if (!name) { edMsgSet('نام الزامی است.'); $('edName').focus(); return; }
+    edMsgSet(''); edSaving = true; syncEd();
+    var app = edApp;
+    api('PUT', '/api/admin/apps/' + app.id, { name: name, version: $('edVer').value.trim(), desc: $('edDesc').value })
+      .then(function () { edSaving = false; if (edApp === app && $('ed').open) $('ed').close(); loadApps(); })
+      .catch(function (e) { edSaving = false; edMsgSet(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message); syncEd(); });
+  }
+
+  // آپلود نیمه‌تمامِ قبلیِ همین برنامه
+  $('edPendResume').onclick = function () { if (edPend) { resumeTarget = edPend; $('resumeFile').value = ''; $('resumeFile').click(); } };
+  $('edPendCancel').onclick = function () {
+    if (!edPend || !confirm('جایگزینی نیمه‌تمام قبلی حذف شود تا با فایل جدید شروع کنی؟')) return;
+    var s = edPend;
+    api('DELETE', '/api/admin/uploads/' + s.id).then(function () { edPend = null; loadPending(); syncEd(); edMsgSet('جایگزینی قبلی لغو شد؛ حالا فایل جدید را انتخاب کن.', true); })
+      .catch(function (e) { edMsgSet(e.message); });
+  };
+
+  // کنترل آپلود در حال انجام (داخل همین دیالوگ)
+  $('edPPause').onclick = function () { if (edU) { pause(edU); syncEd(); } };
+  $('edPResume').onclick = function () { if (edU) { resume(edU); syncEd(); } };
+  $('edPCancel').onclick = function () { if (edU) cancelUpload(edU); };
+
+  function watchReplace(u) {
+    stopWatch(); edU = u; edPend = null; edPicked = null; $('edFile').value = ''; $('edWarn').hidden = true; edMsgSet('');
+    syncEd();
+    try { $('edProg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+    edWatch = setInterval(function () {
+      if (u.finished) {
+        stopWatch(); syncEd(); $('edBar').style.width = '100%'; $('edPct').textContent = '۱۰۰٪';
+        $('edInfo').textContent = '✅ فایل با موفقیت جایگزین شد.'; edMsgSet('✅ فایل با موفقیت جایگزین شد.', true);
+        setTimeout(function () { if (edU === u && $('ed').open) $('ed').close(); }, 1400);
+        return;
+      }
+      if (uploads.indexOf(u) < 0) { stopWatch(); edU = null; syncEd(); edMsgSet('آپلود لغو شد یا روی سرور پیدا نشد.'); return; }
+      syncEd();
+    }, 250);
+  }
+
+  async function startReplace() {
+    if (replacing || edU || !edApp || !edPicked) return;
+    var f = edPicked, app = edApp, name = $('edName').value.trim(), ic = $('edIcon').files[0];
+    edMsgSet('');
+    if (!name) { edMsgSet('نام الزامی است.'); $('edName').focus(); return; }
+    var er = pickError(f); if (er) return edMsgSet(er);
+    if (ic && ic.size > 2 * 1024 * 1024) return edMsgSet('آیکون باید حداکثر ۲ مگابایت باشد.');
+    replacing = true; syncEd();
+    try {
+      var s = await api('POST', '/api/admin/uploads', { name: name, version: $('edVer').value.trim(), desc: $('edDesc').value, filename: f.name, total: f.size, replaceId: app.id });
+      if (ic) {
+        var r;
+        try { r = await window.liveFetch('/api/admin/uploads/' + s.id + '/icon', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: ic, credentials: 'same-origin' }); }
+        catch (e) { await api('DELETE', '/api/admin/uploads/' + s.id).catch(function () {}); throw e; }
+        if (!r.ok) { var j = await r.json().catch(function () { return {}; }); await api('DELETE', '/api/admin/uploads/' + s.id).catch(function () {}); throw new Error(j.error || 'خطا در آیکون'); }
+      }
+      var u = addUpload({ sid: s.id, replace: true, appId: app.id, file: f, name: name, filename: f.name, total: f.size });
+      resume(u); loadPending();
+      if (edApp === app && $('ed').open) watchReplace(u);
+    } catch (e) {
+      if (edApp !== app || !$('ed').open) return;
+      edMsgSet(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message);
+      if (e.status === 409) await findPend(app);   // همین الان نشان می‌دهیم کدام جایگزینی نیمه‌تمام جلوی کار را گرفته
+    } finally { replacing = false; if ($('ed').open) syncEd(); }
+  }
+
+  function loadApps() {
+    fetch('/api/apps').then(function (r) { if (!r.ok) throw new Error('خطا در دریافت لیست فایل‌ها'); return r.json(); }).then(function (list) {
+      var box = $('rows'); box.textContent = '';
+      if (!list.length) box.appendChild(el('div', 'meta', 'هنوز برنامه‌ای منتشر نشده است.'));
+      list.forEach(function (a) {
+        var r = el('div', 'row'), ic;
+        if (a.icon) { ic = el('img', 'ic'); ic.src = a.icon; ic.alt = ''; if (a.iconBg) ic.style.backgroundColor = a.iconBg; } else ic = el('div', 'ic', a.name.charAt(0).toUpperCase());
+        var g = el('div', 'grow'); g.appendChild(el('strong', '', a.name));
+        // هر مشخصه در خانه‌ی خودش با عنوان، تا قاطی نشود
+        var info = el('div', 'fm-info');
+        [['نوع', (a.ext || 'file').toUpperCase()], ['نسخه', a.version || '—'], ['حجم', fmt(a.size)], ['دانلود', nf.format(a.downloads)], ['رمز', a.locked ? '🔒 دارد' : 'ندارد']].forEach(function (p) {
+          var c = el('div', 'fm-cell'), v = el('b', '', p[1]); v.dir = 'auto';
+          c.appendChild(el('span', '', p[0])); c.appendChild(v); info.appendChild(c);
+        });
+        var acts = el('div', 'acts');
+        if (can('edit')) {
+          var ed = el('button', 'btn sec sm', 'ویرایش');
+          ed.onclick = function () { openEd(a); };
+          acts.appendChild(ed);
+        }
+        if (can('password')) { var pb = el('button', 'btn sec sm', a.locked ? '🔒 تغییر/حذف رمز' : '🔓 گذاشتن رمز'); pb.onclick = function () { openPd(a); }; acts.appendChild(pb); }
+        if (can('delete')) {
+          var del = el('button', 'btn danger sm', 'حذف');
+          del.onclick = function () { if (confirm('«' + a.name + '» و فایل آن برای همیشه حذف شود؟')) api('DELETE', '/api/admin/apps/' + a.id).then(loadApps).catch(function (e) { alert(e.message); }); };
+          acts.appendChild(del);
+        }
+        r.classList.add('fm-row'); r.appendChild(ic); r.appendChild(g); r.appendChild(info); r.appendChild(acts); box.appendChild(r);
+      });
+    }).catch(function (e) { $('rows').textContent = e.message; });
+  }
+
+  // ---------- کاربران (فقط مدیر) ----------
+  function loadUsers() {
+    api('GET', '/api/admin/users').then(function (list) {
+      var box = $('urows'); box.textContent = '';
+      list.forEach(function (u) {
+        var r = el('div', 'row'), g = el('div', 'grow');
+        var t = el('strong', '', u.username); g.appendChild(t);
+        g.appendChild(el('span', 'badge' + (u.role === 'manager' ? ' m' : ''), u.role === 'manager' ? 'مدیر' : 'معاون'));
+        if (me && u.id === me.id) g.appendChild(el('span', 'badge', 'شما'));
+        if (u.role !== 'manager') {
+          var pm = el('div', 'perms'); pm.appendChild(el('strong', '', 'دسترسی:'));
+          PERMS.forEach(function (pk) {
+            var lb = el('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!(u.perms && u.perms[pk[0]]); cb.disabled = !can(pk[0]) || u.id === me.id;
+            cb.onchange = function () {
+              var np = Object.assign({}, u.perms); np[pk[0]] = cb.checked;
+              api('PUT', '/api/admin/users/' + u.id, { perms: np }).then(function (r) { u.perms = r.perms; })
+                .catch(function (e) { cb.checked = !cb.checked; alert(e.message); });
+            };
+            lb.appendChild(cb); lb.appendChild(document.createTextNode(pk[1])); pm.appendChild(lb);
+          });
+          r.appendChild(g); r.appendChild(pm);
+        } else r.appendChild(g);
+        var acts = el('div', 'acts');
+        var ed = el('button', 'btn sec sm', 'تغییر نام کاربری / رمز');
+        ed.onclick = function () { openUD({ type: 'edit', user: u }); };
+        acts.appendChild(ed);
+        if (u.role !== 'manager') {
+          var del = el('button', 'btn danger sm', 'حذف');
+          del.onclick = function () { if (confirm('معاون «' + u.username + '» حذف شود؟')) api('DELETE', '/api/admin/users/' + u.id).then(loadUsers).catch(function (e) { alert(e.message); }); };
+          acts.appendChild(del);
+        }
+        r.appendChild(acts); box.appendChild(r);
+      });
+    }).catch(function () {});
+  }
+  function openUD(mode) {
+    udMode = mode;
+    $('udTitle').textContent = mode.type === 'add' ? 'افزودن معاون' : 'ویرایش «' + mode.user.username + '»';
+    $('uu').value = mode.type === 'add' ? '' : mode.user.username; $('up2').value = '';
+    $('upl').textContent = mode.type === 'add' ? 'رمز عبور (حداقل ۸ کاراکتر)' : 'رمز جدید (خالی = بدون تغییر)';
+    $('udPerms').hidden = mode.type === 'edit' && mode.user.role === 'manager';
+    var perms = mode.type === 'add' ? { upload: true, edit: true, delete: false, password: false } : (mode.user.perms || {});
+    PERMS.forEach(function (p) { var c = permBox(p[0]); c.checked = !!perms[p[0]]; c.disabled = !can(p[0]); });
+    $('pAll').checked = false;
+    $('pAll').onchange = function () { var on = this.checked; PERMS.forEach(function (p) { var c = permBox(p[0]); if (!c.disabled) c.checked = on; }); };
+    $('udMsg').textContent = ''; $('up2').type = 'password'; $('up2Note').textContent = ''; $('ud').showModal();
+  }
+  $('addDep').onclick = function () { openUD({ type: 'add' }); };
+  $('udCancel').onclick = function () { $('ud').close(); };
+  $('udSave').onclick = function () {
+    var body = { username: $('uu').value.trim() }, pw = $('up2').value;
+    if (pw || udMode.type === 'add') body.password = pw;
+    if (udMode.type === 'add' || udMode.user.role !== 'manager') { body.perms = {}; PERMS.forEach(function (p) { body.perms[p[0]] = permBox(p[0]).checked; }); }
+    var req = udMode.type === 'add' ? api('POST', '/api/admin/users', body) : api('PUT', '/api/admin/users/' + udMode.user.id, body);
+    req.then(function (u) {
+      $('ud').close();
+      if (udMode.type === 'edit' && me && u.id === me.id) { me.username = u.username; $('who').textContent = me.username + ' — مدیر'; }
+      loadUsers();
+    }).catch(function (e) { $('udMsg').textContent = e.message; });
+  };
+
+  // ---------- تنظیمات ظاهر، پشتیبانی تلگرام و تبلیغات (فقط مدیر اصلی) ----------
+  var settingKeys = [
+    'siteName','tagline','footer','panelVersion','theme','logoImage','logoSymbol','logoFit','primary','secondary','background','surface','text','muted',
+    'wallpaper','wallpaperOpacity','wallpaperBlur','blur','radius','density','glass','font','contentWidth','cardStyle','motion','shadow','template',
+    'supportEnabled','supportTelegram','supportLabel','supportPosition',
+    'adEnabled','adDuration','adCloseMode','adFrequency','adTitle','adText','adImage','adBtnText','adLink','adNewTab'
+  ];
+  function readSettingsForm() {
+    var out = {};
+    settingKeys.forEach(function (k) {
+      var id = 's' + k.charAt(0).toUpperCase() + k.slice(1), node = $(id);
+      if (!node) return;
+      out[k] = node.type === 'checkbox' ? node.checked : ((node.type === 'range' || node.type === 'number') ? Number(node.value) : node.value);
+    });
+    return out;
+  }
+  function fillSettingsForm(s) {
+    settingKeys.forEach(function (k) {
+      var id = 's' + k.charAt(0).toUpperCase() + k.slice(1), node = $(id);
+      if (!node || s[k] === undefined) return;
+      if (node.type === 'checkbox') node.checked = !!s[k];
+      else node.value = s[k];
+    });
+    paintLogo();
+    if (typeof s.panelVersion === 'string') window.dispatchEvent(new CustomEvent('panel-version', { detail: s.panelVersion }));
+    $('sBlurVal').textContent = $('sBlur').value;
+    $('sWallpaperOpacityVal').textContent = $('sWallpaperOpacity').value;
+    $('sWallpaperBlurVal').textContent = $('sWallpaperBlur').value;
+    $('sRadiusVal').textContent = $('sRadius').value;
+    $('sContentWidthVal').textContent = $('sContentWidth').value;
+  }
+  // ---------- گالری قالب‌ها ----------
+  function tplThumb(t) {
+    var p = t.preset, w = el('div', 'tpl-thumb'), mk = function (cls, st) { var d = el('div', cls); Object.keys(st || {}).forEach(function (k) { d.style[k] = st[k]; }); return d; };
+    w.style.background = p.background; w.style.color = p.text;
+    var line = 'color-mix(in srgb,' + p.text + ' 14%,transparent)', grad = 'linear-gradient(135deg,' + p.primary + ',' + p.secondary + ')', rad = Math.max(3, Math.round(p.radius / 3.2)) + 'px';
+    if (t.fx === 'aurora') w.style.background = 'radial-gradient(60% 70% at 20% 20%,' + p.primary + '99,transparent),radial-gradient(60% 70% at 85% 15%,' + p.secondary + '88,transparent),' + p.background;
+    if (t.fx === 'neon') w.style.boxShadow = 'inset 0 0 30px ' + p.primary + '22';
+    var head = mk('th-head'); head.appendChild(mk('th-dot', { background: t.fx === 'line' ? p.text : grad }));
+    head.appendChild(mk('th-line', { width: '34%', background: p.text })); w.appendChild(head);
+    w.appendChild(mk('th-title', { background: t.fx === 'aurora' ? 'linear-gradient(90deg,' + p.text + ',' + p.secondary + ')' : p.text, boxShadow: t.fx === 'brutal' ? '2px 2px 0 ' + p.secondary : (t.fx === 'neon' ? '0 0 8px ' + p.primary : 'none') }));
+    var count = t.layout === 'list' ? 3 : (t.layout === 'bento' ? 5 : 3), body = mk('th-body ' + t.layout);
+    for (var i = 0; i < count; i++) {
+      var tile = mk('th-tile', { borderRadius: rad });
+      if (t.fx === 'glass') { tile.style.background = 'color-mix(in srgb,' + p.surface + ' 88%,transparent)'; tile.style.border = '1px solid ' + line; }
+      else if (t.fx === 'flat') { tile.style.borderBottom = '1px solid ' + line; tile.style.borderRadius = '0'; }
+      else if (t.fx === 'line') { tile.style.borderBottom = '1px solid ' + p.text; tile.style.borderRadius = '0'; }
+      else if (t.fx === 'elev') { tile.style.background = p.surface; tile.style.boxShadow = '0 1px 3px rgba(0,0,0,.28)'; tile.style.borderRadius = '9px'; }
+      else if (t.fx === 'neon') { tile.style.border = '1px solid ' + p.primary + 'aa'; tile.style.boxShadow = '0 0 8px ' + p.primary + '55'; tile.style.background = p.surface; }
+      else if (t.fx === 'aurora') { tile.style.background = 'rgba(255,255,255,.10)'; tile.style.border = '1px solid rgba(255,255,255,.2)'; }
+      else if (t.fx === 'brutal') { tile.style.background = i % 3 === 0 ? p.secondary + '88' : p.surface; tile.style.border = '2px solid ' + p.text; tile.style.boxShadow = '3px 3px 0 ' + p.text; tile.style.borderRadius = '6px'; }
+      else if (t.fx === 'tiles') {
+        tile.style.background = i === 0 ? 'linear-gradient(145deg,' + p.primary + 'aa,' + p.secondary + '88)' : (i % 2 ? p.primary + '33' : p.secondary + '30'); tile.style.border = '0';
+        if (i === 0) { tile.style.gridColumn = 'span 2'; tile.style.gridRow = 'span 2'; } else if (i === 3) tile.style.gridColumn = 'span 2';
+      }
+      tile.appendChild(mk('th-ic', { background: t.fx === 'line' ? p.text : grad, borderRadius: t.fx === 'flat' ? '35%' : (t.fx === 'brutal' ? '4px' : '5px') }));
+      var bars = mk('th-bars'); bars.appendChild(mk('th-line', { background: p.text, width: '80%' })); bars.appendChild(mk('th-line', { background: p.muted, width: '55%' })); tile.appendChild(bars);
+      if (t.layout === 'list') tile.appendChild(mk('th-pill', { background: t.fx === 'line' ? 'transparent' : p.primary + '44', border: t.fx === 'line' ? '1px solid ' + p.text : '0' }));
+      body.appendChild(tile);
+    }
+    w.appendChild(body); return w;
+  }
+  // پیش‌نمایش قالب داخل قاب گوشی
+  function phonePreview(t) {
+    var sizes = [['آیفون', 390, 844], ['اندروید', 360, 800], ['آیفون کوچک', 375, 667]], now = sizes[0];
+    var dlg = el('dialog', 'phone-dlg'), bar = el('div', 'phone-bar'), screen = el('div', 'phone-screen'), frame = el('iframe');
+    frame.title = 'پیش‌نمایش موبایل قالب ' + t.name; frame.src = '/?tplpreview=' + t.key;
+    function fit() {
+      var k = Math.min(1, (window.innerWidth - 50) / now[1], (window.innerHeight - 170) / now[2]);
+      frame.style.width = now[1] + 'px'; frame.style.height = now[2] + 'px'; frame.style.transform = 'scale(' + k + ')';
+      screen.style.width = now[1] * k + 'px'; screen.style.height = now[2] * k + 'px';
+    }
+    sizes.forEach(function (s) {
+      var b = el('button', 'btn sm ' + (s === now ? 'primary' : 'sec'), s[0]); b.type = 'button';
+      b.onclick = function () {
+        now = s; fit();
+        Array.from(bar.children).forEach(function (x) { if (x !== close) x.className = 'btn sm ' + (x === b ? 'primary' : 'sec'); });
+      };
+      bar.appendChild(b);
+    });
+    var close = el('button', 'btn sm danger', '✕ بستن'); close.type = 'button'; close.onclick = function () { dlg.close(); }; bar.appendChild(close);
+    screen.appendChild(frame); dlg.append(bar, el('strong', '', t.name), screen); document.body.appendChild(dlg);
+    window.addEventListener('resize', fit);
+    dlg.onclose = function () { window.removeEventListener('resize', fit); dlg.remove(); };
+    fit(); dlg.showModal();
+  }
+  function renderTplGallery() {
+    var box = $('tplGallery'), cur = $('sTemplate').value || 'classic'; box.textContent = '';
+    window.SiteTemplates.list.forEach(function (t) {
+      var c = el('div', 'tpl-card' + (t.key === cur ? ' on' : '')), acts = el('div', 'acts');
+      c.appendChild(tplThumb(t));
+      var h = el('h4', '', t.emoji + ' ' + t.name); h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'tpl-on', '✓ انتخاب‌شده'));
+      c.appendChild(h); c.appendChild(el('div', 'tpl-tags', t.tags)); c.appendChild(el('p', '', t.desc));
+      var use = el('button', 'btn sm', t.key === cur ? 'اعمال دوباره‌ی رنگ‌های قالب' : '✔ انتخاب این قالب'); use.type = 'button';
+      use.onclick = function () { applyTemplate(t.key); };
+      var pv = el('a', 'btn sec sm', '👁 پیش‌نمایش'); pv.href = '/?tplpreview=' + t.key; pv.target = '_blank'; pv.rel = 'noopener';
+      var mob = el('button', 'btn sec sm', '📱 موبایل'); mob.type = 'button';
+      mob.onclick = function () { phonePreview(t); };
+      acts.appendChild(use); acts.appendChild(pv); acts.appendChild(mob); c.appendChild(acts); box.appendChild(c);
+    });
+  }
+  function applyTemplate(key) {
+    var t = window.SiteTemplates.get(key); if (!t) return;
+    fillSettingsForm(Object.assign({}, t.preset, { template: key }));
+    $('sTemplate').value = key; renderTplGallery();
+    var m = $('tplMsg'); m.className = 'msg ok'; m.textContent = 'قالب «' + t.name + '» روی فرم اعمال شد. برای فعال شدن برای مشتری‌ها «ذخیره تنظیمات» را بزن (رنگ‌ها و گوشه‌ها را همین پایین می‌توانی تغییر بدهی).';
+  }
+
+  // ---------- فونت فارسی: انتخاب + کتابخانه‌ی فونت‌های آپلودشده ----------
+  var fontList = [];
+  var BUILTIN_FONTS = [
+    ['vazirmatn', 'وزیرمتن (پیش‌فرض)', 'Vazirmatn, Vazir, Tahoma, Arial, sans-serif'], ['tahoma', 'Tahoma', 'Tahoma, Arial, sans-serif'],
+    ['system', 'فونت خود دستگاه', 'system-ui, -apple-system, "Segoe UI", sans-serif'], ['sahel', 'ساحل (Sahel)', 'Sahel, "Sahel FD", Tahoma, sans-serif'],
+    ['shabnam', 'شبنم (Shabnam)', 'Shabnam, "Shabnam FD", Tahoma, sans-serif'], ['samim', 'صمیم (Samim)', 'Samim, "Samim FD", Tahoma, sans-serif'],
+    ['yekan', 'یکان (Yekan)', 'Yekan, "Yekan Bakh", IRANYekan, Tahoma, sans-serif'], ['iransans', 'ایران‌سنس (IRANSans)', 'IRANSans, "IRANSans Web", "Iran Sans", Tahoma, sans-serif'],
+    ['nazanin', 'بی‌نازنین (B Nazanin)', '"B Nazanin", BNazanin, Tahoma, serif'], ['noto-sans-arabic', 'Noto Sans Arabic', '"Noto Sans Arabic", Tahoma, sans-serif'],
+    ['noto-naskh', 'Noto Naskh Arabic', '"Noto Naskh Arabic", Tahoma, serif'], ['segoe', 'Segoe UI', '"Segoe UI", Tahoma, sans-serif']
+  ];
+  function fontCss(v) {
+    if (v && v.indexOf('custom:') === 0) return '"UF-' + v.slice(7).replace(/[^a-zA-Z0-9]/g, '') + '", Tahoma, Arial, sans-serif';
+    for (var i = 0; i < BUILTIN_FONTS.length; i++) if (BUILTIN_FONTS[i][0] === v) return BUILTIN_FONTS[i][2];
+    return BUILTIN_FONTS[0][2];
+  }
+  function rebuildFontSelect(selected) {
+    var sel = $('sFont'), cur = selected !== undefined ? selected : sel.value;
+    sel.textContent = '';
+    if (fontList.length) {
+      var g = document.createElement('optgroup'); g.label = 'فونت‌های آپلودشده (روی همه‌ی دستگاه‌ها کار می‌کند)';
+      fontList.forEach(function (f) { var o = el('option', '', f.name + (f.variable ? ' (متغیر)' : '')); o.value = 'custom:' + f.id; o.style.fontFamily = fontCss(o.value); g.appendChild(o); });
+      sel.appendChild(g);
+    }
+    var g2 = document.createElement('optgroup'); g2.label = 'فونت‌های داخلی (فقط اگر روی دستگاه کاربر نصب باشند)';
+    BUILTIN_FONTS.forEach(function (b) { var o = el('option', '', b[1]); o.value = b[0]; o.style.fontFamily = b[2]; g2.appendChild(o); });
+    sel.appendChild(g2);
+    sel.value = cur; if (sel.value !== cur) sel.value = 'vazirmatn';
+    previewFont();
+  }
+  function previewFont() { $('fontPrev').style.fontFamily = fontCss($('sFont').value); }
+  $('sFont').addEventListener('change', previewFont);
+  function renderFontList() {
+    var box = $('fontList'); box.textContent = '';
+    if (!fontList.length) { box.appendChild(el('div', 'meta', 'هنوز فونتی آپلود نکرده‌ای. فونت‌های «داخلی» فقط روی دستگاه‌هایی که آن فونت را دارند دیده می‌شوند.')); return; }
+    fontList.forEach(function (f) {
+      var r = el('div', 'font-row'), g = el('div', 'grow'), nm = el('strong', '', f.name), sm = el('div', 'font-sample', 'نمونه: این یک متن فارسی است ۱۲۳۴۵۶۷۸۹۰');
+      nm.style.fontFamily = fontCss('custom:' + f.id); sm.style.fontFamily = fontCss('custom:' + f.id);
+      g.appendChild(nm); g.appendChild(sm); g.appendChild(el('div', 'meta', iso(f.ext.toUpperCase()) + ' · ' + iso(fmt(f.size)) + (f.variable ? ' · فونت متغیر (چندوزنی)' : ' · تک‌وزن')));
+      var acts = el('div', 'acts'), use = el('button', 'btn sm', '✔ انتخاب'), del = el('button', 'btn danger sm', 'حذف');
+      use.type = 'button'; del.type = 'button';
+      use.onclick = function () { $('sFont').value = 'custom:' + f.id; previewFont(); fontMsg('«' + f.name + '» انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.', true); };
+      del.onclick = function () {
+        if (!confirm('فونت «' + f.name + '» حذف شود؟ اگر الان فونت سایت است، به فونت پیش‌فرض برمی‌گردد.')) return;
+        api('DELETE', '/api/admin/fonts/' + f.id).then(function () { return loadFonts(); }).then(function () { fontMsg('فونت حذف شد.', true); loadSettings(); }).catch(function (e) { fontMsg(e.message, false); });
+      };
+      acts.appendChild(use); acts.appendChild(del); r.appendChild(g); r.appendChild(acts); box.appendChild(r);
+    });
+  }
+  function fontMsg(t, ok) { var m = $('fontMsg'); m.className = 'msg ' + (ok ? 'ok' : 'err'); m.textContent = t; }
+  function loadFonts() { return api('GET', '/api/admin/fonts').then(function (l) { fontList = l; renderFontList(); rebuildFontSelect(); }); }
+  $('fontUploadBtn').onclick = function () {
+    var f = $('fontFile').files[0], name = $('fontName').value.trim();
+    if (!f) return fontMsg('اول فایل فونت را انتخاب کن (WOFF2، WOFF، TTF یا OTF).', false);
+    if (!/\.(woff2|woff|ttf|otf)$/i.test(f.name)) return fontMsg('فقط فایل WOFF2، WOFF، TTF یا OTF قبول می‌شود.', false);
+    if (f.size > 8 * 1024 * 1024) return fontMsg('حجم فونت نباید بیشتر از ۸ مگابایت باشد.', false);
+    if (!name) name = f.name.replace(/\.[^.]+$/, '');
+    var b = $('fontUploadBtn'); b.disabled = true; fontMsg('در حال آپلود فونت...', true);
+    window.liveFetch('/api/admin/fonts?name=' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f, credentials: 'same-origin' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'آپلود فونت ناموفق بود.'); return j; }); })
+      .then(function (j) {
+        $('fontFile').value = ''; $('fontName').value = '';
+        return loadFonts().then(function () { $('sFont').value = 'custom:' + j.id; previewFont(); fontMsg('فونت «' + j.name + '» آپلود و انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.', true); });
+      })
+      .catch(function (e) { fontMsg(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message, false); })
+      .finally(function () { b.disabled = false; });
+  };
+  function loadSettings() {
+    Promise.all([api('GET', '/api/admin/fonts').catch(function () { return []; }), api('GET', '/api/admin/settings')]).then(function (r) {
+      fontList = r[0]; fillSettingsForm(r[1]); renderFontList(); rebuildFontSelect(r[1].font); renderTplGallery();
+    }).catch(function (e) { $('settingsMsg').textContent = e.message; });
+  }
+  ['sBlur','sWallpaperOpacity','sWallpaperBlur','sRadius','sContentWidth'].forEach(function (id) { $(id).addEventListener('input', function () { $(id + 'Val').textContent = this.value; }); });
+
+  function uploadImage(fileInputId, btnId, msgId, targetInputId, endpoint, fieldKey, successText) {
+    var file = $(fileInputId).files[0];
+    if (!file) { $(msgId).className = 'msg err'; $(msgId).textContent = 'اول یک تصویر انتخاب کن.'; return; }
+    if (file.size > 15 * 1024 * 1024) { $(msgId).className = 'msg err'; $(msgId).textContent = 'حجم تصویر نباید بیشتر از ۱۵ مگابایت باشد.'; return; }
+    var b = $(btnId); b.disabled = true; $(msgId).className = 'msg'; $(msgId).textContent = 'در حال آپلود تصویر روی سرور...';
+    window.liveFetch(endpoint, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'آپلود ناموفق بود.'); return j; }); })
+      .then(function (j) { $(targetInputId).value = j[fieldKey]; $(targetInputId).dispatchEvent(new Event('input', { bubbles: true })); $(msgId).className = 'msg ok'; $(msgId).textContent = successText; })
+      .catch(function (e) { $(msgId).className = 'msg err'; $(msgId).textContent = e.message; })
+      .finally(function () { b.disabled = false; });
+  }
+
+  $('uploadWallpaper').onclick = function () {
+    uploadImage('wallpaperFile', 'uploadWallpaper', 'wallpaperMsg', 'sWallpaper', '/api/admin/wallpaper', 'wallpaper', 'تصویر آپلود و به‌عنوان پس‌زمینه ثبت شد. برای ذخیره سایر تغییرات، دکمه «ذخیره تنظیمات» را بزنید.');
+  };
+  $('clearWallpaper').onclick = function () { $('sWallpaper').value = ''; $('wallpaperFile').value = ''; $('wallpaperMsg').className = 'msg'; $('wallpaperMsg').textContent = 'پس‌زمینه در فرم پاک شد؛ برای اعمال، «ذخیره تنظیمات» را بزنید.'; };
+
+  function paintLogo() {
+    var box = $('logoPreview'), src = $('sLogoImage').value;
+    box.textContent = ''; box.classList.toggle('has-logo', !!src);
+    if (!src) { box.textContent = $('sLogoSymbol').value || '⬡'; return; }
+    var img = el('img', $('sLogoFit').value === 'contain' ? 'logo-img contain' : 'logo-img'); img.alt = ''; img.src = src; box.appendChild(img);
+  }
+  function dropLogoImage() { $('sLogoImage').value = ''; $('logoFile').value = ''; $('logoMsg').textContent = ''; paintLogo(); }
+  ['⬡', '★', '♛', '⚡', '🚀', '🎮', '📱', '💎', '🔥'].forEach(function (sym) {
+    var b = el('button', 'btn ghost logo-pick', sym); b.type = 'button';
+    b.onclick = function () { $('sLogoSymbol').value = sym; dropLogoImage(); };
+    $('logoPicks').appendChild(b);
+  });
+  $('clearLogo').onclick = dropLogoImage;
+  $('sLogoImage').addEventListener('input', paintLogo);
+  $('sLogoFit').addEventListener('change', paintLogo);
+  $('uploadLogo').onclick = function () {
+    uploadImage('logoFile', 'uploadLogo', 'logoMsg', 'sLogoImage', '/api/admin/logo', 'logoImage', 'لوگو آپلود شد. برای اعمال، «ذخیره تنظیمات» را بزنید.');
+  };
+
+  $('uploadAdImage').onclick = function () {
+    uploadImage('adImageFile', 'uploadAdImage', 'adImageMsg', 'sAdImage', '/api/admin/ad-image', 'adImage', 'تصویر تبلیغ آپلود شد. برای ذخیره نهایی تغییرات دکمه «ذخیره تنظیمات» را بزنید.');
+  };
+  $('clearAdImage').onclick = function () { $('sAdImage').value = ''; $('adImageFile').value = ''; $('adImageMsg').className = 'msg'; $('adImageMsg').textContent = 'تصویر تبلیغ در فرم پاک شد؛ برای اعمال، «ذخیره تنظیمات» را بزنید.'; };
+
+  $('saveSettings').onclick = function () {
+    var b = $('saveSettings'); b.disabled = true; $('settingsMsg').className = 'msg'; $('settingsMsg').textContent = 'در حال ذخیره...';
+    api('PUT', '/api/admin/settings', readSettingsForm()).then(function (s) { fillSettingsForm(s); $('settingsMsg').className = 'msg ok'; $('settingsMsg').textContent = 'تنظیمات با موفقیت ذخیره شد.'; })
+      .catch(function (e) { $('settingsMsg').className = 'msg err'; $('settingsMsg').textContent = e.message; })
+      .finally(function () { b.disabled = false; });
+  };
+  $('resetSettings').onclick = function () {
+    if (!confirm('همه تنظیمات ظاهری، تبلیغات و پشتیبانی به حالت پیش‌فرض برگردد؟ فایل‌ها و کاربران حذف نمی‌شوند.')) return;
+    var b = $('resetSettings'); b.disabled = true; $('settingsMsg').className = 'msg'; $('settingsMsg').textContent = 'در حال بازگردانی...';
+    api('POST', '/api/admin/settings/reset').then(function (s) {
+      fillSettingsForm(s);
+      $('wallpaperMsg').textContent = '';
+      $('adImageMsg').textContent = '';
+      $('settingsMsg').className = 'msg ok'; $('settingsMsg').textContent = 'تنظیمات به حالت پیش‌فرض برگشت.';
+    }).catch(function (e) { $('settingsMsg').className = 'msg err'; $('settingsMsg').textContent = e.message; })
+      .finally(function () { b.disabled = false; });
+  };
+
+  // ---------- بنرهای تبلیغاتی (فقط مدیر اصلی) ----------
+  var banners = [], bdEdit = null, bdSaving = false;
+  var PLACE_TEXT = { top: 'بالای لیست فایل‌ها', bottom: 'پایین لیست فایل‌ها' };
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function toLocalInput(ms) { if (!ms) return ''; var d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function fromLocalInput(v) { if (!v) return null; var t = new Date(v).getTime(); return isNaN(t) ? null : t; }
+  function niceDate(ms) { return iso(toLocalInput(ms).replace('T', ' ')); }
+  function bannerStatus(b) {
+    var now = Date.now();
+    if (!b.active) return { t: 'غیرفعال', c: '' };
+    if (b.startAt && b.startAt > now) return { t: 'منتظر شروع', c: 'warn' };
+    if (b.endAt && b.endAt <= now) return { t: 'منقضی شده', c: 'warn' };
+    return { t: 'در حال نمایش', c: 'live' };
+  }
+  function loadBanners() {
+    if (!me || !can('ads')) return;
+    api('GET', '/api/admin/banners').then(function (list) { banners = list; paintBanners(); })
+      .catch(function (e) { $('bannerRows').textContent = e.message; });
+  }
+  function paintBanners() {
+    var box = $('bannerRows'); box.textContent = '';
+    if (!banners.length) { box.appendChild(el('div', 'meta', 'هنوز بنری نساخته‌ای. با «+ بنر جدید» شروع کن.')); return; }
+    banners.forEach(function (b) {
+      var r = el('div', 'row'), th;
+      if (b.image) { th = el('img', 'bn-thumb'); th.src = b.image; th.alt = ''; } else th = el('div', 'bn-thumb');
+      var g = el('div', 'grow'), st = bannerStatus(b);
+      g.appendChild(el('strong', '', b.title || b.text || 'بنر تصویری'));
+      g.appendChild(el('span', 'bn-state ' + st.c, st.t));
+      var info = (PLACE_TEXT[b.placement] || '') + ' · ' + nf.format(b.clicks || 0) + ' کلیک';
+      if (b.startAt) info += ' · از ' + niceDate(b.startAt);
+      if (b.endAt) info += ' · تا ' + niceDate(b.endAt);
+      g.appendChild(el('div', 'meta', info));
+      var acts = el('div', 'acts');
+      var up = el('button', 'btn sec sm', '▲'), down = el('button', 'btn sec sm', '▼');
+      up.title = 'بالاتر'; down.title = 'پایین‌تر';
+      up.onclick = function () { moveBanner(b, 'up'); };
+      down.onclick = function () { moveBanner(b, 'down'); };
+      var tg = el('button', 'btn sec sm', b.active ? 'غیرفعال کردن' : 'فعال کردن');
+      tg.onclick = function () { api('PUT', '/api/admin/banners/' + b.id, { active: !b.active }).then(loadBanners).catch(function (e) { alert(e.message); }); };
+      var ed = el('button', 'btn sec sm', 'ویرایش'); ed.onclick = function () { openBd(b); };
+      var del = el('button', 'btn danger sm', 'حذف');
+      del.onclick = function () { if (confirm('این بنر برای همیشه حذف شود؟')) api('DELETE', '/api/admin/banners/' + b.id).then(loadBanners).catch(function (e) { alert(e.message); }); };
+      [up, down, tg, ed, del].forEach(function (x) { x.type = 'button'; acts.appendChild(x); });
+      r.appendChild(th); r.appendChild(g); r.appendChild(acts); box.appendChild(r);
+    });
+  }
+  function moveBanner(b, dir) {
+    api('POST', '/api/admin/banners/' + b.id + '/move', { dir: dir }).then(function (list) { banners = list; paintBanners(); }).catch(function (e) { alert(e.message); });
+  }
+
+  function readBd() {
+    return {
+      title: $('bTitle').value.trim(), text: $('bText').value, image: $('bImage').value.trim(), link: $('bLink').value.trim(),
+      btnText: $('bBtnText').value.trim(), placement: $('bPlacement').value,
+      startAt: fromLocalInput($('bStart').value), endAt: fromLocalInput($('bEnd').value),
+      active: $('bActive').checked, newTab: $('bNewTab').checked, dismissible: $('bDismissible').checked,
+      width: +$('bWidth').value, height: +$('bHeight').value, mWidth: +$('bMWidth').value, mHeight: +$('bMHeight').value, fit: $('bFit').value
+    };
+  }
+  function showBdSizes() {
+    ['bWidth', 'bHeight', 'bMWidth', 'bMHeight'].forEach(function (id) {
+      var n = +$(id).value;
+      $(id + 'Out').textContent = !n ? 'خودکار' : n + (/Width/.test(id) ? '٪' : ' px');
+    });
+  }
+  function updateBdPreview() {
+    showBdSizes();
+    var box = $('bdPreview'), v = readBd(); box.textContent = '';
+    if (!v.title && !v.text && !v.image) { box.appendChild(el('div', 'meta', 'با پر کردن عنوان، متن یا تصویر، پیش‌نمایش بنر اینجا نمایش داده می‌شود.')); return; }
+    v.id = 'preview';
+    var m = $('bDevice').value === 'm';
+    var w = m ? v.mWidth : v.width, h = m ? v.mHeight : v.height;
+    v.width = v.mWidth = w; v.height = v.mHeight = h;
+    box.style.maxWidth = m ? '390px' : '';
+    box.appendChild(window.BannerKit.build(v, { preview: true }));
+  }
+  function openBd(b) {
+    bdEdit = b || null;
+    $('bdTitle').textContent = b ? 'ویرایش بنر' : 'بنر جدید';
+    $('bTitle').value = b ? b.title : ''; $('bText').value = b ? b.text : ''; $('bImage').value = b ? b.image : '';
+    $('bLink').value = b ? b.link : ''; $('bBtnText').value = b ? b.btnText : '';
+    $('bPlacement').value = b ? b.placement : 'top';
+    $('bStart').value = b ? toLocalInput(b.startAt) : ''; $('bEnd').value = b ? toLocalInput(b.endAt) : '';
+    $('bActive').checked = b ? !!b.active : true; $('bNewTab').checked = b ? b.newTab !== false : true; $('bDismissible').checked = b ? b.dismissible !== false : true;
+    $('bWidth').value = (b && b.width) || 100; $('bHeight').value = (b && b.height) || 0;
+    $('bMWidth').value = (b && b.mWidth) || 100; $('bMHeight').value = (b && b.mHeight) || 0;
+    $('bFit').value = (b && b.fit) || 'cover';
+    $('bDevice').value = window.matchMedia('(max-width:700px)').matches ? 'm' : 'd';
+    $('bImageFile').value = ''; $('bImageMsg').className = 'msg'; $('bImageMsg').textContent = ''; $('bdMsg').textContent = '';
+    updateBdPreview(); $('bd').showModal();
+  }
+  $('addBanner').onclick = function () { openBd(null); };
+  $('bdCancel').onclick = function () { $('bd').close(); };
+  ['bTitle', 'bText', 'bImage', 'bLink', 'bBtnText', 'bWidth', 'bHeight', 'bMWidth', 'bMHeight', 'bFit', 'bDevice'].forEach(function (id) { $(id).addEventListener('input', updateBdPreview); });
+  $('bdPreview').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a')) e.preventDefault(); });
+  $('bUpload').onclick = function () {
+    uploadImage('bImageFile', 'bUpload', 'bImageMsg', 'bImage', '/api/admin/banner-image', 'image', 'تصویر آپلود شد. برای ثبت نهایی «ذخیره بنر» را بزن.');
+  };
+  $('bClearImage').onclick = function () { $('bImage').value = ''; $('bImageFile').value = ''; $('bImageMsg').textContent = ''; updateBdPreview(); };
+  $('bdSave').onclick = function () {
+    if (bdSaving) return;
+    var v = readBd();
+    if (!v.title && !v.text && !v.image) { $('bdMsg').textContent = 'حداقل یکی از عنوان، متن یا تصویر را وارد کن.'; return; }
+    if (v.startAt && v.endAt && v.endAt <= v.startAt) { $('bdMsg').textContent = 'تاریخ پایان باید بعد از تاریخ شروع باشد.'; return; }
+    bdSaving = true; $('bdSave').disabled = true; $('bdMsg').textContent = '';
+    (bdEdit ? api('PUT', '/api/admin/banners/' + bdEdit.id, v) : api('POST', '/api/admin/banners', v))
+      .then(function () { $('bd').close(); loadBanners(); })
+      .catch(function (e) { $('bdMsg').textContent = e.message; })
+      .finally(function () { bdSaving = false; $('bdSave').disabled = false; });
+  };
+
+  // تولید و کپی رمز دانلود (بدون حروف شبیه هم مثل 0/O و 1/l/I)
+  function genPass(len, extra) {
+    var chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789' + (extra || '');
+    var out = '', buf = new Uint8Array(1), limit = 256 - (256 % chars.length);
+    while (out.length < len) { window.crypto.getRandomValues(buf); if (buf[0] < limit) out += chars[buf[0] % chars.length]; }
+    return out;
+  }
+  function copyFrom(input, note) {
+    function done(ok) { note.className = 'msg ' + (ok ? 'ok' : 'err'); note.textContent = ok ? 'رمز کپی شد.' : 'کپی نشد؛ رمز را دستی کپی کن.'; }
+    function fallback() { input.focus(); input.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (_) {} done(ok); }
+    if (!input.value) { note.className = 'msg err'; note.textContent = 'اول یک رمز بنویس یا تولید کن.'; return; }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(input.value).then(function () { done(true); }, fallback);
+    else fallback();
+  }
+  $('up2Gen').onclick = function () {
+    var p; do { p = genPass(18, '!@#$%*?-_'); } while (!(/[a-z]/.test(p) && /[A-Z]/.test(p) && /[0-9]/.test(p) && /[^a-zA-Z0-9]/.test(p)));
+    $('up2').value = p; $('up2').type = 'text'; $('up2Note').className = 'msg ok'; $('up2Note').textContent = 'رمز را همین حالا کپی کن؛ بعد از ذخیره دیگر دیده نمی‌شود.';
+  };
+  $('up2Copy').onclick = function () { copyFrom($('up2'), $('up2Note')); };
+  $('ud').addEventListener('close', function () { $('up2').value = ''; $('up2').type = 'password'; $('up2Note').textContent = ''; });
+  [['pw', 'pwNote'], ['pdPw', 'pdCopyMsg']].forEach(function (p) {
+    $(p[0] + 'Gen').onclick = function () { $(p[0]).value = genPass(10); $(p[1]).textContent = ''; };
+    $(p[0] + 'Copy').onclick = function () { copyFrom($(p[0]), $(p[1])); };
+  });
+
+  // رمز دانلود هر فایل
+  function openPd(a) {
+    pdApp = a; $('pdTitle').textContent = 'رمز دانلود «' + a.name + '»';
+    $('pdHint').textContent = a.locked ? 'این فایل رمز دارد. برای تغییر، رمز جدید را بنویسید یا «حذف رمز» را بزنید.' : 'این فایل رمز ندارد. برای قفل کردن یک رمز بنویسید (۴ تا ۱۰۰ کاراکتر).';
+    $('pdPw').value = ''; $('pdMsg').textContent = ''; $('pdCopyMsg').textContent = ''; $('pdRemove').hidden = !a.locked; $('pd').showModal();
+  }
+  $('pdCancel').onclick = function () { $('pd').close(); };
+  $('pdSave').onclick = function () {
+    var v = $('pdPw').value;
+    if (v.length < 4) { $('pdMsg').textContent = 'رمز باید حداقل ۴ کاراکتر باشد.'; return; }
+    api('PUT', '/api/admin/apps/' + pdApp.id + '/password', { password: v }).then(function () { $('pd').close(); loadApps(); }).catch(function (e) { $('pdMsg').textContent = e.message; });
+  };
+  $('pdRemove').onclick = function () {
+    if (!confirm('رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.')) return;
+    api('DELETE', '/api/admin/apps/' + pdApp.id + '/password').then(function () { $('pd').close(); loadApps(); }).catch(function (e) { $('pdMsg').textContent = e.message; });
+  };
+  window.addEventListener('focus', function () {
+    if (!me) return;
+    api('GET', '/api/admin/me').then(function (m) { var ch = JSON.stringify(m.perms) !== JSON.stringify(me.perms); me = m; if (ch) show(true); }).catch(function () {});
+  });
+  enter().catch(function () { show(false); });
+})();

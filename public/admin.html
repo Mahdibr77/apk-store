@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>مدیریت فروشگاه</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/style.css?v=303">
+<link rel="stylesheet" href="/templates.css?v=21">
+<link rel="stylesheet" href="/dl-styles.css?v=304">
+</head>
+<body>
+<div id="loginBox" class="panel login" hidden>
+  <div class="login-brand"><span class="brand-mark">⬡</span><span>APK STORE</span></div><h2>ورود به پنل مدیریت</h2><p class="muted">برای ادامه، اطلاعات حساب مدیر یا معاون را وارد کن.</p>
+  <label for="lu">نام کاربری</label><input id="lu" type="text" autocomplete="username">
+  <label for="lp" class="mt">رمز عبور</label><input id="lp" type="password" autocomplete="current-password">
+  <button class="btn full mt" id="loginBtn">ورود</button>
+  <div id="lmsg" class="msg err"></div>
+</div>
+
+<div id="dash" hidden>
+  <header class="admin-top"><a class="brand" href="/"><span class="brand-mark">⬡</span> APK STORE <span class="admin-caption">CONTROL PANEL</span></a><div class="admin-top-actions"><strong id="who"></strong><a class="btn ghost sm" href="/">مشاهده سایت ↗</a><button class="btn ghost sm" id="logout">خروج</button></div></header>
+  <div class="wrap admin-wrap">
+    <div class="dashboard-heading"><div><span class="eyebrow">پنل کاری</span><h1>مدیریت فروشگاه</h1><p class="muted">همه‌چیز برای مدیریت فایل‌ها و کاربران در یک‌جا.</p></div><span class="status-pill"><i></i> سیستم فعال</span></div>
+    <section class="panel" id="upPanel">
+      <h2>آپلود فایل جدید</h2>
+      <div class="f">
+        <div><label for="n">نام *</label><input id="n" type="text" maxlength="80"></div>
+        <div><label for="v">نسخه (اختیاری)</label><input id="v" type="text" maxlength="30" dir="ltr" placeholder="1.0.0"></div>
+        <div class="w"><label for="d">توضیحات</label><textarea id="d" rows="3" maxlength="1000"></textarea></div>
+        <div class="w" id="pwBox" hidden><label for="pw">رمز دانلود (اختیاری — خالی = بدون رمز)</label><input id="pw" type="text" dir="ltr" autocomplete="off" maxlength="100"><div class="pw-tools"><button id="pwGen" class="btn sec sm" type="button">🎲 تولید رمز</button><button id="pwCopy" class="btn sec sm" type="button">📋 کپی</button></div><div id="pwNote" class="msg" role="status"></div></div>
+        <div><label for="apk">فایل * <span id="extHint" class="meta"></span></label><input id="apk" type="file"><div id="pickInfo" class="meta pick-info"></div></div>
+        <div><label for="icon">آیکون (اختیاری — برای APK و EXE خودکار گرفته می‌شود)</label><input id="icon" type="file" accept="image/png,image/jpeg,image/webp"></div>
+      </div>
+      <button class="btn mt" id="start">شروع آپلود</button>
+      <p class="meta mt">می‌توانی چند فایل را همزمان آپلود کنی (حداکثر ۳ فایل هم‌زمان، بقیه در صف می‌مانند). اگر اینترنت قطع شود، آپلود خودکار از همان‌جا ادامه پیدا می‌کند.</p>
+      <div id="upSum" class="up-sum" role="status" hidden></div>
+      <div id="queue" class="queue"></div>
+      <div id="umsg" class="msg"></div>
+    </section>
+
+    <section class="panel" id="pendPanel" hidden><h2>آپلودهای نیمه‌تمام</h2><div id="pend"></div></section>
+    <section class="panel"><h2>فایل‌های منتشرشده</h2><div id="rows"></div></section>
+    <section id="panelPanel" class="panel tx" hidden><h2>🧩 قالب پنل مدیریت</h2><p class="muted">ظاهر پنل، جدا از سایت کاربر.</p><p><a class="btn" href="/panel-editor.html">📐 ویرایش زنده‌ی قالب پنل</a></p><p class="tp-title">قالب پنل</p><div class="tp-wrap"><div class="tp-search"><span aria-hidden="true">🔍</span><input id="panelTplQ" type="search" placeholder="اسم قالب را بنویس…" aria-label="جستجوی قالب"><button id="panelTplGo" class="btn sm" type="button">جستجو</button></div><div id="panelTplHits" class="tp-grid"></div></div><p>لوگوی پنل (روی یکی بزن)</p><div id="panelLogos" class="logo-list"></div><p><button id="panelLogoClear" class="btn sec sm" type="button">بدون لوگوی جدا</button></p><p class="tx-bar"><button id="panelSave" class="btn" type="button">ذخیره‌ی ظاهر پنل</button> <span id="panelLogoMsg" class="msg" role="status"></span></p></section>
+      <section id="dlPanel" class="panel tx" hidden><h2>⬇ دکمه‌ی دانلود</h2><p class="muted">۲۰۰ طرح. روی هر دکمه بزن تا پیش‌نمایش، رنگ و حرکتش را تنظیم کنی.</p><p id="dlNow"></p><div class="tp-search dl-search"><span aria-hidden="true">🔍</span><input id="dlQ" type="search" placeholder="مثلاً: نئون کپسول" aria-label="جستجوی حالت دکمه" autocomplete="off"></div><div id="dlLooks" class="dl-looks"></div><div id="dlGrid" class="dl-grid"></div><p id="dlPager" class="dl-pager"><button id="dlPrev" class="btn sec sm" type="button">قبلی</button> <span id="dlPage"></span> <button id="dlNext" class="btn sec sm" type="button">بعدی</button></p><p><button id="dlReset" class="btn sec" type="button">پیش‌فرض قالب</button> <span id="dlMsg" class="msg" role="status"></span></p><details class="dc"><summary>✨ افکت دکمه‌ی دانلود</summary><div class="dl-looks"><button id="dcModeC" type="button">👆 موقع کلیک</button><button id="dcModeH" type="button">🖱 لمس / ماوس</button><button id="dcRandom" type="button">🎲 شانسی</button></div><div class="dl-looks"><button id="dcDevM" type="button">📱 گوشی</button><button id="dcDevD" type="button">💻 کامپیوتر</button></div><label class="dc-switch"><input id="dcOn" type="checkbox"> افکت روشن باشد</label><div class="dl-stage dark dc-stage"><button id="dcSample" class="dlb dc-sample" type="button">دانلود فایل ↓</button></div><div id="dcBody"></div><p class="dc-row"><button id="dcSave" class="btn" type="button">✔ اعمال و ذخیره</button> <button id="dcCopy" class="btn sec sm" type="button">همین برای هر دو</button> <button id="dcReset" class="btn sec sm" type="button">↺ اولیه</button> <span id="dcMsg" class="msg" role="status"></span></p></details></section>
+      <section id="textsPanel" class="panel tx" hidden><h2>📝 ویرایش همه‌ی متن‌ها</h2><p class="muted">متن را جستجو کن و متن جدید را زیرش بنویس. خالی یعنی متن اصلی.</p><input id="txQ" type="search" placeholder="جستجوی متن…" aria-label="جستجوی متن"><label><input id="txOnly" type="checkbox"> فقط تغییرداده‌شده‌ها</label><div id="txList"></div><p class="tx-nav"><button id="txPrev" class="btn sec sm" type="button">قبلی</button> <span id="txPage"></span> <button id="txNext" class="btn sec sm" type="button">بعدی</button></p><p class="tx-bar"><button id="txSave" class="btn" type="button">ذخیره</button> <span id="txMsg" class="msg" role="status"></span></p></section>
+      <section class="panel" id="usersPanel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">دسترسی‌ها</span><h2>مدیریت معاون‌ها</h2></div><span class="muted">تعریف و تنظیم دسترسی‌ها</span></div><div id="urows"></div>
+      <button id="addDep" class="btn sm mt">+ افزودن معاون</button>
+    </section>
+
+    <section class="panel" id="bannersPanel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">تبلیغات</span><h2>بنرهای تبلیغاتی</h2><p class="muted">بنر بساز تا بالا یا پایین لیست فایل‌ها در صفحه‌ی اصلی به کاربران نمایش داده شود. اگر چند بنر در یک جایگاه فعال باشد، به‌صورت اسلایدر نمایش داده می‌شوند.</p></div><button id="addBanner" class="btn sm" type="button">+ بنر جدید</button></div>
+      <div id="bannerRows"></div>
+    </section>
+
+    <section class="panel" id="settingsPanel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">ظاهر و رشد</span><h2>تنظیمات ظاهر، تبلیغات و پشتیبانی</h2><p class="muted">مدیریت کامل ظاهر سایت، صفحه تبلیغات و پشتیبانی تلگرام (فقط برای مدیر اصلی).</p></div></div>
+
+      <div class="tpl-section">
+        <h3>🎨 قالب سایت</h3>
+        <p class="muted">یکی از قالب‌های آماده را انتخاب کن؛ رنگ‌ها و چیدمان خودکار تنظیم می‌شوند و بعدش هر چیزی را در همین بخش می‌توانی تغییر بدهی. با «پیش‌نمایش» قالب را روی خود سایتت ببین، بدون اینکه چیزی ذخیره شود.</p>
+        <input type="hidden" id="sTemplate" value="classic">
+        <p><a class="btn" href="/sizes.html">📐 تنظیم اندازه‌ها با پیش‌نمایش زنده</a></p>
+        <div id="tplGallery" class="tpl-gallery"></div>
+        <div id="tplMsg" class="msg"></div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="setting-field wide"><label>لوگوی سایت</label>
+          <div id="logoPreview" class="logo-preview" aria-label="پیش‌نمایش لوگو"></div>
+          <div id="logoPicks" class="logo-row"></div>
+          <div class="logo-row"><input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="انتخاب عکس لوگو"><button id="uploadLogo" class="btn sec" type="button">آپلود لوگو</button><button id="clearLogo" class="btn danger" type="button">حذف عکس لوگو</button></div>
+          <div id="logoMsg" class="msg"></div>
+          <details id="logoLib" class="logo-lib"><summary>🗂 لوگوهای ذخیره‌شده</summary><div id="logoList" class="logo-list"></div><button id="logoRemove" class="btn sm danger" type="button">حذف لوگوی انتخاب‌شده از کتابخانه</button><div id="logoLibMsg" class="msg" role="status"></div></details>
+          <input id="sLogoImage" type="hidden"><input id="sLogoSymbol" type="hidden">
+          <label for="sLogoFit">نمایش عکس</label><select id="sLogoFit"><option value="cover">پر کردن کادر</option><option value="contain">نمایش کامل بدون برش</option></select>
+          <small>بعد از انتخاب، دکمه «ذخیره تنظیمات» را بزنید.</small></div>
+        <div class="setting-field"><label for="sSiteName">نام فروشگاه</label><input id="sSiteName" type="text" maxlength="50"></div>
+        <div class="setting-field"><label for="sTagline">متن زیر عنوان</label><input id="sTagline" type="text" maxlength="120"></div>
+        <div class="setting-field"><label for="sFooter">متن پایین سایت</label><input id="sFooter" type="text" maxlength="120"></div>
+        <div class="setting-field"><label for="sPanelVersion">متن نسخه‌ی پنل</label><input id="sPanelVersion" type="text" maxlength="60" placeholder="نسخه‌ی پنل: ۶"><small>این متن پایین صفحه‌ی همین پنل مدیریت نمایش داده می‌شود؛ هر چیزی (مثلاً «نسخه‌ی پنل: ۷.۲») بنویس. خالی بگذاری، نمایش داده نمی‌شود.</small></div>
+        <div class="setting-field"><label for="sTheme">حالت نمایش</label><select id="sTheme"><option value="dark">تاریک</option><option value="light">روشن</option><option value="auto">مطابق دستگاه کاربر</option><option value="off">خاموش؛ انتخاب تم با خود مشتری</option></select><small>با انتخاب خاموش، سایت تم مشخصی را به مشتری تحمیل نمی‌کند؛ انتخاب ذخیره‌شده در مرورگر خودش ملاک است.</small></div>
+        <div class="setting-field"><label for="sPrimary">رنگ اصلی</label><input id="sPrimary" type="color"></div>
+        <div class="setting-field"><label for="sSecondary">رنگ مکمل</label><input id="sSecondary" type="color"></div>
+        <div class="setting-field"><label for="sBackground">رنگ پس‌زمینه</label><input id="sBackground" type="color"></div>
+        <div class="setting-field"><label for="sSurface">رنگ کارت‌ها</label><input id="sSurface" type="color"></div>
+        <div class="setting-field"><label for="sText">رنگ متن</label><input id="sText" type="color"></div>
+        <div class="setting-field"><label for="sMuted">رنگ متن فرعی</label><input id="sMuted" type="color"></div>
+        <div class="setting-field wide"><label for="sWallpaper">آدرس تصویر پس‌زمینه (اختیاری)</label><input id="sWallpaper" type="text" dir="ltr" placeholder="https://example.com/background.jpg یا /wallpapers/..."><small>آدرس مستقیم تصاویر JPG، JPEG، PNG، WEBP و GIF پشتیبانی می‌شود؛ لینک‌هایی که پارامتر دارند مثل image.jpg?size=large هم قابل استفاده‌اند.</small></div>
+        <div class="setting-field wide wallpaper-upload"><label for="wallpaperFile">انتخاب تصویر پس‌زمینه از گوشی یا کامپیوتر و آپلود روی سرور</label><div class="wallpaper-upload-row"><input id="wallpaperFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><button id="uploadWallpaper" class="btn sec" type="button">آپلود تصویر</button><button id="clearWallpaper" class="btn danger" type="button">حذف پس‌زمینه</button></div><small>فرمت‌های JPG، PNG، WEBP و GIF؛ حداکثر حجم ۱۵ مگابایت.</small><div id="wallpaperMsg" class="msg"></div></div>
+        <div class="setting-field"><label for="sWallpaperOpacity">میزان وضوح تصویر پس‌زمینه: <b id="sWallpaperOpacityVal">100</b>٪</label><input id="sWallpaperOpacity" type="range" min="0" max="100" step="1"><small>۰٪ یعنی کاملاً محو/نامرئی و ۱۰۰٪ یعنی تصویر کاملاً واضح.</small></div>
+        <div class="setting-field"><label for="sWallpaperBlur">محو شدگی خود تصویر: <b id="sWallpaperBlurVal">0</b>px</label><input id="sWallpaperBlur" type="range" min="0" max="30" step="1"><small>۰ یعنی بدون محوشدگی؛ عدد بالاتر تصویر را مات‌تر می‌کند.</small></div>
+        <div class="setting-field"><label for="sBlur">میزان محوشدگی شیشه‌ای کارت‌ها: <b id="sBlurVal">16</b>px</label><input id="sBlur" type="range" min="0" max="24" step="1"></div>
+        <div class="setting-field"><label for="sRadius">گردی گوشه‌ها: <b id="sRadiusVal">20</b>px</label><input id="sRadius" type="range" min="8" max="32" step="1"></div>
+        <div class="setting-field"><label for="sDensity">تراکم کارت‌ها</label><select id="sDensity"><option value="comfortable">راحت</option><option value="compact">فشرده</option></select></div>
+        <label class="switch-field"><input id="sGlass" type="checkbox"><span class="switch-ui"></span><span><b>افکت شیشه‌ای</b><small>شفافیت و محوشدگی کارت‌ها</small></span></label>
+        <div class="setting-field"><label for="sFont">فونت سایت</label><select id="sFont"><option value="vazirmatn">وزیرمتن / پیش‌فرض</option><option value="tahoma">Tahoma</option><option value="system">فونت دستگاه</option></select></div>
+        <div class="setting-field wide font-lib">
+          <label>کتابخانه‌ی فونت فارسی</label>
+          <div id="fontPrev" class="font-prev">این یک متن آزمایشی فارسی است؛ ۱۲۳۴۵۶۷۸۹۰ — پ چ ژ گ ک ی</div>
+          <div id="fontList" class="font-list"></div>
+          <div class="font-up"><input id="fontName" type="text" maxlength="60" placeholder="نام فونت (مثلاً وزیرمتن، ساحل، شبنم، ایران‌سنس...)"><input id="fontFile" type="file" accept=".woff2,.woff,.ttf,.otf"><button id="fontUploadBtn" class="btn sec sm" type="button">⬆ آپلود فونت</button></div>
+          <small>هر فونت فارسی را (فایل WOFF2، WOFF، TTF یا OTF؛ حداکثر ۸ مگابایت) آپلود کن تا برای همه‌ی بازدیدکننده‌ها روی همه‌ی دستگاه‌ها کار کند. فونت‌های «داخلی» لیست بالا فقط وقتی دیده می‌شوند که روی دستگاه کاربر نصب باشند. بعد از انتخاب فونت، دکمه‌ی «ذخیره تنظیمات» را بزن.</small>
+          <div id="fontMsg" class="msg"></div>
+        </div>
+        <div class="setting-field"><label for="sContentWidth">عرض محتوای سایت: <b id="sContentWidthVal">1160</b>px</label><input id="sContentWidth" type="range" min="900" max="1500" step="20"></div>
+        <div class="setting-field"><label for="sCardStyle">سبک کارت‌ها</label><select id="sCardStyle"><option value="glass">شیشه‌ای</option><option value="solid">یک‌دست</option><option value="outline">خط دور</option></select></div>
+        <div class="setting-field"><label for="sShadow">شدت سایه</label><select id="sShadow"><option value="none">بدون سایه</option><option value="soft">ملایم</option><option value="medium">متوسط</option><option value="strong">قوی</option></select></div>
+        <label class="switch-field"><input id="sMotion" type="checkbox"><span class="switch-ui"></span><span><b>حرکت‌های نرم</b><small>انیمیشن هاور و تغییر حالت‌ها</small></span></label>
+
+        <div class="settings-subhead wide"><h3>پشتیبانی تلگرام</h3><p class="muted">کاربر با کلیک روی دکمه پشتیبانی مستقیم وارد چت تلگرام شما می‌شود.</p></div>
+        <label class="switch-field"><input id="sSupportEnabled" type="checkbox"><span class="switch-ui"></span><span><b>فعال‌سازی دکمه پشتیبانی تلگرام</b><small>در صورت خاموش بودن، هیچ دکمه‌ای به کاربر نمایش داده نمی‌شود</small></span></label>
+        <div class="setting-field"><label for="sSupportPosition">محل نمایش دکمه پشتیبانی</label><select id="sSupportPosition"><option value="both">هم دکمه شناور و هم هدر/فوتر</option><option value="floating">فقط دکمه شناور پایین صفحه</option><option value="header">فقط در هدر و پایین سایت</option></select></div>
+        <div class="setting-field"><label for="sSupportTelegram">آیدی یا لینک تلگرام پشتیبانی</label><input id="sSupportTelegram" type="text" dir="ltr" maxlength="200" placeholder="@my_support یا https://t.me/my_support"><small>می‌توانید فقط آیدی مثل @support یا لینک کامل https://t.me/support را بنویسید.</small></div>
+        <div class="setting-field"><label for="sSupportLabel">متن دکمه پشتیبانی</label><input id="sSupportLabel" type="text" maxlength="40" placeholder="پشتیبانی تلگرام"></div>
+
+        <div class="settings-subhead wide"><h3>صفحه تبلیغات برای کاربر</h3><p class="muted">پنجره تبلیغاتی هنگام ورود کاربر باز می‌شود و می‌توانید زمان و حالت بستن آن را مدیریت کنید.</p></div>
+        <label class="switch-field"><input id="sAdEnabled" type="checkbox"><span class="switch-ui"></span><span><b>فعال‌سازی صفحه تبلیغات</b><small>خاموش = تبلیغ برای کاربران نمایش داده نمی‌شود</small></span></label>
+        <div class="setting-field"><label for="sAdDuration">مدت زمان تبلیغ (ثانیه)</label><input id="sAdDuration" type="number" min="0" max="120" step="1" dir="ltr"><small>۰ تا ۱۲۰ ثانیه. در حالت پیشنهادی، تبلیغ بعد از این مدت خودش بسته می‌شود (۰ = فقط با ضربدر بسته شود).</small></div>
+        <div class="setting-field"><label for="sAdCloseMode">رفتار دکمه بستن و تایمر</label><select id="sAdCloseMode"><option value="instant">ضربدر از همان ابتدا فعال + بسته شدن خودکار بعد از N ثانیه (پیشنهادی)</option><option value="countdown">ضربدر فقط بعد از N ثانیه فعال می‌شود</option><option value="auto">بدون ضربدر؛ بعد از N ثانیه خودکار بسته می‌شود</option></select></div>
+        <div class="setting-field"><label for="sAdFrequency">دفعات نمایش به هر کاربر</label><select id="sAdFrequency"><option value="always">هر بار که صفحه باز یا رفرش شود</option><option value="session">یک‌بار در هر نشست مرورگر (با رفرش دوباره نمایش داده نمی‌شود)</option><option value="daily">هر ۲۴ ساعت یک‌بار</option></select></div>
+        <div class="setting-field"><label for="sAdTitle">عنوان تبلیغ</label><input id="sAdTitle" type="text" maxlength="100" placeholder="مثلاً: عضویت در کانال تلگرام ما"></div>
+        <div class="setting-field"><label for="sAdBtnText">متن دکمه لینک تبلیغ</label><input id="sAdBtnText" type="text" maxlength="40" placeholder="مشاهده"></div>
+        <div class="setting-field"><label for="sAdLink">لینک دکمه تبلیغ (اختیاری)</label><input id="sAdLink" type="text" dir="ltr" maxlength="500" placeholder="https://t.me/your_channel"><small>باید با https://، http://، tg:// یا / شروع شود.</small></div>
+        <label class="switch-field"><input id="sAdNewTab" type="checkbox"><span class="switch-ui"></span><span><b>باز شدن لینک تبلیغ در تب جدید</b><small>سایت فروشگاه در تب قبلی باز بماند</small></span></label>
+        <div class="setting-field wide"><label for="sAdText">متن توضیحات تبلیغ</label><textarea id="sAdText" rows="3" maxlength="600" placeholder="توضیحات تبلیغ یا اطلاعیه..."></textarea></div>
+        <div class="setting-field wide"><label for="sAdImage">آدرس تصویر تبلیغ (اختیاری)</label><input id="sAdImage" type="text" dir="ltr" maxlength="500" placeholder="https://example.com/banner.jpg یا آپلود تصویر از کادر زیر"></div>
+        <div class="setting-field wide wallpaper-upload"><label for="adImageFile">آپلود تصویر تبلیغ از گوشی یا کامپیوتر روی سرور</label><div class="wallpaper-upload-row"><input id="adImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><button id="uploadAdImage" class="btn sec" type="button">آپلود تصویر تبلیغ</button><button id="clearAdImage" class="btn danger" type="button">حذف تصویر تبلیغ</button></div><small>فرمت‌های JPG، PNG، WEBP و GIF؛ حداکثر حجم ۱۵ مگابایت.</small><div id="adImageMsg" class="msg"></div></div>
+      </div>
+
+      <div class="settings-actions"><span id="settingsMsg" class="msg"></span><div class="settings-buttons"><button id="resetSettings" class="btn danger" type="button">بازگشت به پیش‌فرض</button><button id="saveSettings" class="btn primary">ذخیره تنظیمات</button> <a class="btn sec" href="/?adpreview=1" target="_blank" rel="noopener">👁 پیش‌نمایش تبلیغ (بعد از ذخیره)</a></div></div>
+    </section>
+  </div>
+</div>
+
+<input type="file" id="resumeFile" hidden>
+<dialog id="bd">
+  <h2 id="bdTitle">بنر جدید</h2>
+  <div class="bn-preview-label">پیش‌نمایش</div>
+  <div id="bdPreview" class="bn-preview"></div>
+  <div class="f">
+    <div class="w"><label for="bImage">تصویر بنر (اختیاری)</label><input id="bImage" type="text" dir="ltr" maxlength="500" placeholder="https://example.com/banner.jpg یا آپلود از کادر زیر"><div class="bn-upload-row mt"><input id="bImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><button id="bUpload" class="btn sec sm" type="button">آپلود تصویر</button><button id="bClearImage" class="btn danger sm" type="button">حذف تصویر</button></div><small>اندازه‌ی پیشنهادی ۱۲۰۰×۳۰۰ پیکسل (نسبت ۴ به ۱). فرمت‌های JPG، PNG، WEBP و GIF؛ حداکثر ۱۵ مگابایت. اگر عنوان و متنی ننویسی، خود تصویر بدون برش نمایش داده می‌شود.</small><div id="bImageMsg" class="msg"></div></div>
+    <div><label for="bWidth">عرض در کامپیوتر</label><div class="bn-size"><input id="bWidth" type="range" min="20" max="100" step="5"><output id="bWidthOut"></output></div></div><div><label for="bHeight">ارتفاع در کامپیوتر</label><div class="bn-size"><input id="bHeight" type="range" min="0" max="800" step="10"><output id="bHeightOut"></output></div></div>
+    <div><label for="bMWidth">عرض در موبایل</label><div class="bn-size"><input id="bMWidth" type="range" min="20" max="100" step="5"><output id="bMWidthOut"></output></div></div><div><label for="bMHeight">ارتفاع در موبایل</label><div class="bn-size"><input id="bMHeight" type="range" min="0" max="600" step="10"><output id="bMHeightOut"></output></div></div>
+    <div><label for="bFit">نحوه‌ی جا شدن تصویر</label><select id="bFit"><option value="cover">پر کردن کادر (برش لبه‌ها)</option><option value="contain">کل تصویر دیده شود</option><option value="fill">کشیدن تصویر</option></select></div>
+    <div><label for="bDevice">پیش‌نمایش برای</label><select id="bDevice"><option value="d">کامپیوتر</option><option value="m">موبایل</option></select></div>
+    <div><label for="bTitle">عنوان</label><input id="bTitle" type="text" maxlength="100" placeholder="مثلاً: تخفیف ویژه‌ی زمستان"></div>
+    <div><label for="bBtnText">متن دکمه (اختیاری)</label><input id="bBtnText" type="text" maxlength="40" placeholder="مشاهده"></div>
+    <div class="w"><label for="bText">متن توضیحات</label><textarea id="bText" rows="3" maxlength="300" placeholder="توضیح کوتاه بنر..."></textarea></div>
+    <div class="w"><label for="bLink">لینک بنر (اختیاری)</label><input id="bLink" type="text" dir="ltr" maxlength="500" placeholder="https://t.me/your_channel"><small>باید با https://، http://، tg:// یا / شروع شود. با کلیک روی بنر این لینک باز می‌شود.</small></div>
+    <div><label for="bPlacement">جایگاه نمایش</label><select id="bPlacement"><option value="top">بالای لیست فایل‌ها</option><option value="bottom">پایین لیست فایل‌ها</option></select></div>
+    <div></div>
+    <div><label for="bStart">شروع نمایش (اختیاری)</label><input id="bStart" type="datetime-local" dir="ltr"></div>
+    <div><label for="bEnd">پایان نمایش (اختیاری)</label><input id="bEnd" type="datetime-local" dir="ltr"></div>
+    <div class="w"><label class="check-row"><input id="bActive" type="checkbox"> فعال باشد (برای کاربران نمایش داده شود)</label><label class="check-row"><input id="bNewTab" type="checkbox"> لینک در تب جدید باز شود</label><label class="check-row"><input id="bDismissible" type="checkbox"> کاربر بتواند بنر را ببندد (✕)</label></div>
+  </div>
+  <div id="bdMsg" class="msg err"></div>
+  <div class="acts mt"><button id="bdSave" class="btn" type="button">ذخیره بنر</button><button id="bdCancel" class="btn sec" type="button">انصراف</button></div>
+</dialog>
+<dialog id="ed" class="ed-dialog">
+  <div class="ed-body">
+    <div class="ed-head"><h2 id="edTitle">ویرایش فایل</h2><button id="edX" class="ed-x" type="button" aria-label="بستن">✕</button></div>
+    <label for="edName">نام *</label><input id="edName" type="text" maxlength="80">
+    <label for="edVer">نسخه (اختیاری)</label><input id="edVer" type="text" dir="ltr" maxlength="30">
+    <label for="edDesc">توضیحات</label><textarea id="edDesc" rows="3" maxlength="1000"></textarea>
+
+    <section id="edReplace" class="replace-box">
+      <div class="rb-head"><span class="rb-ico">🔄</span><div><h3>جایگزینی فایل</h3><div id="edCur" class="meta"></div></div></div>
+
+      <div id="edPendBox" class="ed-pend" hidden>
+        <div class="pd-t">⏳ یک جایگزینی نیمه‌تمام برای این فایل وجود دارد</div>
+        <div id="edPendInfo" class="meta"></div>
+        <div class="acts mt"><button id="edPendResume" class="btn sm" type="button">▶ ادامه (همان فایل را انتخاب کن)</button><button id="edPendCancel" class="btn danger sm" type="button">✖ لغو و شروع دوباره</button></div>
+      </div>
+
+      <div id="edPick">
+        <input id="edFile" class="vh" type="file">
+        <label id="edDrop" class="dropzone" for="edFile">
+          <span class="dz-ico">⬆</span>
+          <span class="dz-t">انتخاب فایل جدید</span>
+          <span class="dz-s">ضربه بزن یا فایل را اینجا رها کن</span>
+        </label>
+        <div id="edNew" class="ed-chosen" hidden>
+          <span class="ch-ico">📦</span>
+          <div class="ch-info"><strong id="edNewName"></strong><span id="edNewMeta" class="meta"></span></div>
+          <button id="edClear" class="ch-x" type="button" aria-label="حذف فایل انتخاب‌شده">✕</button>
+        </div>
+        <div id="edWarn" class="ed-warn" hidden></div>
+        <details class="ic-opt"><summary>آیکون جدید (اختیاری)</summary>
+          <input id="edIcon" type="file" accept="image/png,image/jpeg,image/webp">
+          <p class="meta">برای APK و EXE اگر آیکون ندهی، خودکار از خود فایل گرفته می‌شود.</p>
+        </details>
+      </div>
+
+      <div id="edProg" class="ed-prog" hidden>
+        <div class="rowb"><strong id="edPName"></strong><span id="edPct" class="pct">۰٪</span></div>
+        <div class="prog"><i id="edBar"></i></div>
+        <div id="edInfo" class="meta"></div>
+        <div class="acts mt"><button id="edPPause" class="btn sec sm" type="button" hidden>⏸ توقف</button><button id="edPResume" class="btn sm" type="button" hidden>▶ ادامه</button><button id="edPCancel" class="btn danger sm" type="button">✖ لغو آپلود</button></div>
+      </div>
+      <p class="meta ed-note">بعد از کامل شدن آپلود، فایل قبلی جایگزین می‌شود و نام، نسخه و توضیحات بالا همان لحظه اعمال می‌شوند. رمز دانلود و تعداد دانلودها حفظ می‌شود. تا آن موقع فایل قبلی در دسترس کاربران می‌ماند.</p>
+    </section>
+  </div>
+  <div class="ed-foot">
+    <div id="edMsg" class="ed-msg" role="alert" hidden></div>
+    <div class="ed-actions"><button id="edSave" class="btn ed-main" type="button"><span class="fill"></span><span id="edSaveT" class="lbl">ذخیره تغییرات</span></button><button id="edCancel" class="btn sec" type="button">بستن</button></div>
+  </div>
+</dialog>
+<dialog id="pd">
+  <h2 id="pdTitle"></h2>
+  <p id="pdHint" class="meta"></p>
+  <input id="pdPw" type="text" dir="ltr" autocomplete="off" maxlength="100" placeholder="رمز جدید"><div class="pw-tools"><button id="pdPwGen" class="btn sec sm" type="button">🎲 تولید رمز</button><button id="pdPwCopy" class="btn sec sm" type="button">📋 کپی</button></div><div id="pdCopyMsg" class="msg" role="status"></div><small>رمز بعد از ذخیره دیگر قابل دیدن نیست؛ اول کپی‌اش کن.</small>
+  <div id="pdMsg" class="msg err"></div>
+  <div class="acts mt"><button id="pdSave" class="btn">ذخیره رمز</button><button id="pdRemove" class="btn danger">حذف رمز</button><button id="pdCancel" class="btn sec">انصراف</button></div>
+</dialog>
+<dialog id="ud">
+  <h2 id="udTitle"></h2>
+  <label for="uu">نام کاربری</label><input id="uu" type="text" dir="ltr" autocomplete="off">
+  <label for="up2" id="upl"></label><input id="up2" type="password" dir="ltr" autocomplete="new-password" maxlength="100"><div class="pw-tools"><button id="up2Gen" class="btn sec sm" type="button">🎲 تولید رمز قوی</button><button id="up2Copy" class="btn sec sm" type="button">📋 کپی</button></div><div id="up2Note" class="msg" role="status"></div>
+  <div id="udPerms" class="perms permission-editor"><strong class="permission-title">دسترسی‌های این معاون:</strong><label><input type="checkbox" id="pAll"> <b>انتخاب همه</b></label><label><input type="checkbox" id="pUpload"> آپلود و انتشار فایل</label><label><input type="checkbox" id="pEdit"> ویرایش اطلاعات فایل</label><label><input type="checkbox" id="pDelete"> حذف فایل منتشرشده</label><label><input type="checkbox" id="pPassword"> تنظیم یا حذف رمز دانلود</label><label><input type="checkbox" id="pTemplate"> تغییر قالب سایت</label><label><input type="checkbox" id="pLook"> ظاهر، لوگو و فونت</label><label><input type="checkbox" id="pAds"> تبلیغات و بنرها</label><label><input type="checkbox" id="pSupport"> پشتیبانی تلگرام</label><label><input type="checkbox" id="pUsers"> مدیریت معاون‌ها</label><label><input type="checkbox" id="pTexts"> ویرایش متن‌ها</label><label><input type="checkbox" id="pPanel"> قالب و لوگوی پنل</label><label><input type="checkbox" id="pDlbtn"> دکمه‌ی دانلود</label></div>
+  <div id="udMsg" class="msg err"></div>
+  <div class="acts mt"><button id="udSave" class="btn">ذخیره</button><button id="udCancel" class="btn sec">انصراف</button></div>
+</dialog>
+<script src="/banner.js?v=2"></script>
+<script src="/templates.js?v=8" defer></script>
+<script src="/live-upload.js?v=130"></script>
+<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=160"></script>
+<script src="/admin-tabs.js?v=160" defer></script>
+<script src="/texts.js?v=40" defer></script><script src="/logos.js?v=50" defer></script><script src="/colors.js?v=100" defer></script><script src="/panel-layout.js?v=100" defer></script><script src="/dl-click.js?v=306" defer></script><script src="/dl-click-panel.js?v=306" defer></script><script src="/dl-panel.js?v=306" defer></script><script src="/txt.js?v=40" defer></script>
+</body>
+</html>
