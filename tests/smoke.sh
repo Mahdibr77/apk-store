@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT="$(pwd)"
+TMP="$(mktemp -d)"
+PORT=""
+PID=""
+COOKIE="$TMP/manager.cookie"
+BASE=""
+
+cleanup() {
+  if [ -n "$PID" ]; then kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
+cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
+mkdir -p "$TMP/data" "$TMP/uploads"
+PORT="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
+SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+
+(
+  cd "$TMP"
+  node - <<'NODE'
+const fs = require('fs');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const hash = bcrypt.hashSync('manager-pass-123', 4);
+fs.writeFileSync('data/users.json', JSON.stringify([{
+  id: crypto.randomBytes(6).toString('hex'),
+  username: 'manager',
+  hash,
+  role: 'manager',
+  ver: 1,
+  createdAt: Date.now()
+}]));
+NODE
+  printf 'HOST=127.0.0.1\nPORT=%s\nSESSION_SECRET=%s\nCOOKIE_SECURE=false\nTRUST_PROXY=false\n' "$PORT" "$SECRET" > .env
+)
+
+start_server() {
+  (cd "$TMP" && HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false node server.js >"$TMP/server.log" 2>&1) &
+  PID=$!
+  BASE="http://127.0.0.1:$PORT"
+  for _ in $(seq 1 40); do
+    if curl -fsS "$BASE/api/apps" >/dev/null 2>&1; then return 0; fi
+    sleep 0.25
+  done
+  cat "$TMP/server.log"
+  echo "Server failed to start" >&2
+  return 1
+}
+
+stop_server() {
+  kill "$PID" 2>/dev/null || true
+  wait "$PID" 2>/dev/null || true
+  PID=""
+}
+
+status_code() {
+  curl -sS -o "$TMP/response" -w '%{http_code}' "$@"
+}
+
+start_server
+curl -fsS "$BASE/" >/dev/null
+curl -fsS "$BASE/admin.html" >/dev/null
+curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(!Array.isArray(JSON.parse(s)))process.exit(1)})'
+
+code="$(status_code "$BASE/api/admin/me")"
+[ "$code" = 401 ] || { echo "Unauthenticated admin API expected 401, got $code" >&2; exit 1; }
+
+code="$(status_code -H 'Content-Type: application/json' -d '{"username":"manager","password":"wrong-password"}' "$BASE/api/admin/login")"
+[ "$code" = 401 ] || { echo "Wrong login expected 401, got $code" >&2; exit 1; }
+
+curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' \
+  -d '{"username":"manager","password":"manager-pass-123"}' "$BASE/api/admin/login" >/dev/null
+curl -fsS -b "$COOKIE" "$BASE/api/admin/me" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const u=JSON.parse(s);if(u.role!=="manager")process.exit(1)})'
+
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' \
+  -d '{"siteName":"CI Smoke Test"}' "$BASE/api/admin/settings" >/dev/null
+curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
+  -d '{"username":"deputy","password":"deputy-pass-123","perms":{}}' "$BASE/api/admin/users" >/dev/null
+DEPUTY_COOKIE="$TMP/deputy.cookie"
+curl -fsS -c "$DEPUTY_COOKIE" -H 'Content-Type: application/json' \
+  -d '{"username":"deputy","password":"deputy-pass-123"}' "$BASE/api/admin/login" >/dev/null
+code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/users")"
+[ "$code" = 403 ] || { echo "Deputy without users permission expected 403, got $code" >&2; exit 1; }
+
+printf 'PK\003\004' > "$TMP/sample.zip"
+UPLOAD="$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke ZIP","version":"1.0","filename":"sample.zip","total":4}' "$BASE/api/admin/uploads")"
+UPLOAD_ID="$(printf '%s' "$UPLOAD" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).id))')"
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/octet-stream' \
+  --data-binary @"$TMP/sample.zip" "$BASE/api/admin/uploads/$UPLOAD_ID/chunk?offset=0" >/dev/null
+curl -fsS -b "$COOKIE" -X POST "$BASE/api/admin/uploads/$UPLOAD_ID/finish" >/dev/null
+
+APP_ID="$(curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).find(x=>x.name==="Smoke ZIP");if(!a)process.exit(1);process.stdout.write(a.id)})')"
+curl -fsS "$BASE/download/$APP_ID" -o "$TMP/downloaded.zip"
+cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
+
+stop_server
+start_server
+curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+
+echo "PASS: public pages/API, authentication, deputy permissions, settings persistence, chunk upload, finish and download."
