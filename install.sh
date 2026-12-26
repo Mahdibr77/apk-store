@@ -61,6 +61,17 @@ ART
   printf '  %s╰────────────────────────────────────────────────────────%s\n' "$D" "$N"
 }
 
+# نقشه‌ی نصب: قبل از شروع، کاربر می‌بینه چی نصب میشه
+show_plan() {
+  printf '\n  %s%s%s\n' "$B" "$(t "What will be installed" "Chi nasb mishe")" "$N"
+  line
+  printf '   %s•%s  %s\n' "$C" "$N" "$(t "Node.js 24 (only if missing)" "Node.js 24 (faghat agar nabood)")"
+  printf '   %s•%s  %s\n' "$C" "$N" "$(t "APK Store app in $DIR" "Barname-ye APK Store dar $DIR")"
+  printf '   %s•%s  %s\n' "$C" "$N" "$(t "System service '$SVC' (restarts on crash)" "Service-ye system '$SVC' (dar surat-e crash dobare rooshan mishe)")"
+  printf '   %s•%s  %s\n' "$C" "$N" "$(t "nginx as the web server" "nginx be onvan-e web server")"
+  printf '   %s•%s  %s\n\n' "$C" "$N" "$(t "Free SSL (Let's Encrypt), only when you use a domain" "SSL-e rayegan (Let's Encrypt)، faghat vaghti domain dari")"
+}
+
 choose_language() {
   [ -n "$UI" ] && return
   printf '\n    %s1%s   English\n    %s2%s   Farsi  %s(Farsi ba horoof-e englisi)%s\n\n' "$C$B" "$N" "$C$B" "$N" "$D" "$N"
@@ -129,7 +140,7 @@ get_source() {
 }
 
 backup() {
-  local bk="/root/apk-store-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+  local bk stamp; stamp="$(date +%Y%m%d-%H%M%S)"; bk="/root/apk-store-backup-$stamp.tar.gz"
   [ -n "${BACKUP_DIR:-}" ] && bk="$BACKUP_DIR/backup.tar.gz"
   (umask 077; tar -C "$DIR" -czf "$bk" data .env)
   ok "$(t "Backup saved: $bk" "Backup zakhire shod: $bk")"
@@ -248,7 +259,7 @@ server {
 EOF
   ln -sfn "$NGINX_DIR/sites-available/$SVC" "$NGINX_DIR/sites-enabled/$SVC"
   run "$(t "Configuring nginx" "Tanzim-e nginx")" sh -c 'nginx -t && systemctl enable nginx && systemctl restart nginx'
-  if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
+  if command -v ufw >/dev/null && [[ "$(ufw status 2>/dev/null)" == *"Status: active"* ]]; then
     ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
   fi
 }
@@ -296,6 +307,8 @@ finish() {
   printf '  %s╰────────────────────────────────────────────────%s\n\n' "$G" "$N"
 }
 
+# ── جریان اصلی نصب ──────────────────────────────────────────
+# ۱) تنظیمات  ۲) پیش‌نیازها  ۳) برنامه  ۴) سرویس و دسترسی  ۵) وب‌سرور و SSL  ۶) بررسی نهایی
 main() {
   [ "$(id -u)" -eq 0 ] || die "Run as root (use sudo)."
   command -v apt-get >/dev/null || die "Only Debian / Ubuntu are supported."
@@ -310,6 +323,7 @@ main() {
     if [ -z "${DOMAIN+x}" ]; then DOMAIN="$(sed -n 's/^DOMAIN=//p' "$CONF")"; EMAIL="$(sed -n 's/^EMAIL=//p' "$CONF")"; fi
   fi
   choose_language
+  show_plan
 
   step "$(t "Settings" "Tanzimat")"
   ask_domain
