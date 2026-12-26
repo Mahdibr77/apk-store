@@ -420,6 +420,16 @@ main() {
 
   stage prereq "$(t "Prerequisites" "Pish-niaz-ha")" install_packages
   stage app    "$(t "Application" "Barname")"       application_stage
+
+  # The application stage may be skipped during a resumed install.
+  # Always reload PORT from the existing .env before nginx/health checks.
+  if [ ! -f "$DIR/.env" ]; then
+    die "$(t "Missing $DIR/.env; cannot determine the application port." "File-e $DIR/.env peyda nashod; port-e barname moshakhas nist.")"
+  fi
+  PORT="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n 1 | tr -d '\r')"
+  PORT="${PORT:-3000}"
+  [[ "$PORT" =~ ^[0-9]{1,5}$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "$(t "Invalid PORT in $DIR/.env: $PORT" "PORT dar $DIR/.env eshtebah ast: $PORT")"
+
   stage svc    "$(t "Service and permissions" "Service va mojavez-ha")" service_stage
   stage web    "$(t "Web server and SSL" "Web server va SSL")" web_stage
   stage check  "$(t "Final check" "Barresi-ye akhar")" health_check
