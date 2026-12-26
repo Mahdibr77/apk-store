@@ -39,8 +39,10 @@ NODE
 )
 
 start_server() {
-  (cd "$TMP" && HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false node server.js >"$TMP/server.log" 2>&1) &
+  pushd "$TMP" >/dev/null
+  HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false node server.js >"$TMP/server.log" 2>&1 &
   PID=$!
+  popd >/dev/null
   BASE="http://127.0.0.1:$PORT"
   for _ in $(seq 1 40); do
     if curl -fsS "$BASE/api/apps" >/dev/null 2>&1; then return 0; fi
