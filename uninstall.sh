@@ -49,7 +49,7 @@ if [ "$MODE" = full ]; then
   packages=()
   if [ -f "$PKG_MANIFEST" ]; then
     while IFS= read -r pkg; do
-      [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*$ ]] || continue
+      [[ "$pkg" =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?$ ]] || continue
       if dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null | grep -qx installed; then packages+=("$pkg"); fi
     done < <(sort -u "$PKG_MANIFEST")
   fi
