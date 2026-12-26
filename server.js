@@ -8,6 +8,12 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
+const { execFile } = require('child_process');
+const { pipeline } = require('stream/promises');
+const { Transform } = require('stream');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
 
 // ---------- تنظیمات ----------
@@ -590,6 +596,133 @@ app.use((req, res, next) => {
   });
 });
 app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
+
+// --- پشتیبان کامل و بازیابی (فقط مدیر اصلی) ---
+const BACKUP_MAX_BYTES = Math.max(1024 * 1024, Number(process.env.MAX_BACKUP_MB || 20480) * 1024 * 1024);
+let backupRestoreInProgress = false;
+async function makeBackupArchive(archivePath) {
+  await execFileAsync('tar', [
+    '-czf', archivePath,
+    '--exclude=uploads/partial',
+    '--exclude=uploads/media-tmp',
+    '--exclude=data/sessions.json',
+    '-C', ROOT, 'data', 'uploads', '.env'
+  ], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
+}
+app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
+  if (backupRestoreInProgress) return res.status(409).json({ error: 'عملیات بازیابی در حال انجام است.' });
+  if (busy.size) return res.status(409).json({ error: 'تا پایان آپلودهای فعال صبر کن و دوباره بکاپ بگیر.' });
+  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-backup-'));
+  const archive = path.join(temp, 'apk-store-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
+  try {
+    await makeBackupArchive(archive);
+    const stat = await fsp.stat(archive);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', 'application/gzip');
+    res.download(archive, path.basename(archive), async () => {
+      await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
+    });
+  } catch (e) {
+    console.error('backup creation failed:', e);
+    await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
+    if (!res.headersSent) res.status(500).json({ error: 'ساخت فایل بکاپ ناموفق بود؛ فضای دیسک و نصب بودن tar را بررسی کن.' });
+  }
+});
+
+app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
+  if (backupRestoreInProgress) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
+  if (busy.size) return res.status(409).json({ error: 'ابتدا صبر کن آپلودهای فعال تمام شوند.' });
+  const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(contentType)) {
+    req.resume(); return res.status(415).json({ error: 'فقط فایل بکاپ tar.gz پذیرفته می‌شود.' });
+  }
+  const declared = Number(req.headers['content-length'] || 0);
+  if (declared > BACKUP_MAX_BYTES) { req.resume(); return res.status(413).json({ error: 'حجم فایل بکاپ از حد مجاز بیشتر است.' }); }
+  backupRestoreInProgress = true;
+  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-restore-'));
+  const archive = path.join(temp, 'upload.tar.gz');
+  const extractDir = path.join(temp, 'extract');
+  const oldDir = path.join(temp, 'previous');
+  let swapped = [];
+  try {
+    let receivedBytes = 0;
+    const limiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        receivedBytes += chunk.length;
+        if (receivedBytes > BACKUP_MAX_BYTES) return callback(new Error('backup-too-large'));
+        callback(null, chunk);
+      }
+    });
+    await pipeline(req, limiter, fs.createWriteStream(archive, { flags: 'wx', mode: 0o600 }));
+    if (!receivedBytes) throw new Error('empty-backup');
+
+    const listed = await execFileAsync('tar', ['-tzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+    const entries = listed.stdout.split('\n').filter(Boolean);
+    if (!entries.length || entries.length > 100000) throw new Error('bad-entry-count');
+    const roots = new Set();
+    for (const entry of entries) {
+      if (entry.includes('\0') || entry.includes('\n') || entry.startsWith('/') || entry.includes('\\')) throw new Error('unsafe-path');
+      const cleanEntry = entry.replace(/\/+$/, '');
+      const parts = cleanEntry.split('/');
+      if (parts.some(p => !p || p === '.' || p === '..')) throw new Error('unsafe-path');
+      if (!['data', 'uploads', '.env'].includes(parts[0])) throw new Error('unexpected-root');
+      if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-env-path');
+      if (parts[0] === 'uploads' && (parts[1] === 'partial' || parts[1] === 'media-tmp')) throw new Error('unexpected-temporary-upload');
+      roots.add(parts[0]);
+    }
+    if (!['data', 'uploads', '.env'].every(x => roots.has(x))) throw new Error('missing-required-content');
+
+    const verbose = await execFileAsync('tar', ['-tvzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+    let totalExpanded = 0;
+    for (const line of verbose.stdout.split('\n').filter(Boolean)) {
+      const type = line[0];
+      if (type !== '-' && type !== 'd') throw new Error('links-and-special-files-not-allowed');
+      const match = line.match(/^[\-d][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/);
+      if (match) totalExpanded += Number(match[1]);
+      if (totalExpanded > 50 * 1024 * 1024 * 1024) throw new Error('expanded-backup-too-large');
+    }
+
+    await fsp.mkdir(extractDir, { recursive: true });
+    await execFileAsync('tar', ['-xzf', archive, '-C', extractDir, '--no-same-owner', '--no-same-permissions'], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
+    const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
+    const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
+    const envStat = await fsp.lstat(path.join(extractDir, '.env'));
+    if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !uploadsStat.isDirectory() || uploadsStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+    const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
+    const secretMatch = envText.match(/^\s*SESSION_SECRET\s*=\s*["']?([^"'\r\n#]+)["']?\s*$/m);
+    if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
+    await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
+    await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
+    await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+
+    await fsp.mkdir(oldDir);
+    for (const name of ['data', 'uploads', '.env']) {
+      const current = path.join(ROOT, name), replacement = path.join(extractDir, name), previous = path.join(oldDir, name);
+      await fsp.rename(current, previous); swapped.push({ current, previous, replacement, installed: false });
+      await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
+    }
+    await fsp.rm(oldDir, { recursive: true, force: true });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, restarting: true, message: 'بازیابی انجام شد؛ برنامه برای بارگذاری اطلاعات جدید راه‌اندازی مجدد می‌شود.' });
+    if (process.env.BACKUP_TEST_MODE !== '1') setTimeout(() => process.exit(0), 900);
+  } catch (e) {
+    console.error('backup restore failed:', e);
+    for (const item of swapped.reverse()) {
+      try {
+        if (item.installed) await fsp.rm(item.current, { recursive: true, force: true });
+        await fsp.rename(item.previous, item.current);
+      } catch (rollbackError) { console.error('backup rollback failed:', rollbackError); }
+    }
+    if (!res.headersSent) {
+      const status = e.message === 'backup-too-large' ? 413 : 400;
+      res.status(status).json({ error: e.message === 'backup-too-large' ? 'حجم فایل بکاپ از حد مجاز بیشتر است.' : 'فایل بکاپ نامعتبر یا ناقص است؛ هیچ اطلاعاتی جایگزین نشد.' });
+    }
+  } finally {
+    backupRestoreInProgress = false;
+    await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
+  }
+});
 app.use('/wallpapers', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(WALLPAPER_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
 app.use('/fonts', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(FONTS_DIR, { maxAge: '30d', immutable: true, dotfiles: 'deny', index: false }));
 app.get('/fonts.css', (_req, res) => {
