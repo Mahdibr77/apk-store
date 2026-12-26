@@ -63,6 +63,20 @@
       <button id="addDep" class="btn sm mt">+ افزودن معاون</button>
     </section>
 
+    <section class="panel" id="backupPanel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">امنیت و نگهداری</span><h2>بکاپ و بازیابی کامل</h2></div></div>
+      <p class="muted">از تنظیمات، حساب‌ها، نرم‌افزارهای منتشرشده و فایل‌های آپلودی نسخه پشتیبان بگیر؛ یا یک بکاپ قبلی را برگردان.</p>
+      <div class="acts wrap2">
+        <a id="backupDownload" class="btn" href="/api/admin/backup">⬇ دریافت بکاپ کامل</a>
+        <label class="btn sec" for="backupFile">انتخاب فایل بکاپ</label>
+        <input id="backupFile" type="file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" hidden>
+        <button id="backupRestore" class="btn danger" type="button" disabled>↻ بازیابی بکاپ</button>
+      </div>
+      <div id="backupFileInfo" class="meta mt">فایل بکاپ انتخاب نشده است.</div>
+      <p class="meta">بکاپ شامل پوشه‌های data و uploads و فایل .env است. آپلودهای نیمه‌تمام و نشست‌های ورود منتقل نمی‌شوند. بازیابی، اطلاعات فعلی را با اطلاعات بکاپ جایگزین می‌کند و برنامه را خودکار راه‌اندازی مجدد می‌کند.</p>
+      <div id="backupMsg" class="msg" role="status"></div>
+    </section>
+
     <section class="panel" id="bannersPanel" hidden>
       <div class="section-heading"><div><span class="eyebrow">تبلیغات</span><h2>بنرهای تبلیغاتی</h2><p class="muted">بنر بساز تا بالا یا پایین لیست فایل‌ها در صفحه‌ی اصلی به کاربران نمایش داده شود. اگر چند بنر در یک جایگاه فعال باشد، به‌صورت اسلایدر نمایش داده می‌شوند.</p></div><button id="addBanner" class="btn sm" type="button">+ بنر جدید</button></div>
       <div id="bannerRows"></div>
@@ -239,7 +253,7 @@
 <script src="/banner.js?v=2"></script>
 <script src="/templates.js?v=8" defer></script>
 <script src="/live-upload.js?v=130"></script>
-<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=160"></script>
+<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=161"></script>
 <script src="/admin-tabs.js?v=160" defer></script>
 <script src="/texts.js?v=40" defer></script><script src="/logos.js?v=50" defer></script><script src="/colors.js?v=100" defer></script><script src="/panel-layout.js?v=100" defer></script><script src="/dl-click.js?v=306" defer></script><script src="/dl-click-panel.js?v=306" defer></script><script src="/dl-panel.js?v=306" defer></script><script src="/txt.js?v=40" defer></script>
 </body>

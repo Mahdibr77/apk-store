@@ -109,6 +109,14 @@ After reconnecting:
 tmux attach -t apk-store
 ```
 
+## 💾 Backup and restore from the admin panel
+
+The main manager can download a full `tar.gz` backup or upload a previous backup from **Backup and Restore** in the admin panel. It includes settings, manager/deputy accounts, the app catalog, uploaded APK/EXE/ZIP files, icons, fonts, images, and `.env`. In-progress uploads and login sessions are intentionally excluded.
+
+**Security warning:** backups contain sensitive data, including the session secret and password hashes. Store them securely and never share them publicly. Restoring replaces current application data, invalidates login sessions, and automatically restarts the app. Only the main manager can create or restore backups. The default backup upload limit is 20 GB and can be changed with `MAX_BACKUP_MB` in `.env`.
+
+Use a backup created by this project. Invalid archives, unsafe paths, and symbolic or hard links are rejected without replacing current data.
+
 ## 🗑️ Uninstall
 
 Run the same installer command and choose one of the removal options:
