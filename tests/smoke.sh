@@ -12,6 +12,7 @@ cleanup() {
   rm -rf "$TMP"
 }
 trap cleanup EXIT
+trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/dev/null || true' ERR
 
 cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
@@ -21,7 +22,7 @@ SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toStri
 
 (
   cd "$TMP"
-  printf 'HOST=127.0.0.1\\nPORT=%s\\nSESSION_SECRET=%s\\nCOOKIE_SECURE=false\\nTRUST_PROXY=false\\n' "$PORT" "$SECRET" > .env
+  printf 'HOST=127.0.0.1\nPORT=%s\nSESSION_SECRET=%s\nCOOKIE_SECURE=false\nTRUST_PROXY=false\n' "$PORT" "$SECRET" > .env
 )
 
 start_server() {
@@ -101,7 +102,7 @@ cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"
 tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
 grep -qx '.env' "$TMP/backup-list.txt"
-grep -q '^data/apps.json "$TMP/backup-list.txt"
+grep -qx 'data/apps.json' "$TMP/backup-list.txt"
 grep -q '^data/settings.json "$TMP/backup-list.txt"
 grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
 ! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
