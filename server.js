@@ -602,13 +602,23 @@ const backupLimitMb = Number(process.env.MAX_BACKUP_MB || 20480);
 const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimitMb : 20480) * 1024 * 1024;
 let backupRestoreInProgress = false;
 async function makeBackupArchive(archivePath) {
-  await execFileAsync('tar', [
+  const args = [
     '-czf', archivePath,
     '--exclude=uploads/partial',
     '--exclude=uploads/media-tmp',
     '--exclude=data/sessions.json',
     '-C', ROOT, 'data', 'uploads', '.env'
-  ], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
+  ];
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      await execFileAsync('tar', args, { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
+      return;
+    } catch (error) {
+      await fsp.rm(archivePath, { force: true }).catch(() => {});
+      if (attempt === 5 || !String(error.stderr || '').includes('file changed as we read it')) throw error;
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+  }
 }
 app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
   if (backupRestoreInProgress) return res.status(409).json({ error: 'عملیات بازیابی در حال انجام است.' });
