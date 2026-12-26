@@ -26,3 +26,5 @@ jobs:
           for f in public/*.js; do node --check "$f"; done
       - name: Run integration smoke tests
         run: bash tests/smoke.sh
+      - name: Test uninstall modes and safety
+        run: bash tests/uninstall.sh

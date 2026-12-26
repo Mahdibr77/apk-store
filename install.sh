@@ -12,6 +12,7 @@ NGINX_DIR="${NGINX_DIR:-/etc/nginx}"
 LOG="${LOG_FILE:-/var/log/apk-store-install.log}"
 SVC=apk-store
 RUN_USER=apkstore
+PKG_MANIFEST="${PKG_MANIFEST:-/var/lib/apk-store-installed-packages.txt}"
 TMP=""
 UI="${UI_LANG:-}"
 STEP=0
@@ -102,9 +103,27 @@ confirm_http() {
   esac
 }
 
+record_packages() {
+  mkdir -p "$(dirname "$PKG_MANIFEST")"
+  touch "$PKG_MANIFEST"
+  local p
+  for p in "$@"; do grep -Fxq "$p" "$PKG_MANIFEST" || printf '%s\n' "$p" >>"$PKG_MANIFEST"; done
+}
+
+# Record every package newly installed by this installer, including dependencies.
+install_tracked_packages() {
+  local before after
+  before="$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null | sort -u || true)"
+  apt-get install -y -qq "$@"
+  after="$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null | sort -u || true)"
+  while IFS= read -r p; do
+    [ -n "$p" ] && record_packages "$p"
+  done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
+}
+
 install_node() {
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
-  apt-get install -y -qq nodejs
+  install_tracked_packages nodejs
 }
 
 # بسته‌ای که از قبل نصب باشد رد می‌شود؛ فقط بسته‌های ناقص نصب می‌شوند
@@ -133,7 +152,8 @@ install_packages() {
   if [ -n "$missing" ]; then
     run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
     # shellcheck disable=SC2086
-    run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" apt-get install -y -qq $missing
+    readarray -t to_install <<<"$missing"
+    run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" install_tracked_packages "${to_install[@]}"
   else
     ok "$(t "nginx and tools already installed" "nginx va abzar-ha ghablan nasb shode")"
   fi
@@ -304,7 +324,8 @@ setup_ssl() {
     fi
     if [ -n "$cb" ]; then
       # shellcheck disable=SC2086
-      run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq $cb
+      readarray -t certbot_packages <<<"$cb"
+      run "$(t "Installing certbot" "Nasb-e certbot")" install_tracked_packages "${certbot_packages[@]}"
     else
       ok "$(t "certbot already installed" "certbot ghablan nasb shode")"
     fi
@@ -398,9 +419,34 @@ follow_running() {
   printf '\n  %s%s%s\n\n' "$D" "$(t "The background installation has finished." "Nasb-e pas-zamine tamam shod.")" "$N"
 }
 
+choose_action() {
+  local choice source_ref tmp rc
+  printf '\n  %sAPK Store%s\n\n  1) Install / update\n  2) Remove application only (keep prerequisites)\n  3) Full removal (application + installer-added prerequisites)\n  0) Exit\n\n' "$B" "$N"
+  ask choice "Choose [0-3]: "
+  case "$choice" in
+    1) return 0 ;;
+    2|3)
+      source_ref="${REF:-$BRANCH}"
+      tmp="$(mktemp)"
+      curl -fsSL "https://raw.githubusercontent.com/$REPO/$source_ref/uninstall.sh" -o "$tmp" || die "Could not download uninstall.sh. No changes were made."
+      if [ "$choice" = 2 ]; then bash "$tmp" app-only; rc=$?; else bash "$tmp" full; rc=$?; fi
+      rm -f "$tmp"
+      [ "$rc" -eq 0 ] && return 42
+      return "$rc"
+      ;;
+    0) exit 0 ;;
+    *) die "Invalid choice." ;;
+  esac
+}
+
 main() {
   [ "$(id -u)" -eq 0 ] || die "Run as root (use sudo)."
   command -v apt-get >/dev/null || die "Only Debian / Ubuntu are supported."
+  if choose_action; then :; else
+    local action_rc=$?
+    [ "$action_rc" -eq 42 ] && return 0
+    return "$action_rc"
+  fi
   # قطع SSH نباید نصب را متوقف کند؛ پس از سؤال‌ها، خروجی به لاگ می‌رود
   trap '' HUP
   mkdir -p "$STATE"
