@@ -1,0 +1,1091 @@
+'use strict';
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const crypto = require('crypto');
+const { extractIcon } = require('./icon-extract');
+
+// ---------- تنظیمات ----------
+const PORT = process.env.PORT || 3000;
+const SECRET = process.env.SESSION_SECRET || '';
+const MAX_APK = (parseInt(process.env.MAX_FILE_MB || process.env.MAX_APK_MB, 10) || 1024) * 1024 * 1024;
+const COOKIE_SECURE = process.env.COOKIE_SECURE === 'true';
+const SESSION_HOURS = 12;
+const CHUNK_MAX = 8 * 1024 * 1024;
+const PARTIAL_DAYS = 3;
+if (SECRET.length < 24) { console.error('SESSION_SECRET باید حداقل 24 کاراکتر باشد (.env را ببینید).'); process.exit(1); }
+
+const ROOT = __dirname;
+const DATA_DIR = path.join(ROOT, 'data');
+const APK_DIR = path.join(ROOT, 'uploads', 'apk');
+const ICON_DIR = path.join(ROOT, 'uploads', 'icons');
+const WALLPAPER_DIR = path.join(ROOT, 'uploads', 'wallpapers');
+const FONTS_DIR = path.join(ROOT, 'uploads', 'fonts');
+const ADS_DIR = path.join(ROOT, 'uploads', 'ads');
+const LOGO_DIR = path.join(ROOT, 'uploads', 'logos');
+const PART_DIR = path.join(ROOT, 'uploads', 'partial');
+[DATA_DIR, APK_DIR, ICON_DIR, WALLPAPER_DIR, FONTS_DIR, ADS_DIR, LOGO_DIR, PART_DIR].forEach(d => fs.mkdirSync(d, { recursive: true }));
+
+// ---------- ذخیره‌ساز JSON (نوشتن اتمیک و پشت‌سرهم) ----------
+function store(file) {
+  let arr = [];
+  try {
+    arr = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(arr)) throw new Error('آرایه نیست');
+  } catch (e) {
+    arr = [];
+    if (fs.existsSync(file)) {
+      try { fs.copyFileSync(file, file + '.corrupt-' + Date.now()); console.error('⚠️ فایل ' + path.basename(file) + ' خراب بود؛ از آن نسخه‌ی پشتیبان (.corrupt-...) گرفته شد.'); } catch (_) {}
+    }
+  }
+  let q = Promise.resolve();
+  return {
+    arr,
+    save() {
+      q = q.then(async () => { const t = file + '.tmp'; await fsp.writeFile(t, JSON.stringify(arr, null, 2)); await fsp.rename(t, file); })
+        .catch(e => console.error('save error', e));
+      return q;
+    }
+  };
+}
+const appsDB = store(path.join(DATA_DIR, 'apps.json')), apps = appsDB.arr;
+const usersDB = store(path.join(DATA_DIR, 'users.json')), users = usersDB.arr;
+const sessDB = store(path.join(DATA_DIR, 'sessions.json')), sessions = sessDB.arr;
+const sizesDB = store(path.join(DATA_DIR, 'sizes.json')), bannersDB = store(path.join(DATA_DIR, 'banners.json')), banners = bannersDB.arr;
+const fontsDB = store(path.join(DATA_DIR, 'fonts.json')), fonts = fontsDB.arr;
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
+const DEFAULT_SETTINGS = {
+  siteName: 'فروشگاه فایل',
+  tagline: 'دانلود سریع، امن و ساده',
+  footer: '© تمامی حقوق محفوظ است',
+  panelVersion: 'نسخه‌ی پنل: ۶',
+  theme: 'dark',
+  logoImage: '',
+  panelLogoImage: '',
+  panelTemplate: '',
+  panelStyle: {},
+  dlStyle: '',
+  dlClick: {},
+  dlHover: {},
+  logoSymbol: '',
+  logoFit: 'cover',
+  glass: true,
+  primary: '#7c5cff',
+  secondary: '#19b7a5',
+  background: '#0b1020',
+  surface: '#131b2e',
+  text: '#f3f5fb',
+  muted: '#a2acc2',
+  wallpaper: '',
+  wallpaperOpacity: 100,
+  wallpaperBlur: 0,
+  blur: 16,
+  radius: 20,
+  density: 'comfortable',
+  font: 'vazirmatn',
+  contentWidth: 1160,
+  cardStyle: 'glass',
+  motion: true,
+  shadow: 'medium',
+  template: 'classic',
+  supportEnabled: false,
+  supportTelegram: '',
+  supportLabel: 'پشتیبانی تلگرام',
+  supportPosition: 'both',
+  adEnabled: false,
+  adDuration: 8,
+  adCloseMode: 'instant',
+  adFrequency: 'always',
+  adTitle: '',
+  adText: '',
+  adImage: '',
+  adBtnText: 'مشاهده',
+  adLink: '',
+  adNewTab: true
+};
+const settingsDB = store(SETTINGS_FILE);
+const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
+
+const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
+const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+const cleanMultiline = (v, max) => String(v || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max);
+
+function numIn(v, min, max, fallback) {
+  if (v === undefined || v === null || v === '' || typeof v === 'boolean') return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function cleanImageUrl(raw, fallback, localRegex) {
+  if (typeof raw !== 'string') return fallback;
+  const s = raw.trim().slice(0, 500);
+  if (!s) return '';
+  if (s.startsWith('/')) return localRegex.test(s) ? s : '';
+  try {
+    const u = new URL(s);
+    if (!['http:', 'https:'].includes(u.protocol)) return '';
+    const ext = path.extname(u.pathname).toLowerCase();
+    const imageExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+    if (ext && !imageExts.includes(ext)) return '';
+    return u.href.replace(/[()"'\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  } catch (_) { return ''; }
+}
+
+function normalizeTelegram(raw) {
+  const s0 = clean(raw, 200);
+  if (!s0) return { ok: true, value: '' };
+  let s = s0;
+  if (s.startsWith('@')) s = s.slice(1);
+  if (/^[A-Za-z0-9_]{3,64}$/.test(s)) return { ok: true, value: 'https://t.me/' + s };
+  if (/^(?:t\.me|www\.t\.me|telegram\.me|www\.telegram\.me)\//i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    const host = u.hostname.toLowerCase();
+    if (u.protocol === 'tg:') return { ok: true, value: u.href };
+    if (['https:', 'http:'].includes(u.protocol) && ['t.me', 'www.t.me', 'telegram.me', 'www.telegram.me'].includes(host)) {
+      u.protocol = 'https:';
+      return { ok: true, value: u.href };
+    }
+  } catch (_) {}
+  return { ok: false, value: '' };
+}
+
+function cleanAdLink(raw) {
+  const s = clean(raw, 500);
+  if (!s) return { ok: true, value: '' };
+  if (s.startsWith('/') && !s.startsWith('//')) return { ok: true, value: s };
+  try {
+    const u = new URL(s);
+    if (['http:', 'https:', 'tg:'].includes(u.protocol)) return { ok: true, value: u.href };
+  } catch (_) {}
+  return { ok: false, value: '' };
+}
+
+// پاک‌سازی تنظیمات افکت دکمه (کلیک و لمس/ماوس) برای گوشی و دسکتاپ
+function cleanFx(src, defOn) {
+  return Object.fromEntries(['m', 'd'].map(k => {
+        const c = src[k] || {};
+        const key = (v, def) => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : def;
+        const num = (v, min, max, def) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+        const hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '';
+        return [k, { on: defOn ? c.on !== false : c.on === true, change: c.change !== false, ripple: c.ripple === true, bar: c.bar === true,
+          fx: key(c.fx, 'shine'), burst: key(c.burst, 'none'), sound: key(c.sound, 'none'),
+          repeat: num(c.repeat, 1, 20, 2), speed: num(c.speed, 0.2, 3, 0.7), count: num(c.count, 4, 100, 18), volume: num(c.volume, 5, 100, 40),
+          sec: num(c.sec, 0.5, 6, 2.5), loop: c.loop === true, delay: num(c.delay, 0, 3, 0), size: num(c.size, 10, 48, 18), spread: num(c.spread, 0.4, 3, 1),
+          ease: ['ease', 'linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(.3,1.8,.5,1)'].includes(c.ease) ? c.ease : 'ease-in-out', text: clean(c.text, 60), color: hex(c.color), bg: hex(c.bg), fg: hex(c.fg) }];
+      }));
+}
+function safeSettings(input, strict) {
+  const b = input && typeof input === 'object' ? input : {};
+  const hex = (v, d) => /^#[0-9a-fA-F]{6}$/.test(v) ? v : d;
+  const wallpaper = cleanImageUrl(b.wallpaper, settings.wallpaper, localImgRegex('wallpapers'));
+  const adImage = cleanImageUrl(b.adImage, settings.adImage, localImgRegex('ads'));
+
+  const tgRes = b.supportTelegram === undefined
+    ? { ok: true, value: settings.supportTelegram }
+    : normalizeTelegram(b.supportTelegram);
+  if (strict && !tgRes.ok) return { error: 'آیدی یا لینک تلگرام معتبر نیست. مثال: @support یا https://t.me/support' };
+
+  const adLinkRes = b.adLink === undefined
+    ? { ok: true, value: settings.adLink }
+    : cleanAdLink(b.adLink);
+  if (strict && !adLinkRes.ok) return { error: 'لینک دکمه تبلیغ معتبر نیست. باید با https://، http:// یا / شروع شود.' };
+
+  return {
+    data: {
+      siteName: clean(b.siteName === undefined ? settings.siteName : b.siteName, 50) || DEFAULT_SETTINGS.siteName,
+      tagline: clean(b.tagline === undefined ? settings.tagline : b.tagline, 120),
+      footer: clean(b.footer === undefined ? settings.footer : b.footer, 120),
+    panelVersion: clean(b.panelVersion === undefined ? settings.panelVersion : b.panelVersion, 60),
+      logoImage: cleanImageUrl(b.logoImage, settings.logoImage, localImgRegex('logos')),
+      panelLogoImage: cleanImageUrl(b.panelLogoImage, settings.panelLogoImage, localImgRegex('logos')),
+      panelStyle: b.panelStyle && typeof b.panelStyle === 'object' ? Object.fromEntries(Object.entries(b.panelStyle).filter(([k, v]) => k === 'radius' ? Number.isFinite(v) && v >= 8 && v <= 32 : ['primary', 'secondary', 'background', 'surface', 'text'].includes(k) && /^#[0-9a-f]{6}$/i.test(v))) : settings.panelStyle,
+      dlClick: b.dlClick && typeof b.dlClick === 'object' ? cleanFx(b.dlClick, true) : settings.dlClick,
+      dlHover: b.dlHover && typeof b.dlHover === 'object' ? cleanFx(b.dlHover, false) : settings.dlHover,
+      dlStyle: typeof b.dlStyle === 'string' && /^((1?[0-9])-[0-9]-[0-9](:(#[0-9a-f]{6}|x),(#[0-9a-f]{6}|x),(#[0-9a-f]{6}|x))?)?$/i.test(b.dlStyle) ? b.dlStyle : settings.dlStyle,
+      panelTemplate: b.panelTemplate === '' || TEMPLATE_KEYS.includes(b.panelTemplate) ? b.panelTemplate : settings.panelTemplate,
+      logoSymbol: clean(b.logoSymbol === undefined ? settings.logoSymbol : b.logoSymbol, 8),
+      logoFit: ['cover', 'contain'].includes(b.logoFit) ? b.logoFit : settings.logoFit,
+      theme: ['dark', 'light', 'auto', 'off'].includes(b.theme) ? b.theme : settings.theme,
+      glass: b.glass === undefined ? !!settings.glass : !!b.glass,
+      primary: hex(b.primary, settings.primary),
+      secondary: hex(b.secondary, settings.secondary),
+      background: hex(b.background, settings.background),
+      surface: hex(b.surface, settings.surface),
+      text: hex(b.text, settings.text),
+      muted: hex(b.muted, settings.muted),
+      wallpaper,
+      wallpaperOpacity: numIn(b.wallpaperOpacity, 0, 100, settings.wallpaperOpacity ?? 100),
+      wallpaperBlur: numIn(b.wallpaperBlur, 0, 30, settings.wallpaperBlur ?? 0),
+      blur: numIn(b.blur, 0, 24, settings.blur),
+      radius: numIn(b.radius, 8, 32, settings.radius),
+      density: ['compact', 'comfortable'].includes(b.density) ? b.density : settings.density,
+      font: fontOk(b.font) ? b.font : settings.font,
+      template: TEMPLATE_KEYS.includes(b.template) ? b.template : settings.template,
+      contentWidth: numIn(b.contentWidth, 900, 1500, settings.contentWidth),
+      cardStyle: ['glass', 'solid', 'outline'].includes(b.cardStyle) ? b.cardStyle : settings.cardStyle,
+      motion: b.motion === undefined ? !!settings.motion : !!b.motion,
+      shadow: ['none', 'soft', 'medium', 'strong'].includes(b.shadow) ? b.shadow : settings.shadow,
+      supportEnabled: b.supportEnabled === undefined ? !!settings.supportEnabled : !!b.supportEnabled,
+      supportTelegram: tgRes.value,
+      supportLabel: clean(b.supportLabel === undefined ? settings.supportLabel : b.supportLabel, 40) || DEFAULT_SETTINGS.supportLabel,
+      supportPosition: ['both', 'floating', 'header'].includes(b.supportPosition) ? b.supportPosition : settings.supportPosition,
+      adEnabled: b.adEnabled === undefined ? !!settings.adEnabled : !!b.adEnabled,
+      adDuration: numIn(b.adDuration, 0, 120, settings.adDuration ?? 5),
+      adCloseMode: ['countdown', 'auto', 'instant'].includes(b.adCloseMode) ? b.adCloseMode : settings.adCloseMode,
+      adFrequency: ['always', 'session', 'daily'].includes(b.adFrequency) ? b.adFrequency : settings.adFrequency,
+      adTitle: clean(b.adTitle === undefined ? settings.adTitle : b.adTitle, 100),
+      adText: cleanMultiline(b.adText === undefined ? settings.adText : b.adText, 600),
+      adImage,
+      adBtnText: clean(b.adBtnText === undefined ? settings.adBtnText : b.adBtnText, 40) || DEFAULT_SETTINGS.adBtnText,
+      adLink: adLinkRes.value,
+      adNewTab: b.adNewTab === undefined ? !!settings.adNewTab : !!b.adNewTab
+    }
+  };
+}
+// ---------- بنرهای تبلیغاتی ----------
+// ---------- فونت‌های فارسی ----------
+// فونت‌های «داخلی» فقط وقتی کار می‌کنند که روی دستگاه کاربر نصب باشند؛ برای اینکه هر فونتی روی همه‌ی دستگاه‌ها کار کند، فایلش را از پنل آپلود کنید.
+const MAX_FONTS = 15, MAX_FONT_BYTES = 8 * 1024 * 1024;
+const TEMPLATE_KEYS = ['classic', 'appstore', 'material', 'bento', 'neon', 'aurora', 'minimal', 'brutal', 'sabz', 'abi', 'firoozeh', 'vitrin', 'roznameh', 'terminal', 'gooshi', 'timeline', 'belit', 'dotikke', 'jadval', 'sass', 'vizhe', 'sherkat', 'lux', 'narm', 'swiss', 'anbuh', 'navar', 'majale', 'yakhi', 'ghoroob', 'jangal', 'yas', 'sadaf', 'oghianoos', 'anar', 'zoghal', 'nana', 'shab', 'br-grid', 'br-row', 'br-slide', 'br-mason', 'br-star', 'br-zig', 'br-tile', 'br-side', 'ne-grid', 'ne-row', 'ne-slide', 'ne-mason', 'ne-star', 'ne-zig', 'ne-tile', 'ne-side', 'ka-grid', 'ka-row', 'ka-slide', 'ka-mason', 'ka-star', 'ka-zig', 'ka-tile', 'ka-side', 'tr-grid', 'tr-row', 'tr-slide', 'tr-mason', 'tr-star', 'tr-zig', 'tr-tile', 'tr-side', 'kh-grid', 'kh-row', 'kh-slide', 'kh-mason', 'kh-star', 'kh-zig', 'kh-tile', 'kh-side'];
+const BUILTIN_FONTS = ['vazirmatn', 'tahoma', 'system', 'sahel', 'shabnam', 'samim', 'yekan', 'iransans', 'nazanin', 'noto-sans-arabic', 'noto-naskh', 'segoe'];
+const fontOk = v => typeof v === 'string' && (BUILTIN_FONTS.includes(v) || (v.startsWith('custom:') && fonts.some(f => f.id === v.slice(7))));
+function sfntHasFvar(buf, dirStart, woff) {
+  try {
+    const n = buf.readUInt16BE(woff ? 12 : 4), step = woff ? 20 : 16;
+    for (let i = 0; i < n; i++) { const o = dirStart + i * step; if (o + 4 > buf.length) break; if (buf.toString('latin1', o, o + 4) === 'fvar') return true; }
+  } catch (_) {}
+  return false;
+}
+function woff2HasFvar(buf) {
+  try {
+    const n = buf.readUInt16BE(12); let p = 48;
+    const b128 = () => { let v = 0; for (let i = 0; i < 5; i++) { const c = buf[p++]; v = v * 128 + (c & 0x7f); if (!(c & 0x80)) return v; } throw new Error('bad'); };
+    for (let i = 0; i < n; i++) {
+      const flags = buf[p++], idx = flags & 0x3f, ver = flags >> 6;
+      let tag = '';
+      if (idx === 63) { tag = buf.toString('latin1', p, p + 4); p += 4; } else if (idx === 47) tag = 'fvar';
+      if (tag === 'fvar') return true;
+      b128();
+      if (idx === 10 || idx === 11 ? ver === 0 : ver !== 0) b128();
+    }
+  } catch (_) {}
+  return false;
+}
+// نوع فونت از روی محتوای فایل (نه نام آن) + اینکه فونت متغیر (چندوزنی) است یا نه
+function fontKind(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return null;
+  const sig = buf.toString('latin1', 0, 4);
+  if (sig === 'wOF2') return { ext: 'woff2', fmt: 'woff2', variable: woff2HasFvar(buf) };
+  if (sig === 'wOFF') return { ext: 'woff', fmt: 'woff', variable: sfntHasFvar(buf, 44, true) };
+  if (sig === 'OTTO') return { ext: 'otf', fmt: 'opentype', variable: sfntHasFvar(buf, 12, false) };
+  if (buf.readUInt32BE(0) === 0x00010000 || sig === 'true') return { ext: 'ttf', fmt: 'truetype', variable: sfntHasFvar(buf, 12, false) };
+  return null;
+}
+const fontPub = f => ({ id: f.id, name: f.name, ext: f.ext, size: f.size, variable: !!f.variable, createdAt: f.createdAt });
+
+const MAX_BANNERS = 50;
+const BANNER_PLACES = ['top', 'bottom'];
+const bannerImgRe = localImgRegex('ads');
+function bannerTime(v) {
+  if (v === undefined) return undefined;
+  if (v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n < 8.64e15 ? Math.round(n) : NaN;
+}
+function cleanBanner(input, old) {
+  const b = input && typeof input === 'object' ? input : {};
+  const o = old || {};
+  const pick = (k, d) => b[k] === undefined ? (o[k] === undefined ? d : o[k]) : b[k];
+  const title = clean(pick('title', ''), 100);
+  const text = cleanMultiline(pick('text', ''), 300);
+  const image = cleanImageUrl(b.image, o.image || '', bannerImgRe);
+  const linkRes = b.link === undefined ? { ok: true, value: o.link || '' } : cleanAdLink(b.link);
+  if (!linkRes.ok) return { error: 'لینک بنر معتبر نیست. باید با https://، http://، tg:// یا / شروع شود.' };
+  if (!title && !text && !image) return { error: 'حداقل یکی از «عنوان»، «متن» یا «تصویر» را برای بنر وارد کنید.' };
+  let startAt = bannerTime(b.startAt), endAt = bannerTime(b.endAt);
+  if (Number.isNaN(startAt) || Number.isNaN(endAt)) return { error: 'تاریخ شروع یا پایان نامعتبر است.' };
+  if (startAt === undefined) startAt = o.startAt || null;
+  if (endAt === undefined) endAt = o.endAt || null;
+  if (startAt && endAt && endAt <= startAt) return { error: 'تاریخ پایان باید بعد از تاریخ شروع باشد.' };
+  // اندازه‌ی دلخواه: عرض بر حسب درصد، ارتفاع بر حسب پیکسل (۰ = خودکار)
+  const size = (k, min, max, d) => { const n = Math.round(Number(pick(k, d))); return !Number.isFinite(n) || n <= 0 ? d : Math.min(max, Math.max(min, n)); };
+  const fit = pick('fit', 'cover');
+  return {
+    data: {
+      width: size('width', 20, 100, 100), height: size('height', 60, 800, 0),
+      mWidth: size('mWidth', 20, 100, 100), mHeight: size('mHeight', 60, 600, 0),
+      fit: ['cover', 'contain', 'fill'].includes(fit) ? fit : 'cover',
+      title, text, image, link: linkRes.value,
+      btnText: clean(pick('btnText', ''), 40),
+      newTab: !!pick('newTab', true),
+      placement: BANNER_PLACES.includes(b.placement) ? b.placement : (o.placement || 'top'),
+      active: !!pick('active', true),
+      dismissible: !!pick('dismissible', true),
+      startAt, endAt
+    }
+  };
+}
+const bannerLive = (b, now) => !!b.active && (!b.startAt || b.startAt <= now) && (!b.endAt || b.endAt > now);
+const bannerPub = b => ({ id: b.id, rev: b.updatedAt || b.createdAt || 0, title: b.title, text: b.text, image: b.image, link: b.link, btnText: b.btnText, newTab: b.newTab, placement: b.placement, dismissible: b.dismissible, width: b.width, height: b.height, mWidth: b.mWidth, mHeight: b.mHeight, fit: b.fit });
+
+if (!fs.existsSync(SETTINGS_FILE)) { settingsDB.arr.push(settings); settingsDB.save(); }
+const rid = () => crypto.randomBytes(6).toString('hex');
+
+// مدیر اولیه (فقط اگر هنوز کاربری وجود ندارد)
+if (!users.length) {
+  let hash = process.env.ADMIN_PASSWORD_HASH;
+  if (!hash && process.env.ADMIN_PASSWORD) hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12);
+  if (!hash) { console.error('برای اولین اجرا ADMIN_USER و ADMIN_PASSWORD را در .env بگذارید.'); process.exit(1); }
+  users.push({ id: rid(), username: process.env.ADMIN_USER || 'admin', hash, role: 'manager', ver: 1, createdAt: Date.now() });
+  usersDB.save();
+}
+// دسترسی‌های قابل تنظیم برای معاون‌ها (مدیر همیشه همه را دارد)
+const DEF_PERMS = { upload: true, edit: true, delete: false, password: false, template: false, look: false, ads: false, support: false, users: false, texts: false, panel: false, dlbtn: false };
+const PERM_KEYS = Object.keys(DEF_PERMS);
+const cleanPerms = p => { const o = {}; PERM_KEYS.forEach(k => { o[k] = !!(p && p[k]); }); return o; };
+const can = (u, k) => u.role === 'manager' || !!(u.perms && u.perms[k]);
+let migrated = false;
+users.forEach(u => { if (u.role === 'deputy' && !u.perms) { u.perms = { ...DEF_PERMS }; migrated = true; } });
+if (migrated) usersDB.save();
+const DUMMY_HASH = bcrypt.hashSync('dummy-password', 12);
+
+// ---------- توکن ورود ----------
+const hmac = v => crypto.createHmac('sha256', SECRET).update(v).digest('hex');
+function makeToken(u) { const p = [u.id, Date.now() + SESSION_HOURS * 3600e3, u.ver].join('.'); return p + '.' + hmac(p); }
+function readToken(t) {
+  if (!t) return null;
+  const parts = t.split('.');
+  if (parts.length !== 4) return null;
+  const [id, exp, ver, sig] = parts, p = [id, exp, ver].join('.');
+  const a = Buffer.from(sig), b = Buffer.from(hmac(p));
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b) || Number(exp) < Date.now()) return null;
+  const u = users.find(x => x.id === id);
+  return u && String(u.ver) === ver ? u : null;
+}
+function setCookie(res, u) {
+  res.cookie('adm', makeToken(u), { httpOnly: true, sameSite: 'strict', secure: COOKIE_SECURE, maxAge: SESSION_HOURS * 3600e3, path: '/' });
+}
+function getCookie(req, name) {
+  const m = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith(name + '='));
+  if (!m) return null;
+  try { return decodeURIComponent(m.slice(name.length + 1)); } catch (_) { return null; }
+}
+function auth(req, res, next) {
+  const u = readToken(getCookie(req, 'adm'));
+  if (!u) return res.status(401).json({ error: 'ابتدا وارد شوید.' });
+  req.user = u; next();
+}
+function managerOnly(req, res, next) {
+  if (req.user.role !== 'manager') return res.status(403).json({ error: 'فقط مدیر به این بخش دسترسی دارد.' });
+  next();
+}
+const need = k => (req, res, next) =>
+  can(req.user, k) ? next() : res.status(403).json({ error: 'مدیر این دسترسی را به شما نداده است.' });
+function sameOrigin(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const o = req.headers.origin;
+  if (o) { try { if (new URL(o).host !== req.headers.host) throw 0; } catch (_) { return res.status(403).json({ error: 'forbidden' }); } }
+  next();
+}
+
+// ---------- ابزارها ----------
+const rm = p => fsp.unlink(p).catch(() => {});
+async function magic(file, n = 12) {
+  const fh = await fsp.open(file, 'r');
+  try { const b = Buffer.alloc(n); await fh.read(b, 0, n, 0); return b; }
+  finally { await fh.close().catch(() => {}); }
+}
+const isZip = b => b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
+const s4 = (b, o, str) => b.slice(o, o + str.length).toString('latin1') === str;
+const FILE_TYPES = {
+  apk: { mime: 'application/vnd.android.package-archive', ok: isZip },
+  zip: { ok: isZip },
+  rar: { ok: b => s4(b, 0, 'Rar!') },
+  '7z': { ok: b => b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc && b[3] === 0xaf },
+  gz: { ok: b => b[0] === 0x1f && b[1] === 0x8b },
+  tar: {},
+  iso: {},
+  exe: { ok: b => b[0] === 0x4d && b[1] === 0x5a },
+  msi: { ok: b => b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0 },
+  mp3: { ok: b => s4(b, 0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) },
+  mp4: { ok: b => s4(b, 4, 'ftyp') },
+  jpg: { ok: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  jpeg: { ok: b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  png: { ok: b => b[0] === 0x89 && s4(b, 1, 'PNG') },
+  pdf: { ok: b => s4(b, 0, '%PDF-') }
+};
+const extOf = n => path.extname(String(n || '')).slice(1).toLowerCase();
+const ALLOW_ALL = process.env.ALLOW_ALL_TYPES !== 'false';
+const typeOk = e => !!FILE_TYPES[e] || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
+let migApps = false;
+apps.forEach(a => { if (!a.ext) { a.ext = extOf(a.file) || 'apk'; migApps = true; } });
+if (migApps) appsDB.save();
+function imgExt(b) {
+  if (b.length > 8 && b[0] === 0x89 && b.slice(1, 4).toString() === 'PNG') return '.png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return '.jpg';
+  if (b.length > 12 && b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') return '.webp';
+  return null;
+}
+function detectUploadedImage(data) {
+  if (data.length > 8 && data[0] === 0x89 && data.slice(1, 4).toString() === 'PNG') return 'png';
+  if (data.length > 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return 'jpg';
+  if (data.length > 12 && data.slice(0, 4).toString() === 'RIFF' && data.slice(8, 12).toString() === 'WEBP') return 'webp';
+  if (data.length > 6 && (data.slice(0, 6).toString() === 'GIF87a' || data.slice(0, 6).toString() === 'GIF89a')) return 'gif';
+  return '';
+}
+function sha256(file) {
+  return new Promise((ok, bad) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', d => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', bad);
+  });
+}
+const dlSign = (a, exp) => hmac('dl.' + a.id + '.' + exp + '.' + (a.pwv || 0));
+function makeDl(a) { const exp = Date.now() + 30 * 60e3; return exp + '.' + dlSign(a, exp); }
+function checkDl(a, t) {
+  if (typeof t !== 'string') return false;
+  const [exp, sig] = t.split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const x = Buffer.from(sig), y = Buffer.from(dlSign(a, exp));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+const validFilePw = p => typeof p === 'string' && p.length >= 4 && p.length <= 100;
+const PREVIEW_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+const previewable = a => !a.pw && !!PREVIEW_MIME[a.ext] && a.size > 0 && a.size <= 8 * 1024 * 1024;
+const pub = a => ({ locked: !!a.pw, id: a.id, ext: a.ext || 'apk', name: a.name, version: a.version || '', desc: a.desc, size: a.size, sha256: a.sha256, downloads: a.downloads, createdAt: a.createdAt, updatedAt: a.updatedAt || null, preview: previewable(a) ? '/preview/' + a.id + '?v=' + (a.updatedAt || a.createdAt) : null, icon: a.icon ? '/icon/' + a.id + (a.updatedAt ? '?v=' + a.updatedAt : '') : null, iconBg: a.iconBg || null });
+const SET_PERMS = ['template', 'look', 'ads', 'support', 'panel', 'dlbtn'];
+const needAny = (...keys) => (req, res, next) => keys.some(k => can(req.user, k)) ? next() : res.status(403).json({ error: 'مدیر این دسترسی را به شما نداده است.' });
+const PRESET_KEYS = ['template', 'theme', 'primary', 'secondary', 'background', 'surface', 'text', 'muted', 'radius', 'blur', 'glass', 'cardStyle', 'shadow', 'density', 'motion'];
+function allowedSettings(user, body) {
+  const out = {};
+  for (const [k, v] of Object.entries(body || {})) {
+    const ok = (k === 'dlStyle' || k === 'dlClick' || k === 'dlHover') ? can(user, 'dlbtn') : (k === 'panelTemplate' || k === 'panelLogoImage' || k === 'panelStyle') ? can(user, 'panel') : k.startsWith('ad') ? can(user, 'ads') : k.startsWith('support') ? can(user, 'support') : k === 'template' ? can(user, 'template') : can(user, 'look') || (PRESET_KEYS.includes(k) && can(user, 'template'));
+    if (ok) out[k] = v;
+  }
+  return out;
+}
+// معاون فقط کسی را مدیریت می‌کند که دسترسی‌اش از خودش بیشتر نباشد
+const mayManage = (me, t) => me.role === 'manager' || (t.role === 'deputy' && t.id !== me.id && PERM_KEYS.every(k => !(t.perms && t.perms[k]) || can(me, k)));
+const grant = (me, wanted) => { const p = cleanPerms(wanted); PERM_KEYS.forEach(k => { if (!can(me, k)) p[k] = false; }); return p; };
+const userPub = u => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt, perms: u.role === 'manager' ? cleanPerms(Object.fromEntries(PERM_KEYS.map(k => [k, true]))) : cleanPerms(u.perms) });
+const validUser = s => typeof s === 'string' && /^[A-Za-z0-9_.-]{3,32}$/.test(s);
+const validPass = s => typeof s === 'string' && s.length >= 8 && s.length <= 100;
+const nameTaken = (name, exceptId) => users.some(u => u.id !== exceptId && u.username.toLowerCase() === name.toLowerCase());
+const MEDIA_TMP = path.join(ROOT, 'uploads', 'media-tmp');
+fs.mkdirSync(MEDIA_TMP, { recursive: true });
+const mediaPath = id => /^[a-f0-9]{24}$/.test(id) ? path.join(MEDIA_TMP, id) : null;
+const sweepMedia = () => { for (const f of fs.readdirSync(MEDIA_TMP)) { try { const p = path.join(MEDIA_TMP, f); if (Date.now() - fs.statSync(p).mtimeMs > 86400e3) fs.unlinkSync(p); } catch (_) {} } };
+sweepMedia(); setInterval(sweepMedia, 3600e3).unref();
+
+function readBody(req, max) {
+  const staged = mediaPath(String(req.headers['x-upload-id'] || ''));
+  if (staged) return fsp.stat(staged).then(async st => {
+    const data = st.size > max ? null : await fsp.readFile(staged);
+    await fsp.unlink(staged);
+    if (!data) throw new Error('big');
+    return data;
+  });
+  return new Promise((resolve, reject) => {
+    const bufs = []; let n = 0, tooBig = false, settled = false;
+    const fail = err => { if (!settled) { settled = true; reject(err); } };
+    req.on('data', chunk => {
+      if (tooBig) return;
+      n += chunk.length;
+      if (n > max) { tooBig = true; bufs.length = 0; return; }
+      bufs.push(chunk);
+    });
+    req.on('end', () => {
+      if (tooBig) return fail(new Error('big'));
+      if (!settled) { settled = true; resolve(Buffer.concat(bufs)); }
+    });
+    req.on('error', fail);
+    req.on('aborted', () => fail(new Error('aborted')));
+  });
+}
+
+async function handleImageUpload(req, res, dir, urlPrefix, fieldKey) {
+  try {
+    let type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type === 'image/jpg') type = 'image/jpeg';
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/octet-stream'];
+    if (type && !allowedTypes.includes(type)) return res.status(415).json({ error: 'فقط تصویر JPG، PNG، WEBP یا GIF مجاز است.' });
+    const data = await readBody(req, 15 * 1024 * 1024);
+    if (!data.length) return res.status(400).json({ error: 'فایل تصویری خالی است.' });
+    const ext = detectUploadedImage(data);
+    if (!ext) return res.status(400).json({ error: 'محتوای فایل با فرمت تصویر معتبر مطابقت ندارد.' });
+    const expectedType = ({ jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' })[ext];
+    if (type && type !== 'application/octet-stream' && type !== expectedType) {
+      return res.status(415).json({ error: 'نوع فایل ارسالی با محتوای واقعی تصویر مطابقت ندارد.' });
+    }
+    const filename = crypto.randomBytes(12).toString('hex') + '.' + ext;
+    await fsp.writeFile(path.join(dir, filename), data, { flag: 'wx' });
+    res.json({ ok: true, [fieldKey]: urlPrefix + filename });
+  } catch (e) {
+    console.error(fieldKey + ' upload error:', e.message);
+    res.status(e.message === 'big' ? 413 : 500).json({ error: e.message === 'big' ? 'حجم تصویر حداکثر ۱۵ مگابایت است.' : 'آپلود تصویر انجام نشد.' });
+  }
+}
+
+// ---------- اپ ----------
+const app = express();
+app.disable('x-powered-by');
+{
+  const tp = process.env.TRUST_PROXY;
+  app.set('trust proxy', tp === undefined || tp === '' ? 1 : tp === 'false' ? false : /^\d+$/.test(tp) ? Number(tp) : tp);
+}
+app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: COOKIE_SECURE ? [] : null, defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'https:', 'http:'], scriptSrc: ["'self'"], styleSrc: ["'self'"], fontSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
+app.use('/api/admin/ui-texts', express.json({ limit: '500kb' }));
+app.use(express.json({ limit: '50kb' }));
+// فقط صفحه‌ی پیش‌نمایش قالب اجازه دارد داخل قابِ همین سایت (پنل مدیریت) باز شود
+app.use((req, res, next) => {
+  if ((req.path === '/' && (req.query.tplpreview || req.query.sizeedit)) || (req.path === '/admin.html' && req.query.sizeedit)) res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+  next();
+});
+app.use(sameOrigin);
+// فشرده‌سازی فایل‌های متنی سایت (یک بار فشرده می‌شوند و در حافظه می‌مانند)
+const zlib = require('zlib'), gzCache = new Map();
+const GZ_TYPES = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml' };
+app.use((req, res, next) => {
+  const name = req.path === '/' ? '/index.html' : req.path, ext = path.extname(name);
+  if ((req.method !== 'GET' && req.method !== 'HEAD') || !GZ_TYPES[ext] || !/^\/[a-zA-Z0-9_-]+\.[a-z]+$/.test(name) || !req.acceptsEncodings('gzip')) return next();
+  const file = path.join(ROOT, 'public', name);
+  fs.stat(file, (err, st) => {
+    if (err) return next();
+    let hit = gzCache.get(file);
+    if (!hit || hit.mtime !== st.mtimeMs) { hit = { mtime: st.mtimeMs, body: zlib.gzipSync(fs.readFileSync(file)) }; gzCache.set(file, hit); }
+    res.setHeader('Content-Type', GZ_TYPES[ext] + '; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip'); res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(hit.body);
+  });
+});
+app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
+app.use('/wallpapers', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(WALLPAPER_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
+app.use('/fonts', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(FONTS_DIR, { maxAge: '30d', immutable: true, dotfiles: 'deny', index: false }));
+app.get('/fonts.css', (_req, res) => {
+  res.setHeader('Content-Type', 'text/css; charset=utf-8'); res.setHeader('Cache-Control', 'no-cache');
+  res.send(fonts.map(f => '@font-face{font-family:"UF-' + f.id + '";src:url("/fonts/' + f.file + '") format("' + f.fmt + '");font-weight:' + (f.variable ? '100 900' : '400') + ';font-style:normal;font-display:swap}').join('\n') + '\n');
+});
+app.use('/ads', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(ADS_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
+
+app.use('/logos', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(LOGO_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
+
+// --- عمومی (مشتری‌ها) ---
+// اندازه‌های دلخواه هر قالب (گوشی = m، دسکتاپ = d)
+// رنگ‌های دلخواه: فقط انتخابگر امن و رنگ شش‌رقمی
+const HEX = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const cleanColors = list => (Array.isArray(list) ? list : [])
+  .filter(x => x && (x.tpl === '*' || x.tpl === 'default' || TEMPLATE_KEYS.includes(x.tpl)) && typeof x.s === 'string' && /^(@(primary|secondary|bg|surface|text)|[#.a-zA-Z][#.a-zA-Z0-9_\-:() >]{0,150})$/.test(x.s))
+  .map(x => ({ g: 'c', tpl: x.tpl, s: x.s, ...(HEX(x.c) ? { c: x.c } : {}), ...(HEX(x.bg) ? { bg: x.bg } : {}) }))
+  .filter(x => x.c || x.bg).slice(0, 600);
+// چیدمان دلخواه پنل مدیریت
+const panelDB = store(path.join(DATA_DIR, 'panel-layout.json'));
+app.get('/api/panel-layout', auth, (_req, res) => res.json(panelDB.arr));
+app.put('/api/admin/panel-layout', auth, need('panel'), async (req, res) => {
+  const num = (v, min, max) => Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : 0;
+  const items = (Array.isArray(req.body && req.body.items) ? req.body.items : [])
+    .filter(i => i && ['m', 't', 'd'].includes(i.g) && typeof i.s === 'string' && /^[#a-zA-Z][#a-zA-Z0-9_\-:() >]{0,150}$/.test(i.s))
+    .slice(0, 200).map(i => ({ g: i.g, s: i.s, x: num(i.x, -1500, 1500), y: num(i.y, -1500, 1500), fs: num(i.fs, 0, 60), w: num(i.w, 0, 1500), h: num(i.h, 0, 1000), ib: !!i.ib }));
+  panelDB.arr.splice(0, panelDB.arr.length, ...items, ...cleanColors(req.body && req.body.colors));
+  await panelDB.save();
+  res.json({ ok: true });
+});
+app.get('/api/sizes', (_req, res) => res.json(sizesDB.arr[0] || {}));
+app.put('/api/admin/sizes', auth, need('template'), async (req, res) => {
+  const { template, sizes, texts, order, free, any, colors } = req.body || {};
+  if (!TEMPLATE_KEYS.includes(template)) return res.status(400).json({ error: 'قالب نامعتبر است.' });
+  const pick = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => /^[a-zA-Z]{1,10}(_[a-z]{1,2})?$/.test(k) && Number.isFinite(v) && v >= -1500 && v <= 1500).slice(0, 200));
+  const all = { ...(sizesDB.arr[0] || {}), [template]: { m: pick(sizes && sizes.m), d: pick(sizes && sizes.d), t: pick(sizes && sizes.t), s: pick(sizes && sizes.s), l: pick(sizes && sizes.l) } };
+  delete all._texts;
+  if (Array.isArray(order)) all._order = [...new Set(order)].filter(k => ['hero', 'bt', 'tb', 'list', 'bb'].includes(k));
+  if (Array.isArray(free)) all._free = free.filter(m => m && TEMPLATE_KEYS.includes(m.tpl) && ['m', 'd', 't', 's', 'l'].includes(m.g) && typeof m.s === 'string' && /^[#a-zA-Z][#a-zA-Z0-9_\-:() >]{0,150}$/.test(m.s) && [m.x, m.y].every(n => Number.isFinite(n) && Math.abs(n) <= 1500)).slice(0, 200).map(({ tpl, g, s, x, y }) => ({ tpl, g, s, x, y }));
+  if (Array.isArray(any)) all._any = any.filter(a => a && typeof a.s === 'string' && /^[#a-zA-Z][#a-zA-Z0-9_\-:() >]{0,150}$/.test(a.s) && typeof a.v === 'string' && a.v.trim()).slice(0, 100).map(a => ({ s: a.s, v: clean(a.v, 200) }));
+  if (Array.isArray(colors)) all._colors = cleanColors(colors);
+  sizesDB.arr.splice(0, sizesDB.arr.length, all);
+  await sizesDB.save();
+  res.json(all);
+});
+// متن‌های دلخواه کل سایت و پنل (مدیر یا معاونِ دارای دسترسی)
+const textsDB = store(path.join(DATA_DIR, 'ui-texts.json'));
+function uiStrings() {
+  const out = new Set();
+  const files = ['server.js', ...fs.readdirSync(path.join(ROOT, 'public')).filter(f => /\.(js|html)$/.test(f) && !/^texts?\./.test(f)).map(f => 'public/' + f)];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|"([^"\n<>]*)"|>([^<>'"\n]+)</g)) {
+      const s = (m[1] || m[2] || m[3] || '').trim();
+      if (/[\u0600-\u06ff]/.test(s) && !/[<>{}\\]/.test(s) && s.length <= 500) out.add(s);
+    }
+  }
+  return [...out];
+}
+app.get('/api/ui-texts', (_req, res) => res.json(textsDB.arr[0] || {}));
+app.get('/api/admin/ui-texts', auth, need('texts'), (_req, res) => res.json({ list: uiStrings(), map: textsDB.arr[0] || {} }));
+app.put('/api/admin/ui-texts', auth, need('texts'), async (req, res) => {
+  const map = Object.fromEntries(Object.entries((req.body && req.body.map) || {}).filter(([k, v]) => k.length <= 500 && typeof v === 'string' && v.trim()).slice(0, 1500).map(([k, v]) => [k, clean(v, 500)]));
+  textsDB.arr.splice(0, textsDB.arr.length, map);
+  await textsDB.save();
+  res.json({ ok: true });
+});
+app.get('/api/site-settings', (_req, res) => res.json(settings));
+app.get('/api/banners', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  const now = Date.now();
+  res.json(banners.filter(b => bannerLive(b, now)).map(bannerPub));
+});
+const clickLimiter = rateLimit({ windowMs: 60e3, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'تعداد درخواست زیاد است.' } });
+app.post('/api/banners/:id/click', clickLimiter, (req, res) => {
+  const b = banners.find(x => x.id === req.params.id);
+  if (b && bannerLive(b, Date.now())) { b.clicks = (b.clicks || 0) + 1; bannersDB.save(); }
+  res.sendStatus(204);
+});
+app.get('/api/apps', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.json(apps.slice().sort((a, b) => b.createdAt - a.createdAt).map(pub));
+});
+app.get('/preview/:id', (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a || !previewable(a)) return res.sendStatus(404);
+  const fp = path.join(APK_DIR, a.file);
+  if (!fs.existsSync(fp)) return res.sendStatus(404);
+  res.setHeader('Content-Type', PREVIEW_MIME[a.ext]);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.sendFile(fp, err => { if (err && !res.headersSent) res.sendStatus(404); });
+});
+app.get('/icon/:id', (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a || !a.icon) return res.sendStatus(404);
+  const iconPath = path.join(ICON_DIR, a.icon);
+  if (!fs.existsSync(iconPath)) return res.sendStatus(404);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(iconPath, err => { if (err && !res.headersSent) res.sendStatus(404); });
+});
+app.get('/download/:id', (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a) return res.status(404).send('Not found');
+  if (a.pw && !checkDl(a, req.query.t)) return res.status(401).send('این فایل رمز دارد. از صفحه‌ی اصلی سایت رمز را وارد کنید.');
+  const filePath = path.join(APK_DIR, a.file);
+  if (!fs.existsSync(filePath)) return res.status(404).send('فایل روی سرور پیدا نشد.');
+  const rg = req.headers.range;
+  if (req.method === 'GET' && (!rg || /^bytes=0-/.test(rg))) { a.downloads = (a.downloads || 0) + 1; appsDB.save(); }
+  const ext = a.ext || 'apk';
+  const fname = ((a.name + (a.version ? '-' + a.version : '')).replace(/[^\p{L}\p{N}._-]+/gu, '_') || a.id) + '.' + ext;
+  res.setHeader('Content-Type', (FILE_TYPES[ext] && FILE_TYPES[ext].mime) || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.download(filePath, fname, err => {
+    if (err && !res.headersSent) res.status(404).send('خطا در ارسال فایل.');
+  });
+});
+
+// باز کردن قفل فایل رمزدار
+const unlockLimiter = rateLimit({ windowMs: 15 * 60e3, max: 15, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: 'تلاش بیش از حد. بعداً دوباره امتحان کنید.' } });
+app.post('/api/files/:id/unlock', unlockLimiter, async (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a) return res.sendStatus(404);
+  if (!a.pw) return res.json({ url: '/download/' + a.id });
+  const pw = req.body && typeof req.body.password === 'string' ? req.body.password.slice(0, 200) : '';
+  if (!(await bcrypt.compare(pw, a.pw))) return res.status(401).json({ error: 'رمز اشتباه است.' });
+  res.json({ url: '/download/' + a.id + '?t=' + encodeURIComponent(makeDl(a)) });
+});
+
+// --- ورود / خروج ---
+const loginLimiter = rateLimit({ windowMs: 15 * 60e3, max: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: 'تلاش بیش از حد. بعداً دوباره امتحان کنید.' } });
+app.post('/api/admin/login', loginLimiter, async (req, res) => {
+  res.on('finish', () => { if (res.statusCode === 401) console.warn(new Date().toISOString(), 'failed login from', req.ip); });
+  const { username, password } = req.body || {};
+  const u = typeof username === 'string' ? users.find(x => x.username.toLowerCase() === username.toLowerCase()) : null;
+  const ok = await bcrypt.compare(typeof password === 'string' ? password.slice(0, 200) : '', u ? u.hash : DUMMY_HASH);
+  if (!u || !ok) return res.status(401).json({ error: 'نام کاربری یا رمز اشتباه است.' });
+  setCookie(res, u); res.json({ ok: true });
+});
+app.post('/api/admin/logout', async (req, res) => {
+  const u = readToken(getCookie(req, 'adm'));
+  if (u) { u.ver++; await usersDB.save(); }
+  res.clearCookie('adm', { path: '/' }); res.json({ ok: true }); });
+app.get('/api/admin/config', auth, (_req, res) => res.json({ exts: Object.keys(FILE_TYPES), all: ALLOW_ALL, maxBytes: MAX_APK }));
+app.get('/api/admin/me', auth, (req, res) => res.json(userPub(req.user)));
+
+app.put('/api/admin/media/:id', auth, needAny('upload', 'look', 'ads'), async (req, res) => {
+  const p = mediaPath(req.params.id);
+  if (!p) { req.resume(); return res.status(400).json({ error: 'bad id' }); }
+  try {
+    const data = await readBody(req, 512 * 1024);
+    const size = await fsp.stat(p).then(s => s.size, () => 0);
+    if (Number(req.query.offset) !== size) return res.status(409).json({ size });
+    if (size + data.length > 15 * 1024 * 1024) return res.status(413).json({ error: 'حجم فایل حداکثر ۱۵ مگابایت است.' });
+    if (!size && (await fsp.readdir(MEDIA_TMP)).length >= 20) return res.status(429).json({ error: 'آپلودهای موقت زیاد است؛ بعداً دوباره امتحان کنید.' });
+    await fsp.appendFile(p, data);
+    res.json({ size: size + data.length });
+  } catch (_) { if (!res.headersSent) res.status(400).json({ error: 'آپلود این بخش انجام نشد.' }); }
+});
+app.delete('/api/admin/media/:id', auth, needAny('upload', 'look', 'ads'), async (req, res) => {
+  const p = mediaPath(req.params.id);
+  if (p) await fsp.unlink(p).catch(() => {});
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/wallpaper', auth, need('look'), (req, res) => handleImageUpload(req, res, WALLPAPER_DIR, '/wallpapers/', 'wallpaper'));
+app.post('/api/admin/ad-image', auth, need('ads'), (req, res) => handleImageUpload(req, res, ADS_DIR, '/ads/', 'adImage'));
+
+// کتابخانه‌ی لوگو: همه‌ی لوگوهای آپلودشده نگه داشته می‌شوند
+const LOGO_NAME = /^[a-f0-9]{24}\.(jpg|png|webp|gif)$/;
+app.get('/api/admin/logos', auth, needAny('look', 'panel'), async (_req, res) => {
+  const names = (await fsp.readdir(LOGO_DIR)).filter(f => LOGO_NAME.test(f));
+  const items = await Promise.all(names.map(async f => ({ url: '/logos/' + f, at: (await fsp.stat(path.join(LOGO_DIR, f))).mtimeMs })));
+  res.json(items.sort((a, b) => b.at - a.at).map(x => x.url));
+});
+app.delete('/api/admin/logos/:name', auth, need('look'), async (req, res) => {
+  const name = req.params.name;
+  if (!LOGO_NAME.test(name)) return res.sendStatus(404);
+  if ([settings.logoImage, settings.panelLogoImage].includes('/logos/' + name)) return res.status(409).json({ error: 'این لوگو الان روی سایت است؛ اول لوگوی دیگری را ذخیره کن.' });
+  await rm(path.join(LOGO_DIR, name));
+  res.json({ ok: true });
+});
+app.post('/api/admin/logo', auth, needAny('look', 'panel'), (req, res) => handleImageUpload(req, res, LOGO_DIR, '/logos/', 'logoImage'));
+
+app.get('/api/admin/settings', auth, needAny(...SET_PERMS), (_req, res) => res.json(settings));
+app.put('/api/admin/settings', auth, needAny(...SET_PERMS), async (req, res) => {
+  const checked = safeSettings(allowedSettings(req.user, req.body), true);
+  if (checked.error) return res.status(400).json({ error: checked.error });
+  Object.assign(settings, checked.data);
+  settingsDB.arr.splice(0, settingsDB.arr.length, settings);
+  await settingsDB.save();
+  res.json(settings);
+});
+app.post('/api/admin/settings/reset', auth, (req, res, next) => SET_PERMS.every(k => can(req.user, k)) ? next() : res.status(403).json({ error: 'برای بازگردانی همه‌ی تنظیمات دسترسی کامل لازم است.' }), async (_req, res) => {
+  Object.assign(settings, DEFAULT_SETTINGS);
+  settingsDB.arr.splice(0, settingsDB.arr.length, { ...DEFAULT_SETTINGS });
+  await settingsDB.save();
+  res.json(settings);
+});
+
+// --- فونت‌ها (فقط مدیر) ---
+app.get('/api/admin/fonts', auth, needAny(...SET_PERMS), (_req, res) => res.json(fonts.map(fontPub)));
+app.post('/api/admin/fonts', auth, need('look'), async (req, res) => {
+  if (fonts.length >= MAX_FONTS) { req.resume(); return res.status(400).json({ error: 'حداکثر ' + MAX_FONTS + ' فونت می‌توان آپلود کرد. چند فونت را حذف کنید.' }); }
+  const name = clean(req.query.name, 60);
+  if (!name) { req.resume(); return res.status(400).json({ error: 'نام فونت را وارد کنید.' }); }
+  let buf;
+  try { buf = await readBody(req, MAX_FONT_BYTES); }
+  catch (_) { if (!res.headersSent) res.status(400).json({ error: 'حجم فونت بیشتر از ۸ مگابایت است یا آپلود ناقص ماند.' }); return; }
+  const k = fontKind(buf);
+  if (!k) return res.status(400).json({ error: 'فایل فونت معتبر نیست؛ فقط WOFF2، WOFF، TTF یا OTF.' });
+  try {
+    const id = rid(), file = id + '.' + k.ext;
+    await fsp.writeFile(path.join(FONTS_DIR, file), buf);
+    const rec = { id, name, file, ext: k.ext, fmt: k.fmt, variable: k.variable, size: buf.length, createdAt: Date.now() };
+    fonts.push(rec); await fontsDB.save();
+    res.json(fontPub(rec));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'خطا در ذخیره‌ی فونت روی سرور.' }); }
+});
+app.delete('/api/admin/fonts/:id', auth, need('look'), async (req, res) => {
+  const i = fonts.findIndex(x => x.id === req.params.id);
+  if (i < 0) return res.sendStatus(404);
+  const [f] = fonts.splice(i, 1);
+  await rm(path.join(FONTS_DIR, f.file));
+  if (settings.font === 'custom:' + f.id) { settings.font = DEFAULT_SETTINGS.font; settingsDB.arr.splice(0, settingsDB.arr.length, settings); await settingsDB.save(); }
+  await fontsDB.save();
+  res.json({ ok: true, settings });
+});
+
+// --- بنرهای تبلیغاتی (فقط مدیر) ---
+app.post('/api/admin/banner-image', auth, need('ads'), (req, res) => handleImageUpload(req, res, ADS_DIR, '/ads/', 'image'));
+app.get('/api/admin/banners', auth, need('ads'), (_req, res) => res.json(banners));
+app.post('/api/admin/banners', auth, need('ads'), async (req, res) => {
+  if (banners.length >= MAX_BANNERS) return res.status(400).json({ error: 'حداکثر ' + MAX_BANNERS + ' بنر می‌توان ساخت. چند بنر قدیمی را حذف کنید.' });
+  const c = cleanBanner(req.body);
+  if (c.error) return res.status(400).json({ error: c.error });
+  const now = Date.now();
+  const b = { id: rid(), ...c.data, clicks: 0, createdAt: now, updatedAt: now };
+  banners.push(b); await bannersDB.save();
+  res.json(b);
+});
+app.put('/api/admin/banners/:id', auth, need('ads'), async (req, res) => {
+  const b = banners.find(x => x.id === req.params.id);
+  if (!b) return res.sendStatus(404);
+  const c = cleanBanner(req.body, b);
+  if (c.error) return res.status(400).json({ error: c.error });
+  Object.assign(b, c.data, { updatedAt: Date.now() });
+  await bannersDB.save();
+  res.json(b);
+});
+app.post('/api/admin/banners/:id/move', auth, need('ads'), async (req, res) => {
+  const i = banners.findIndex(x => x.id === req.params.id);
+  if (i < 0) return res.sendStatus(404);
+  const dir = req.body && req.body.dir === 'up' ? -1 : req.body && req.body.dir === 'down' ? 1 : 0;
+  if (!dir) return res.status(400).json({ error: 'جهت جابه‌جایی نامعتبر است.' });
+  let j = i + dir;
+  while (j >= 0 && j < banners.length && banners[j].placement !== banners[i].placement) j += dir;
+  if (j >= 0 && j < banners.length) { const t = banners[i]; banners[i] = banners[j]; banners[j] = t; await bannersDB.save(); }
+  res.json(banners);
+});
+app.delete('/api/admin/banners/:id', auth, need('ads'), async (req, res) => {
+  const i = banners.findIndex(x => x.id === req.params.id);
+  if (i < 0) return res.sendStatus(404);
+  banners.splice(i, 1); await bannersDB.save();
+  res.json({ ok: true });
+});
+
+// --- کاربران (فقط مدیر) ---
+app.get('/api/admin/users', auth, need('users'), (_req, res) => res.json(users.map(userPub)));
+app.post('/api/admin/users', auth, need('users'), async (req, res) => {
+  const body = req.body || {};
+  const { username, password } = body;
+  if (!validUser(username)) return res.status(400).json({ error: 'نام کاربری: ۳ تا ۳۲ کاراکتر انگلیسی/عدد/._-' });
+  if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر باشد.' });
+  if (nameTaken(username)) return res.status(409).json({ error: 'این نام کاربری قبلاً استفاده شده است.' });
+  const u = { id: rid(), username, hash: await bcrypt.hash(password, 12), role: 'deputy', perms: grant(req.user, body.perms || DEF_PERMS), ver: 1, createdAt: Date.now() };
+  users.push(u); await usersDB.save(); res.json(userPub(u));
+});
+app.put('/api/admin/users/:id', auth, need('users'), async (req, res) => {
+  const t = users.find(x => x.id === req.params.id);
+  if (!t) return res.sendStatus(404);
+  if (!mayManage(req.user, t)) return res.status(403).json({ error: 'اجازه‌ی تغییر این حساب را ندارید.' });
+  const { username, password, perms } = req.body || {};
+  let changed = false, permsChanged = false;
+  if (username !== undefined && username !== t.username) {
+    if (!validUser(username)) return res.status(400).json({ error: 'نام کاربری: ۳ تا ۳۲ کاراکتر انگلیسی/عدد/._-' });
+    if (nameTaken(username, t.id)) return res.status(409).json({ error: 'این نام کاربری قبلاً استفاده شده است.' });
+    t.username = username; changed = true;
+  }
+  if (password) {
+    if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر باشد.' });
+    t.hash = await bcrypt.hash(password, 12); changed = true;
+  }
+  if (perms !== undefined) {
+    if (t.role !== 'deputy') return res.status(400).json({ error: 'مدیر همیشه همه‌ی دسترسی‌ها را دارد.' });
+    t.perms = grant(req.user, perms); permsChanged = true;
+  }
+  if (changed) t.ver++;
+  if (changed || permsChanged) await usersDB.save();
+  if (changed && t.id === req.user.id) setCookie(res, t);
+  res.json(userPub(t));
+});
+app.delete('/api/admin/users/:id', auth, need('users'), async (req, res) => {
+  const i = users.findIndex(x => x.id === req.params.id);
+  if (i < 0) return res.sendStatus(404);
+  if (users[i].role === 'manager') return res.status(400).json({ error: 'مدیر اصلی قابل حذف نیست.' });
+  if (!mayManage(req.user, users[i])) return res.status(403).json({ error: 'اجازه‌ی حذف این حساب را ندارید.' });
+  users.splice(i, 1); await usersDB.save(); res.json({ ok: true });
+});
+
+// --- آپلود تکه‌ای ---
+const AUTO_ICON_EXT = ['apk', 'exe'];
+const partPath = id => path.join(PART_DIR, id + '.part');
+const iconPart = s => path.join(PART_DIR, s.id + '.icon' + s.icon);
+const received = id => { try { return fs.statSync(partPath(id)).size; } catch (_) { return 0; } };
+const busy = new Set();
+const sessPub = s => ({ id: s.id, name: s.name, version: s.version, filename: s.filename, total: s.total, received: received(s.id), owner: s.ownerName, createdAt: s.createdAt, replace: !!s.replaceId, replaceId: s.replaceId || null });
+function getSess(req, res) {
+  const s = sessions.find(x => x.id === req.params.id);
+  if (!s || (s.owner !== req.user.id && req.user.role !== 'manager')) { res.status(404).json({ error: 'آپلود پیدا نشد.' }); return null; }
+  return s;
+}
+async function dropSession(s) {
+  const i = sessions.indexOf(s); if (i > -1) sessions.splice(i, 1);
+  await rm(partPath(s.id)); if (s.icon) await rm(iconPart(s));
+  await sessDB.save();
+}
+
+app.get('/api/admin/uploads', auth, need('upload'), (req, res) =>
+  res.json(sessions.filter(s => s.owner === req.user.id || req.user.role === 'manager').map(sessPub)));
+
+app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
+  const b = req.body || {};
+  const name = clean(b.name, 80), version = clean(b.version, 30), filename = clean(b.filename, 200), total = Number(b.total);
+  if (!name) return res.status(400).json({ error: 'نام الزامی است.' });
+  if (!typeOk(extOf(filename))) return res.status(400).json({ error: ALLOW_ALL ? 'فایل باید پسوند معتبر داشته باشد (مثلاً .zip).' : 'این نوع فایل مجاز نیست. مجاز: ' + Object.keys(FILE_TYPES).join(', ') });
+  if (!Number.isInteger(total) || total < 1) return res.status(400).json({ error: 'حجم فایل نامعتبر است.' });
+  if (total > MAX_APK) return res.status(413).json({ error: 'حجم فایل بیشتر از حد مجاز است.' });
+  if (sessions.length >= 30) return res.status(429).json({ error: 'آپلودهای نیمه‌تمام زیاد است؛ چند مورد را لغو کنید.' });
+  let replaceId = null;
+  if (b.replaceId !== undefined && b.replaceId !== null && b.replaceId !== '') {
+    if (!can(req.user, 'edit')) return res.status(403).json({ error: 'مدیر دسترسی ویرایش را به شما نداده است.' });
+    const target = apps.find(x => x.id === b.replaceId);
+    if (!target) return res.status(404).json({ error: 'فایلی که می‌خواهید جایگزین کنید پیدا نشد.' });
+    if (sessions.some(x => x.replaceId === target.id)) return res.status(409).json({ error: 'برای این فایل یک جایگزینی نیمه‌تمام وجود دارد. اول آن را ادامه دهید یا لغو کنید.' });
+    replaceId = target.id;
+  }
+  const wantPw = !replaceId && typeof b.password === 'string' && b.password !== '' ? b.password : null;
+  if (wantPw) {
+    if (!can(req.user, 'password')) return res.status(403).json({ error: 'مدیر دسترسی گذاشتن رمز را به شما نداده است.' });
+    if (!validFilePw(wantPw)) return res.status(400).json({ error: 'رمز دانلود باید ۴ تا ۱۰۰ کاراکتر باشد.' });
+  }
+  const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now() };
+  await fsp.writeFile(partPath(s.id), '');
+  sessions.push(s); await sessDB.save();
+  res.json({ id: s.id, offset: 0 });
+});
+
+app.get('/api/admin/uploads/:id', auth, need('upload'), (req, res) => { const s = getSess(req, res); if (s) res.json(sessPub(s)); });
+
+app.put('/api/admin/uploads/:id/chunk', auth, need('upload'), (req, res) => {
+  const s = getSess(req, res); if (!s) return req.resume();
+  const cur = received(s.id), offset = Number(req.query.offset), len = Number(req.headers['content-length']);
+  const reject = (code, body) => { res.status(code).json(body); req.resume(); };
+  if (busy.has(s.id)) return reject(409, { error: 'busy' });
+  if (!Number.isInteger(offset) || offset !== cur) return reject(409, { error: 'offset', offset: cur });
+  if (!Number.isInteger(len) || len <= 0 || len > CHUNK_MAX || cur + len > s.total) return reject(400, { error: 'اندازه‌ی تکه نامعتبر است.' });
+  busy.add(s.id);
+  const bufs = []; let n = 0, finished = false;
+  const release = () => busy.delete(s.id);
+  req.on('data', d => { n += d.length; if (n > len) { release(); req.destroy(); } else bufs.push(d); });
+  req.on('error', release);
+  req.on('close', () => { if (!finished) release(); });
+  req.on('end', async () => {
+    finished = true;
+    try {
+      if (n !== len) { release(); return res.status(400).json({ error: 'تکه ناقص بود.' }); }
+      await fsp.appendFile(partPath(s.id), Buffer.concat(bufs));
+      release(); res.json({ offset: cur + len });
+    } catch (e) { release(); console.error(e); res.status(500).json({ error: 'خطای نوشتن روی دیسک.' }); }
+  });
+});
+
+app.put('/api/admin/uploads/:id/icon', auth, need('upload'), async (req, res) => {
+  const s = getSess(req, res); if (!s) return req.resume();
+  try {
+    const buf = await readBody(req, 2 * 1024 * 1024);
+    const ext = imgExt(buf);
+    if (!ext) return res.status(400).json({ error: 'آیکون باید png/jpg/webp و حداکثر ۲ مگابایت باشد.' });
+    if (s.icon) await rm(iconPart(s));
+    s.icon = ext; await fsp.writeFile(iconPart(s), buf); await sessDB.save();
+    res.json({ ok: true });
+  } catch (_) { if (!res.headersSent) res.status(400).json({ error: 'آیکون باید png/jpg/webp و حداکثر ۲ مگابایت باشد.' }); }
+});
+
+app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res) => {
+  const s = getSess(req, res); if (!s) return;
+  if (busy.has(s.id)) return res.status(409).json({ error: 'در حال پردازش است.' });
+  busy.add(s.id);
+  try {
+    if (received(s.id) !== s.total) return res.status(400).json({ error: 'آپلود هنوز کامل نشده است.' });
+    const target = s.replaceId ? apps.find(x => x.id === s.replaceId) : null;
+    if (s.replaceId && !target) { await dropSession(s); return res.status(404).json({ error: 'فایلی که می‌خواستید جایگزین کنید دیگر وجود ندارد؛ آپلود لغو شد.' }); }
+    const ext = extOf(s.filename), ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
+    if (!ft) { await dropSession(s); return res.status(400).json({ error: 'نوع فایل مجاز نیست.' }); }
+    if (ft.ok && !ft.ok(await magic(partPath(s.id)))) { await dropSession(s); return res.status(400).json({ error: 'محتوای فایل با پسوند .' + ext + ' نمی‌خواند؛ آپلود لغو شد.' }); }
+    const hash = await sha256(partPath(s.id));
+    await fsp.rename(partPath(s.id), path.join(APK_DIR, s.id + '.' + ext));
+    let iconName = null, iconBg = null;
+    if (s.icon) {
+      iconName = s.id + s.icon; await fsp.rename(iconPart(s), path.join(ICON_DIR, iconName));
+    } else if (AUTO_ICON_EXT.includes(ext)) {
+      const ic = await extractIcon(path.join(APK_DIR, s.id + '.' + ext), ext);
+      if (ic) { iconName = s.id + ic.ext; iconBg = ic.bg || null; await fsp.writeFile(path.join(ICON_DIR, iconName), ic.buf); }
+    }
+    if (target) {
+      const oldFile = target.file, oldIcon = target.icon;
+      Object.assign(target, { name: s.name, version: s.version, desc: s.desc, file: s.id + '.' + ext, ext, size: s.total, sha256: hash, iconTried: true, updatedAt: Date.now() });
+      if (iconName) { target.icon = iconName; target.iconBg = iconBg; }
+      const si = sessions.indexOf(s); if (si > -1) sessions.splice(si, 1);
+      await Promise.all([appsDB.save(), sessDB.save()]);
+      if (oldFile && oldFile !== target.file) await rm(path.join(APK_DIR, oldFile));
+      if (iconName && oldIcon && oldIcon !== iconName) await rm(path.join(ICON_DIR, oldIcon));
+      return res.json(pub(target));
+    }
+    const rec = { id: s.id, name: s.name, version: s.version, desc: s.desc, file: s.id + '.' + ext, ext, icon: iconName, iconBg, iconTried: true, size: s.total, sha256: hash, downloads: 0, createdAt: Date.now(), by: s.ownerName, pw: s.pwHash || null, pwv: 1 };
+    apps.push(rec);
+    const idx = sessions.indexOf(s);
+    if (idx > -1) sessions.splice(idx, 1);
+    await Promise.all([appsDB.save(), sessDB.save()]);
+    res.json(pub(rec));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'خطای سرور.' }); }
+  finally { busy.delete(s.id); }
+});
+
+app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
+  const s = getSess(req, res); if (!s) return;
+  await dropSession(s); res.json({ ok: true });
+});
+
+// --- مدیریت برنامه‌ها ---
+app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a) return res.sendStatus(404);
+  const b = req.body || {};
+  const name = clean(b.name, 80), version = clean(b.version, 30);
+  if (!name) return res.status(400).json({ error: 'نام الزامی است.' });
+  Object.assign(a, { name, version, desc: cleanMultiline(b.desc, 1000) });
+  await appsDB.save(); res.json(pub(a));
+});
+app.put('/api/admin/apps/:id/password', auth, need('password'), async (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a) return res.sendStatus(404);
+  const pw = req.body && req.body.password;
+  if (!validFilePw(pw)) return res.status(400).json({ error: 'رمز دانلود باید ۴ تا ۱۰۰ کاراکتر باشد.' });
+  a.pw = await bcrypt.hash(pw, 10); a.pwv = (a.pwv || 0) + 1;
+  await appsDB.save(); res.json(pub(a));
+});
+app.delete('/api/admin/apps/:id/password', auth, need('password'), async (req, res) => {
+  const a = apps.find(x => x.id === req.params.id);
+  if (!a) return res.sendStatus(404);
+  a.pw = null; a.pwv = (a.pwv || 0) + 1;
+  await appsDB.save(); res.json(pub(a));
+});
+app.delete('/api/admin/apps/:id', auth, need('delete'), async (req, res) => {
+  const i = apps.findIndex(x => x.id === req.params.id);
+  if (i < 0) return res.sendStatus(404);
+  const [a] = apps.splice(i, 1);
+  await rm(path.join(APK_DIR, a.file)); if (a.icon) await rm(path.join(ICON_DIR, a.icon));
+  for (const s of sessions.filter(x => x.replaceId === a.id && !busy.has(x.id))) await dropSession(s); // آپلود جایگزینیِ نیمه‌تمامِ این فایل بی‌صاحب نماند
+  await appsDB.save(); res.json({ ok: true });
+});
+
+// --- پاکسازی آپلودهای رهاشده ---
+async function cleanup() {
+  const limit = Date.now() - PARTIAL_DAYS * 86400e3;
+  for (const s of sessions.slice()) {
+    let t = s.createdAt; try { t = fs.statSync(partPath(s.id)).mtimeMs; } catch (_) {}
+    if (t < limit && !busy.has(s.id)) await dropSession(s);
+  }
+  const keep = new Set(sessions.flatMap(s => [s.id + '.part', s.icon ? s.id + '.icon' + s.icon : '']));
+  for (const f of fs.readdirSync(PART_DIR)) if (!keep.has(f)) await rm(path.join(PART_DIR, f));
+}
+
+// تصاویر آپلودشده‌ای که هیچ‌جا استفاده نشده‌اند (مثلاً تصویر جایگزین‌شده) بعد از چند روز پاک می‌شوند
+const IMAGE_ORPHAN_DAYS = 7;
+async function cleanupImages() {
+  const used = new Set();
+  const add = u => { if (typeof u === 'string' && u.startsWith('/')) used.add(path.basename(u)); };
+  add(settings.wallpaper); add(settings.adImage); banners.forEach(b => add(b.image));
+  const limit = Date.now() - IMAGE_ORPHAN_DAYS * 86400e3;
+  for (const dir of [WALLPAPER_DIR, ADS_DIR]) {
+    let files = []; try { files = await fsp.readdir(dir); } catch (_) {}
+    for (const f of files) {
+      if (used.has(f)) continue;
+      try { const st = await fsp.stat(path.join(dir, f)); if (st.isFile() && st.mtimeMs < limit) await rm(path.join(dir, f)); } catch (_) {}
+    }
+  }
+}
+const sweep = () => { cleanup().catch(e => console.error('cleanup', e)); cleanupImages().catch(e => console.error('cleanupImages', e)); };
+sweep(); setInterval(sweep, 3600e3).unref();
+
+async function backfillIcons() {
+  let n = 0;
+  for (const a of apps.slice()) {
+    if (a.icon || a.iconTried || !AUTO_ICON_EXT.includes(a.ext)) continue;
+    a.iconTried = true;
+    const ic = await extractIcon(path.join(APK_DIR, a.file), a.ext);
+    if (ic && apps.includes(a)) { a.icon = a.id + ic.ext; a.iconBg = ic.bg || null; await fsp.writeFile(path.join(ICON_DIR, a.icon), ic.buf); n++; }
+  }
+  await appsDB.save();
+  if (n) console.log('آیکون ' + n + ' برنامه‌ی قدیمی استخراج شد.');
+}
+app.use('/api', (_req, res) => res.status(404).json({ error: 'پیدا نشد.' }));
+app.use((err, _req, res, _next) => {
+  if (res.headersSent) return;
+  const st = Number(err && (err.status || err.statusCode)) || 500;
+  const code = st >= 400 && st < 600 ? st : 500;
+  if (code >= 500) console.error(err);
+  res.status(code).json({ error: code === 413 ? 'حجم درخواست زیاد است.' : code < 500 ? 'درخواست نامعتبر است.' : 'خطای سرور.' });
+});
+app.listen(PORT, process.env.HOST || undefined, () => { console.log('APK Store running on http://localhost:' + PORT + '  (admin: /admin.html)'); backfillIcons().catch(e => console.error('backfill', e)); });

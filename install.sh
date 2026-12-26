@@ -1,0 +1,330 @@
+#!/usr/bin/env bash
+# APK Store - one command installer (Debian / Ubuntu)
+set -Eeuo pipefail
+umask 022
+
+REPO="${REPO:-Mahdibr77/apk-store}"
+BRANCH="${BRANCH:-main}"
+DIR="${INSTALL_DIR:-/var/www/apk-store}"
+CONF="${CONF_FILE:-/etc/apk-store.conf}"
+UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
+NGINX_DIR="${NGINX_DIR:-/etc/nginx}"
+LOG="${LOG_FILE:-/var/log/apk-store-install.log}"
+SVC=apk-store
+RUN_USER=apkstore
+TMP=""
+UI="${UI_LANG:-}"
+STEP=0
+STEPS=6
+
+C=$'\033[1;36m'; G=$'\033[1;32m'; Y=$'\033[1;33m'; R=$'\033[1;31m'; M=$'\033[1;35m'; D=$'\033[2m'; B=$'\033[1m'; N=$'\033[0m'
+
+# t "English" "Finglish"
+t()    { if [ "$UI" = fa ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+ok()   { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
+die()  { printf '\n  %s✖ %s%s\n\n' "$R" "$*" "$N" >&2; exit 1; }
+line() { printf '%s  ──────────────────────────────────────────────%s\n' "$D" "$N"; }
+step() { STEP=$((STEP + 1)); printf '\n  %s[%s/%s]%s %s%s%s\n' "$M" "$STEP" "$STEPS" "$N" "$B" "$*" "$N"; line; }
+ask()  { local __v; IFS= read -r -p "  ${C}?${N} $2" __v </dev/tty || die "No terminal."; printf -v "$1" '%s' "$__v"; }
+asks() { local __v; IFS= read -r -s -p "  ${C}?${N} $2" __v </dev/tty || die "No terminal."; echo >/dev/tty; printf -v "$1" '%s' "$__v"; }
+
+# run "message" command... : اجرا با انیمیشن؛ خروجی در فایل لاگ
+run() {
+  local msg="$1" i=0 frames='|/-\'; shift
+  "$@" >>"$LOG" 2>&1 </dev/null &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ -t 1 ]; then printf '\r  %s%s%s %s ' "$C" "${frames:i++%4:1}" "$N" "$msg"; fi
+    sleep 0.15
+  done
+  [ -t 1 ] && printf '\r\033[K'
+  if wait "$pid"; then ok "$msg"; else
+    printf '  %s✖%s %s\n\n' "$R" "$N" "$msg"; tail -n 15 "$LOG" | sed 's/^/    /'
+    die "$(t "Failed. Full log: $LOG" "Nasb shekast khord. Log kamel: $LOG")"
+  fi
+}
+
+banner() {
+  printf '\n%s' "$C"
+  cat <<'ART'
+      _    ____  _  __  ____  _
+     / \  |  _ \| |/ / / ___|| |_ ___  _ __ ___
+    / _ \ | |_) | ' /  \___ \| __/ _ \| '__/ _ \
+   / ___ \|  __/| . \   ___) | || (_) | | |  __/
+  /_/   \_\_|   |_|\_\ |____/ \__\___/|_|  \___|
+ART
+  printf '%s\n' "$N"
+}
+
+choose_language() {
+  [ -n "$UI" ] && return
+  line
+  printf '   %s1)%s English\n   %s2)%s Farsi  %s(Farsi ba horoof-e englisi)%s\n' "$B" "$N" "$B" "$N" "$D" "$N"
+  line
+  local n; ask n "Language / Zaban [1-2]: "
+  if [ "$n" = 2 ]; then UI=fa; else UI=en; fi
+}
+
+ask_domain() {
+  if [ -z "${DOMAIN+x}" ]; then
+    echo
+    ask DOMAIN "$(t "Domain (press Enter to use the server IP): " "Domain (agar nadari Enter bezan ta ba IP-ye server bashe): ")"
+  fi
+  DOMAIN="$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s/[[:space:]]//g')"
+  if [ -n "$DOMAIN" ]; then
+    [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "$(t "Invalid domain: $DOMAIN" "Domain eshtebahe: $DOMAIN")"
+    if [ -z "${EMAIL+x}" ]; then ask EMAIL "$(t "Email for SSL notices (optional): " "Email baraye SSL (ekhtiari): ")"; fi
+  fi
+}
+
+ask_admin() {
+  printf '\n  %s%s%s\n' "$B" "$(t "Create the manager account" "Sakhtan-e hesab-e modir")" "$N"
+  while true; do
+    ask ADMIN_U "$(t "Username (3-32: letters, digits . _ -): " "Name karbari (3 ta 32 harf-e englisi ya adad): ")"
+    [[ "$ADMIN_U" =~ ^[A-Za-z0-9_.-]{3,32}$ ]] && break
+    warn "$(t "Invalid username." "Name karbari eshtebahe.")"
+  done
+  while true; do
+    asks ADMIN_P "$(t "Password (min 8 characters): " "Ramz (hadaghal 8 harf, hengam-e type dide nemishe): ")"
+    if [ "${#ADMIN_P}" -lt 8 ] || [ "${#ADMIN_P}" -gt 100 ]; then warn "$(t "Password must be 8-100 characters." "Ramz bayad 8 ta 100 harf bashe.")"; continue; fi
+    asks ADMIN_P2 "$(t "Repeat password: " "Tekrar-e ramz: ")"
+    [ "$ADMIN_P" = "$ADMIN_P2" ] && break
+    warn "$(t "Passwords do not match." "Ramz-ha yeki nistan.")"
+  done
+}
+
+install_node() {
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+  apt-get install -y -qq nodejs
+}
+
+install_packages() {
+  export DEBIAN_FRONTEND=noninteractive
+  run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
+  run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" apt-get install -y -qq curl ca-certificates tar openssl nginx
+  local major=0
+  command -v node >/dev/null && major="$(node -p 'process.versions.node.split(".")[0]')"
+  if [ "$major" -lt 20 ] || ! command -v npm >/dev/null; then
+    run "$(t "Installing Node.js 24" "Nasb-e Node.js 24")" install_node
+  else
+    ok "$(t "Node.js is already installed" "Node.js ghablan nasb shode")"
+  fi
+}
+
+download() { curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$TMP" --strip-components=1; }
+
+get_source() {
+  local self="${BASH_SOURCE[0]:-}"
+  if [ -n "$self" ] && [ -f "$(dirname "$self")/server.js" ]; then
+    SRC="$(cd "$(dirname "$self")" && pwd)"
+  else
+    TMP="$(mktemp -d)"
+    run "$(t "Downloading from GitHub" "Download az GitHub")" download
+    SRC="$TMP"
+  fi
+  [ -f "$SRC/server.js" ] || die "server.js not found."
+}
+
+backup() {
+  local bk="/root/apk-store-backup-$(date +%Y%m%d-%H%M%S).tar.gz"
+  [ -n "${BACKUP_DIR:-}" ] && bk="$BACKUP_DIR/backup.tar.gz"
+  (umask 077; tar -C "$DIR" -czf "$bk" data .env)
+  ok "$(t "Backup saved: $bk" "Backup zakhire shod: $bk")"
+}
+
+copy_files() {
+  mkdir -p "$DIR"
+  if [ "$SRC" != "$DIR" ]; then
+    # --no-overwrite-dir: مجوز پوشه‌ی موقت روی پوشه‌ی نصب نمی‌نشیند
+    tar -C "$SRC" --exclude=./data --exclude=./uploads --exclude=./.env --exclude=./node_modules --exclude=./.git -cf - . | tar -C "$DIR" --no-same-owner --no-overwrite-dir -xf -
+  fi
+  ok "$(t "Files copied to $DIR" "File-ha copy shodan be $DIR")"
+  run "$(t "Installing Node packages" "Nasb-e package-haye Node")" npm ci --prefix "$DIR" --omit=dev --no-audit --no-fund
+  mkdir -p "$DIR/data" "$DIR/uploads"
+}
+
+pick_port() {
+  PORT=3000
+  while (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; do PORT=$((PORT + 1)); done
+}
+
+set_env() {
+  if grep -q "^$1=" "$DIR/.env"; then sed -i "s|^$1=.*|$1=$2|" "$DIR/.env"; else echo "$1=$2" >>"$DIR/.env"; fi
+}
+
+write_env() {
+  if [ ! -f "$DIR/.env" ]; then
+    pick_port
+    ( umask 077; cat >"$DIR/.env" <<EOF
+HOST=127.0.0.1
+PORT=$PORT
+SESSION_SECRET=$(openssl rand -hex 32)
+COOKIE_SECURE=false
+TRUST_PROXY=1
+MAX_FILE_MB=1024
+EOF
+    )
+  else
+    PORT="$(sed -n 's/^PORT=//p' "$DIR/.env")"; PORT="${PORT:-3000}"
+  fi
+}
+
+create_admin() {
+  (cd "$DIR" && ADMIN_U="$ADMIN_U" ADMIN_P="$ADMIN_P" node -e '
+    const fs = require("fs"), crypto = require("crypto"), bcrypt = require("bcryptjs");
+    fs.writeFileSync("data/users.json", JSON.stringify([{ id: crypto.randomBytes(6).toString("hex"), username: process.env.ADMIN_U,
+      hash: bcrypt.hashSync(process.env.ADMIN_P, 12), role: "manager", ver: 1, createdAt: Date.now() }]), { mode: 0o600 });')
+  unset ADMIN_P ADMIN_P2
+  ok "$(t "Manager account created" "Hesab-e modir sakhte shod")"
+}
+
+# کد برای همه خواندنی و فقط برای root نوشتنی؛ data و uploads فقط برای سرویس
+fix_permissions() {
+  id "$RUN_USER" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$RUN_USER"
+  chown -R root:root "$DIR"
+  chmod -R u=rwX,go=rX "$DIR"
+  chmod 755 "$DIR"
+  chown -R "$RUN_USER:$RUN_USER" "$DIR/data" "$DIR/uploads"
+  chmod -R u=rwX,g=rX,o= "$DIR/data" "$DIR/uploads"
+  chown "root:$RUN_USER" "$DIR/.env"; chmod 640 "$DIR/.env"
+  local p="$DIR"
+  while [ "$p" != / ]; do p="$(dirname "$p")"; [ "$p" = / ] || chmod o+x "$p"; done
+  runuser -u "$RUN_USER" -- sh -c 'cd "$1" && test -r server.js && test -r .env && test -r node_modules && test -w data' sh "$DIR" \
+    || die "$(t "The service user cannot access $DIR" "Karbar-e service be $DIR dastresi nadare")"
+  ok "$(t "Permissions set and verified" "Mojavez-ha tanzim va barresi shodan")"
+}
+
+setup_service() {
+  cat >"$UNIT_DIR/$SVC.service" <<EOF
+[Unit]
+Description=APK Store
+After=network.target
+
+[Service]
+User=$RUN_USER
+Group=$RUN_USER
+WorkingDirectory=$DIR
+ExecStart=$(command -v node) server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  run "$(t "Starting the service" "Roshan kardan-e service")" sh -c "systemctl daemon-reload && systemctl enable $SVC && systemctl restart $SVC"
+}
+
+setup_nginx() {
+  local name="${DOMAIN:-_}" def=""
+  mkdir -p "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled"
+  if [ -z "$DOMAIN" ]; then def=" default_server"; rm -f "$NGINX_DIR/sites-enabled/default"; fi
+  cat >"$NGINX_DIR/sites-available/$SVC" <<EOF
+server {
+    listen 80$def;
+    listen [::]:80$def;
+    server_name $name;
+    client_max_body_size 20m;
+
+    location / {
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+}
+EOF
+  ln -sfn "$NGINX_DIR/sites-available/$SVC" "$NGINX_DIR/sites-enabled/$SVC"
+  run "$(t "Configuring nginx" "Tanzim-e nginx")" sh -c 'nginx -t && systemctl enable nginx && systemctl restart nginx'
+  if command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
+    ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  fi
+}
+
+setup_ssl() {
+  SCHEME=http
+  set_env COOKIE_SECURE false
+  if [ -n "$DOMAIN" ]; then
+    run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq certbot python3-certbot-nginx
+    local mail=(--register-unsafely-without-email)
+    [ -n "${EMAIL:-}" ] && mail=(-m "$EMAIL")
+    if certbot --nginx -n --agree-tos --redirect --keep-until-expiring "${mail[@]}" -d "$DOMAIN" >>"$LOG" 2>&1; then
+      SCHEME=https; set_env COOKIE_SECURE true
+      ok "$(t "SSL certificate installed" "Govahi-ye SSL nasb shod")"
+    else
+      warn "$(t "SSL failed. Check the domain DNS and ports 80/443, then run again." "SSL anjam nashod. DNS-e domain va port 80/443 ro check kon va dobare ejra kon.")"
+      warn "$(t "The site works over HTTP (not encrypted)." "Felan site ba HTTP kar mikone (ramznegari nadare).")"
+    fi
+  else
+    warn "$(t "No domain: the connection is not encrypted." "Bedoon-e domain: ertebat ramznegari nemishe.")"
+  fi
+  systemctl restart "$SVC"
+}
+
+health_check() {
+  local i
+  for i in $(seq 1 20); do
+    curl -fs -o /dev/null "http://127.0.0.1:$PORT/" && { ok "$(t "The site is responding" "Site javab mide")"; return; }
+    sleep 1
+  done
+  journalctl -u "$SVC" -n 15 --no-pager 2>/dev/null | sed 's/^/    /' || true
+  die "$(t "The service did not start. See the messages above." "Service roshan nashod. Payam-haye bala ro bebin.")"
+}
+
+finish() {
+  local host="${DOMAIN:-$(hostname -I | awk '{print $1}')}"
+  printf '\n%s  ══════════════════════════════════════════════%s\n' "$G" "$N"
+  printf '   %s✔ %s%s\n' "$G$B" "$(t "Installation complete" "Nasb ba movafaghiat tamam shod")" "$N"
+  printf '%s  ══════════════════════════════════════════════%s\n' "$G" "$N"
+  printf '   %-8s %s%s://%s/%s\n' "$(t "Site" "Site")" "$C" "$SCHEME" "$host" "$N"
+  printf '   %-8s %s%s://%s/admin.html%s\n' "$(t "Panel" "Panel")" "$C" "$SCHEME" "$host" "$N"
+  [ -n "${ADMIN_U:-}" ] && printf '   %-8s %s\n' "$(t "User" "Karbar")" "$ADMIN_U"
+  line
+  printf '   %-14s systemctl restart %s\n' "$(t "Restart:" "Restart:")" "$SVC"
+  printf '   %-14s journalctl -u %s -n 50\n\n' "$(t "Logs:" "Log-ha:")" "$SVC"
+}
+
+main() {
+  [ "$(id -u)" -eq 0 ] || die "Run as root (use sudo)."
+  command -v apt-get >/dev/null || die "Only Debian / Ubuntu are supported."
+  trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
+  : >"$LOG"
+  local fresh=1
+  [ -s "$DIR/data/users.json" ] && fresh=0
+
+  banner
+  if [ -f "$CONF" ]; then
+    [ -n "$UI" ] || UI="$(sed -n 's/^UI=//p' "$CONF")"
+    if [ -z "${DOMAIN+x}" ]; then DOMAIN="$(sed -n 's/^DOMAIN=//p' "$CONF")"; EMAIL="$(sed -n 's/^EMAIL=//p' "$CONF")"; fi
+  fi
+  choose_language
+
+  step "$(t "Settings" "Tanzimat")"
+  ask_domain
+  if [ "$fresh" -eq 1 ]; then ask_admin; else ok "$(t "Existing install: updating, your data is kept" "Nasb-e ghabli peyda shod: update mishe va etelaat mimoone")"; fi
+
+  step "$(t "Prerequisites" "Pish-niaz-ha")";  install_packages
+  step "$(t "Application" "Barname")"
+  get_source
+  [ "$fresh" -eq 0 ] && backup
+  copy_files
+  write_env
+  [ "$fresh" -eq 1 ] && create_admin
+  step "$(t "Service and permissions" "Service va mojavez-ha")"; fix_permissions; setup_service
+  step "$(t "Web server and SSL" "Web server va SSL")";          setup_nginx; setup_ssl
+  step "$(t "Final check" "Barresi-ye akhar")";                  health_check
+  printf 'UI=%s\nDOMAIN=%s\nEMAIL=%s\n' "$UI" "$DOMAIN" "${EMAIL:-}" >"$CONF"
+  finish
+}
+
+main "$@"
