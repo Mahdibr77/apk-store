@@ -678,7 +678,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     for (const line of verbose.stdout.split('\n').filter(Boolean)) {
       const type = line[0];
       if (type !== '-' && type !== 'd') throw new Error('links-and-special-files-not-allowed');
-      const match = line.match(/^[\-d][rwxstST-]{9}\s+\S+\s+\S+\s+(\d+)\s/);
+      const match = line.match(/^[\-d][rwxstST-]{9}\s+\S+\s+(\d+)\s/);
       if (match) totalExpanded += Number(match[1]);
       if (totalExpanded > 50 * 1024 * 1024 * 1024) throw new Error('expanded-backup-too-large');
     }
