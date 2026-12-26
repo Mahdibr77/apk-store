@@ -26,7 +26,7 @@ SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toStri
 
 start_server() {
   pushd "$TMP" >/dev/null
-  HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false node server.js >"$TMP/server.log" 2>&1 &
+  HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false BACKUP_TEST_MODE=1 node server.js >"$TMP/server.log" 2>&1 &
   PID=$!
   popd >/dev/null
   BASE="http://127.0.0.1:$PORT"
@@ -82,6 +82,8 @@ curl -fsS -c "$DEPUTY_COOKIE" -H 'Content-Type: application/json' \
   -d '{"username":"deputy","password":"deputy-pass-123"}' "$BASE/api/admin/login" >/dev/null
 code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/users")"
 [ "$code" = 403 ] || { echo "Deputy without users permission expected 403, got $code" >&2; exit 1; }
+code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/backup")"
+[ "$code" = 403 ] || { echo "Deputy backup access expected 403, got $code" >&2; exit 1; }
 
 printf 'PK\003\004' > "$TMP/sample.zip"
 UPLOAD="$(curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
@@ -95,8 +97,29 @@ APP_ID="$(curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data"
 curl -fsS "$BASE/download/$APP_ID" -o "$TMP/downloaded.zip"
 cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
 
+# Full backup contains settings, accounts, uploaded software and .env, but not transient uploads/sessions.
+curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"
+tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
+grep -qx '.env' "$TMP/backup-list.txt"
+grep -q '^data/apps.json "$TMP/backup-list.txt"
+grep -q '^data/settings.json "$TMP/backup-list.txt"
+grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
+! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
+
+# A malformed archive must not change current state.
+printf 'not a tar archive' >"$TMP/invalid-backup.tar.gz"
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/invalid-backup.tar.gz" "$BASE/api/admin/backup/restore")"
+[ "$code" = 400 ] || { echo "Invalid backup expected 400, got $code" >&2; exit 1; }
+
+# Change current data, remove the uploaded APK, then restore the saved archive.
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' -d '{"siteName":"Changed After Backup"}' "$BASE/api/admin/settings" >/dev/null
+rm "$TMP/uploads/apk/$APP_ID.zip"
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.ok||!j.restarting)process.exit(1)})'
+
 stop_server
 start_server
 curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+curl -fsS "$BASE/download/$APP_ID" -o "$TMP/restored.zip"
+cmp "$TMP/sample.zip" "$TMP/restored.zip"
 
-echo "PASS: public pages/API, authentication, deputy permissions, settings persistence, chunk upload, finish and download."
+echo "PASS: authentication, deputy isolation, full backup contents, invalid archive rejection, settings and uploaded app restore."
