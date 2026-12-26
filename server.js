@@ -455,7 +455,8 @@ function checkDl(a, t) {
   const x = Buffer.from(sig), y = Buffer.from(dlSign(a, exp));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
-const validFilePw = p => typeof p === 'string' && p.length >= 4 && p.length <= 100;
+// bcrypt فقط ۷۲ بایت اول رمز را در نظر می‌گیرد؛ پس سقف بر حسب بایت است
+const validFilePw = p => typeof p === 'string' && p.length >= 4 && Buffer.byteLength(p, 'utf8') <= 72;
 const PREVIEW_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const previewable = a => !a.pw && !!PREVIEW_MIME[a.ext] && a.size > 0 && a.size <= 8 * 1024 * 1024;
 const pub = a => ({ locked: !!a.pw, id: a.id, ext: a.ext || 'apk', name: a.name, version: a.version || '', desc: a.desc, size: a.size, sha256: a.sha256, downloads: a.downloads, createdAt: a.createdAt, updatedAt: a.updatedAt || null, preview: previewable(a) ? '/preview/' + a.id + '?v=' + (a.updatedAt || a.createdAt) : null, icon: a.icon ? '/icon/' + a.id + (a.updatedAt ? '?v=' + a.updatedAt : '') : null, iconBg: a.iconBg || null });
@@ -475,7 +476,7 @@ const mayManage = (me, t) => me.role === 'manager' || (t.role === 'deputy' && t.
 const grant = (me, wanted) => { const p = cleanPerms(wanted); PERM_KEYS.forEach(k => { if (!can(me, k)) p[k] = false; }); return p; };
 const userPub = u => ({ id: u.id, username: u.username, role: u.role, createdAt: u.createdAt, perms: u.role === 'manager' ? cleanPerms(Object.fromEntries(PERM_KEYS.map(k => [k, true]))) : cleanPerms(u.perms) });
 const validUser = s => typeof s === 'string' && /^[A-Za-z0-9_.-]{3,32}$/.test(s);
-const validPass = s => typeof s === 'string' && s.length >= 8 && s.length <= 100;
+const validPass = s => typeof s === 'string' && s.length >= 8 && Buffer.byteLength(s, 'utf8') <= 72;
 const nameTaken = (name, exceptId) => users.some(u => u.id !== exceptId && u.username.toLowerCase() === name.toLowerCase());
 const MEDIA_TMP = path.join(ROOT, 'uploads', 'media-tmp');
 fs.mkdirSync(MEDIA_TMP, { recursive: true });
@@ -840,7 +841,7 @@ app.post('/api/admin/users', auth, need('users'), async (req, res) => {
   const body = req.body || {};
   const { username, password } = body;
   if (!validUser(username)) return res.status(400).json({ error: 'نام کاربری: ۳ تا ۳۲ کاراکتر انگلیسی/عدد/._-' });
-  if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر باشد.' });
+  if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.' });
   if (nameTaken(username)) return res.status(409).json({ error: 'این نام کاربری قبلاً استفاده شده است.' });
   const u = { id: rid(), username, hash: await bcrypt.hash(password, 12), role: 'deputy', perms: grant(req.user, body.perms || DEF_PERMS), ver: 1, createdAt: Date.now() };
   users.push(u); await usersDB.save(); res.json(userPub(u));
@@ -857,7 +858,7 @@ app.put('/api/admin/users/:id', auth, need('users'), async (req, res) => {
     t.username = username; changed = true;
   }
   if (password) {
-    if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر باشد.' });
+    if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.' });
     t.hash = await bcrypt.hash(password, 12); changed = true;
   }
   if (perms !== undefined) {
@@ -917,7 +918,7 @@ app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
   const wantPw = !replaceId && typeof b.password === 'string' && b.password !== '' ? b.password : null;
   if (wantPw) {
     if (!can(req.user, 'password')) return res.status(403).json({ error: 'مدیر دسترسی گذاشتن رمز را به شما نداده است.' });
-    if (!validFilePw(wantPw)) return res.status(400).json({ error: 'رمز دانلود باید ۴ تا ۱۰۰ کاراکتر باشد.' });
+    if (!validFilePw(wantPw)) return res.status(400).json({ error: 'رمز دانلود باید حداقل ۴ کاراکتر و حداکثر ۷۲ بایت باشد.' });
   }
   const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now() };
   await fsp.writeFile(partPath(s.id), '');
@@ -1021,7 +1022,7 @@ app.put('/api/admin/apps/:id/password', auth, need('password'), async (req, res)
   const a = apps.find(x => x.id === req.params.id);
   if (!a) return res.sendStatus(404);
   const pw = req.body && req.body.password;
-  if (!validFilePw(pw)) return res.status(400).json({ error: 'رمز دانلود باید ۴ تا ۱۰۰ کاراکتر باشد.' });
+  if (!validFilePw(pw)) return res.status(400).json({ error: 'رمز دانلود باید حداقل ۴ کاراکتر و حداکثر ۷۲ بایت باشد.' });
   a.pw = await bcrypt.hash(pw, 10); a.pwv = (a.pwv || 0) + 1;
   await appsDB.save(); res.json(pub(a));
 });

@@ -91,6 +91,17 @@ ask_domain() {
   fi
 }
 
+# بدون دامنه، رمز مدیر و کوکی ورود روی HTTP ارسال می‌شوند؛ قبل از ادامه باید تأیید کنند
+confirm_http() {
+  [ -n "${ALLOW_HTTP:-}" ] && return 0
+  warn "$(t "No domain: the admin password and login cookie would travel without encryption." "Bedoon-e domain: ramz-e modir va kookie-ye vorood ramznegari nemishan.")"
+  local a; ask a "$(t "Continue without HTTPS? [y/N]: " "Bedoon-e HTTPS edame bedam? [y/N]: ")"
+  case "$a" in
+    y|Y|yes|YES|bale|Bale) ;;
+    *) die "$(t "Stopped. Set a domain (DOMAIN=example.com) and run again, or set ALLOW_HTTP=1 to skip this." "Mota'lagh shod. Domain bezan (DOMAIN=example.com) va dobare ejra kon, ya ALLOW_HTTP=1 bezan.")" ;;
+  esac
+}
+
 ask_admin() {
   printf '\n  %s%s%s\n' "$B" "$(t "Create the manager account" "Sakhtan-e hesab-e modir")" "$N"
   while true; do
@@ -100,7 +111,9 @@ ask_admin() {
   done
   while true; do
     asks ADMIN_P "$(t "Password (min 8 characters): " "Ramz (hadaghal 8 harf, hengam-e type dide nemishe): ")"
-    if [ "${#ADMIN_P}" -lt 8 ] || [ "${#ADMIN_P}" -gt 100 ]; then warn "$(t "Password must be 8-100 characters." "Ramz bayad 8 ta 100 harf bashe.")"; continue; fi
+    # bcrypt فقط ۷۲ بایت اول رمز را می‌خواند، پس طول را بر حسب بایت می‌سنجیم
+    pbytes="$(printf '%s' "$ADMIN_P" | LC_ALL=C wc -c | tr -d ' ')"
+    if [ "${#ADMIN_P}" -lt 8 ] || [ "$pbytes" -gt 72 ]; then warn "$(t "Password must be 8 characters and at most 72 bytes (about 72 English letters)." "Ramz bayad hadaghal 8 harf va hadaghal 72 bayt bashe (hodood 72 harf-e englisi).")"; continue; fi
     asks ADMIN_P2 "$(t "Repeat password: " "Tekrar-e ramz: ")"
     [ "$ADMIN_P" = "$ADMIN_P2" ] && break
     warn "$(t "Passwords do not match." "Ramz-ha yeki nistan.")"
@@ -125,7 +138,8 @@ install_packages() {
   fi
 }
 
-download() { curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$TMP" --strip-components=1; }
+# REF مثلاً refs/tags/v2.0.0 یا یک commit ثابت؛ پیش‌فرض آخرین نسخه‌ی شاخه‌ی BRANCH
+download() { curl -fsSL "https://github.com/$REPO/archive/${REF:-refs/heads/$BRANCH}.tar.gz" | tar -xz -C "$TMP" --strip-components=1; }
 
 get_source() {
   local self="${BASH_SOURCE[0]:-}"
@@ -327,6 +341,7 @@ main() {
 
   step "$(t "Settings" "Tanzimat")"
   ask_domain
+  if [ "$fresh" -eq 1 ] && [ -z "$DOMAIN" ]; then confirm_http; fi
   if [ "$fresh" -eq 1 ]; then ask_admin; else ok "$(t "Existing install: updating, your data is kept" "Nasb-e ghabli peyda shod: update mishe va etelaat mimoone")"; fi
 
   step "$(t "Prerequisites" "Pish-niaz-ha")";  install_packages
