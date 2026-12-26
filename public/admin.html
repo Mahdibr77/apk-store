@@ -14,11 +14,22 @@
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
-  <div class="login-brand"><span class="brand-mark">⬡</span><span>APK STORE</span></div><h2>ورود به پنل مدیریت</h2><p class="muted">برای ادامه، اطلاعات حساب مدیر یا معاون را وارد کن.</p>
-  <label for="lu">نام کاربری</label><input id="lu" type="text" autocomplete="username">
-  <label for="lp" class="mt">رمز عبور</label><input id="lp" type="password" autocomplete="current-password">
-  <button class="btn full mt" id="loginBtn">ورود</button>
-  <div id="lmsg" class="msg err"></div>
+  <div class="login-brand"><span class="brand-mark">⬡</span><span>APK STORE</span></div>
+  <div id="setupFields" hidden>
+    <h2>ساخت حساب مدیر اصلی</h2><p class="muted">برای اولین ورود، نام کاربری و رمز عبور مدیر را خودت تعیین کن. این مرحله فقط یک‌بار انجام می‌شود.</p>
+    <label for="setupUser">نام کاربری مدیر</label><input id="setupUser" type="text" minlength="3" maxlength="32" autocomplete="username" dir="ltr">
+    <label for="setupPass" class="mt">رمز عبور</label><input id="setupPass" type="password" minlength="8" maxlength="72" autocomplete="new-password">
+    <label for="setupPass2" class="mt">تکرار رمز عبور</label><input id="setupPass2" type="password" minlength="8" maxlength="72" autocomplete="new-password">
+    <button class="btn full mt" id="setupBtn" type="button">ساخت حساب مدیر</button>
+    <div id="setupMsg" class="msg err" role="status"></div>
+  </div>
+  <div id="loginFields">
+    <h2>ورود به پنل مدیریت</h2><p class="muted">برای ادامه، اطلاعات حساب مدیر یا معاون را وارد کن.</p>
+    <label for="lu">نام کاربری</label><input id="lu" type="text" autocomplete="username">
+    <label for="lp" class="mt">رمز عبور</label><input id="lp" type="password" autocomplete="current-password">
+    <button class="btn full mt" id="loginBtn">ورود</button>
+    <div id="lmsg" class="msg err"></div>
+  </div>
 </div>
 
 <div id="dash" hidden>
