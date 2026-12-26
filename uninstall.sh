@@ -63,7 +63,7 @@ if [ "$MODE" = full ]; then
     say "Keeping nginx packages because other enabled nginx sites exist."
     filtered=()
     for pkg in "${packages[@]}"; do
-      case "$pkg" in nginx|nginx-core|nginx-full|nginx-light) ;; *) filtered+=("$pkg") ;; esac
+      case "$pkg" in nginx*|libnginx*) ;; *) filtered+=("$pkg") ;; esac
     done
     packages=("${filtered[@]}")
   fi
