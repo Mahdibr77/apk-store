@@ -125,10 +125,19 @@ install_node() {
   apt-get install -y -qq nodejs
 }
 
+# بسته‌ای که از قبل نصب باشد رد می‌شود؛ فقط بسته‌های ناقص نصب می‌شوند
+pkg_missing() { local m=(); for p in "$@"; do dpkg -s "$p" >/dev/null 2>&1 || m+=("$p"); done; printf '%s\n' "${m[@]}"; }
+
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
-  run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
-  run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" apt-get install -y -qq curl ca-certificates tar openssl nginx
+  local missing; missing="$(pkg_missing curl ca-certificates tar openssl nginx)"
+  if [ -n "$missing" ]; then
+    run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
+    # shellcheck disable=SC2086
+    run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" apt-get install -y -qq $missing
+  else
+    ok "$(t "nginx and tools already installed" "nginx va abzar-ha ghablan nasb shode")"
+  fi
   local major=0
   command -v node >/dev/null && major="$(node -p 'process.versions.node.split(".")[0]')"
   if [ "$major" -lt 20 ] || ! command -v npm >/dev/null; then
@@ -282,7 +291,13 @@ setup_ssl() {
   SCHEME=http
   set_env COOKIE_SECURE false
   if [ -n "$DOMAIN" ]; then
-    run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq certbot python3-certbot-nginx
+    local cb; cb="$(pkg_missing certbot python3-certbot-nginx)"
+    if [ -n "$cb" ]; then
+      # shellcheck disable=SC2086
+      run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq $cb
+    else
+      ok "$(t "certbot already installed" "certbot ghablan nasb shode")"
+    fi
     local mail=(--register-unsafely-without-email)
     [ -n "${EMAIL:-}" ] && mail=(-m "$EMAIL")
     if certbot --nginx -n --agree-tos --redirect --keep-until-expiring "${mail[@]}" -d "$DOMAIN" >>"$LOG" 2>&1; then
@@ -323,11 +338,62 @@ finish() {
 
 # ── جریان اصلی نصب ──────────────────────────────────────────
 # ۱) تنظیمات  ۲) پیش‌نیازها  ۳) برنامه  ۴) سرویس و دسترسی  ۵) وب‌سرور و SSL  ۶) بررسی نهایی
+# ── ادامه‌ی نصب بعد از قطع SSH ───────────────────────────────
+# هر مرحله بعد از موفقیت یک نشانه می‌گذارد؛ اجرای دوباره از همان‌جا ادامه می‌دهد.
+STATE="${STATE_DIR:-/var/lib/apk-store-install}"
+PIDFILE="$STATE/install.pid"
+
+cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; rm -f "$PIDFILE"; }
+
+# اجرای یک مرحله؛ اگر قبلاً انجام شده باشد رد می‌شود
+stage() {
+  local key="$1" label="$2"; shift 2
+  step "$label"
+  if [ -f "$STATE/$key.done" ]; then
+    ok "$(t "Already done earlier, skipped" "Ghablan anjam shode, rad shod")"
+    return 0
+  fi
+  "$@"
+  : >"$STATE/$key.done"
+}
+
+application_stage() {
+  get_source
+  [ "$fresh" -eq 0 ] && backup
+  copy_files
+  write_env
+  [ "$fresh" -eq 1 ] && create_admin
+  return 0
+}
+
+service_stage() { fix_permissions; setup_service; }
+web_stage()     { setup_nginx; setup_ssl; }
+
+# اگر نصب از قبل در پس‌زمینه در حال اجراست، فقط لاگ آن را نشان می‌دهیم
+follow_running() {
+  local pid; pid="$(cat "$PIDFILE" 2>/dev/null || echo 0)"
+  printf '\n  %s↻%s  %s\n\n' "$C$B" "$N" "$(t "Installation is still running in the background (pid $pid). Showing its log..." "Nasb dar pas-zamine hanooz dar hal-e ejra ast (pid $pid). Log neshon dade mishe...")"
+  tail -n 40 -f "$LOG" &
+  local tp=$!
+  while kill -0 "$pid" 2>/dev/null; do sleep 2; done
+  sleep 1; kill "$tp" 2>/dev/null || true; wait "$tp" 2>/dev/null || true
+  printf '\n  %s%s%s\n\n' "$D" "$(t "The background installation has finished." "Nasb-e pas-zamine tamam shod.")" "$N"
+}
+
 main() {
   [ "$(id -u)" -eq 0 ] || die "Run as root (use sudo)."
   command -v apt-get >/dev/null || die "Only Debian / Ubuntu are supported."
-  trap '[ -z "$TMP" ] || rm -rf "$TMP"' EXIT
-  : >"$LOG"
+  # قطع SSH نباید نصب را متوقف کند؛ پس از سؤال‌ها، خروجی به لاگ می‌رود
+  trap '' HUP
+  mkdir -p "$STATE"
+  # اگر نصب دیگری در حال اجراست، فقط لاگش را نشان بده (و pid آن را پاک نکن)
+  if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+    follow_running; return 0
+  fi
+  trap cleanup EXIT
+  local resuming=0; [ -n "$(ls -A "$STATE" 2>/dev/null)" ] && resuming=1
+  if [ "$resuming" -eq 1 ]; then printf '\n--- resumed %s ---\n' "$(date)" >>"$LOG"; else : >"$LOG"; fi
+  echo $$ >"$PIDFILE"
   local fresh=1
   [ -s "$DIR/data/users.json" ] && fresh=0
 
@@ -344,18 +410,23 @@ main() {
   if [ "$fresh" -eq 1 ] && [ -z "$DOMAIN" ]; then confirm_http; fi
   if [ "$fresh" -eq 1 ]; then ask_admin; else ok "$(t "Existing install: updating, your data is kept" "Nasb-e ghabli peyda shod: update mishe va etelaat mimoone")"; fi
 
-  step "$(t "Prerequisites" "Pish-niaz-ha")";  install_packages
-  step "$(t "Application" "Barname")"
-  get_source
-  [ "$fresh" -eq 0 ] && backup
-  copy_files
-  write_env
-  [ "$fresh" -eq 1 ] && create_admin
-  step "$(t "Service and permissions" "Service va mojavez-ha")"; fix_permissions; setup_service
-  step "$(t "Web server and SSL" "Web server va SSL")";          setup_nginx; setup_ssl
-  step "$(t "Final check" "Barresi-ye akhar")";                  health_check
+  # جواب‌ها ذخیره می‌شوند تا در ادامه دوباره پرسیده نشوند
   printf 'UI=%s\nDOMAIN=%s\nEMAIL=%s\n' "$UI" "$DOMAIN" "${EMAIL:-}" >"$CONF"
+
+  # از اینجا به بعد خروجی در لاگ است؛ اگر ترمینال وصل باشد، همان‌جا دنبال می‌شود
+  exec >>"$LOG" 2>&1
+  tail -n 0 -f "$LOG" >/dev/tty 2>/dev/null &
+  local tailpid=$!
+
+  stage prereq "$(t "Prerequisites" "Pish-niaz-ha")" install_packages
+  stage app    "$(t "Application" "Barname")"       application_stage
+  stage svc    "$(t "Service and permissions" "Service va mojavez-ha")" service_stage
+  stage web    "$(t "Web server and SSL" "Web server va SSL")" web_stage
+  stage check  "$(t "Final check" "Barresi-ye akhar")" health_check
+
   finish
+  sleep 1; kill "$tailpid" 2>/dev/null || true
+  rm -rf "$STATE"   # نصب کامل شد؛ دفعه‌ی بعد به‌عنوان به‌روزرسانی اجرا می‌شود
 }
 
 main "$@"

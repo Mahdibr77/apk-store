@@ -62,6 +62,15 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 <li dir="ltr"><b>Final check:</b> confirms that the site responds.</li>
 </ol>
 
+<h3 dir="ltr">🔌 If SSH disconnects</h3>
+
+<ul dir="ltr">
+<li dir="ltr">Once you have answered the questions, the installation keeps running even if your SSH session drops.</li>
+<li dir="ltr">Reconnect and run the <b>same command</b> again. If the installation is still running, it shows its log and waits until it finishes. If it stopped, it continues from the step where it stopped and skips the steps that are already done.</li>
+<li dir="ltr">For extra safety, run the command inside <code>tmux</code>: <code>sudo apt install -y tmux</code>, then <code>tmux new -s apk</code>. After a disconnect, use <code>tmux attach -t apk</code>.</li>
+<li dir="ltr">Full log: <code>/var/log/apk-store-install.log</code></li>
+</ul>
+
 <p align="center" dir="ltr">
   <b>What the installer looks like</b><br>
   <img src="screenshots/install-terminal.png" alt="Installer output" width="100%">
@@ -218,7 +227,7 @@ tar -czf ~/apk-store-backup.tar.gz -C /var/www/apk-store data uploads .env
 
 <h2 dir="ltr">🔄 Update</h2>
 
-<p dir="ltr">Run the same command again. Your data is kept. Before each update, your data and <code>.env</code> are backed up to <code>/root/apk-store-backup-…tar.gz</code>.</p>
+<p dir="ltr">Run the same command again. Your data is kept. Before each update, your data and <code>.env</code> are backed up to <code>/root/apk-store-backup-…tar.gz</code>. If an earlier run was interrupted, the same command continues it from the step where it stopped.</p>
 
 <h2 dir="ltr">🌐 Add a domain later</h2>
 

@@ -62,6 +62,15 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 <li dir="rtl"><b>بررسی نهایی:</b> اطمینان از پاسخ‌گویی سایت.</li>
 </ol>
 
+<h3 dir="rtl">🔌 اگر SSH قطع شد</h3>
+
+<ul dir="rtl">
+<li dir="rtl">بعد از جواب دادن به سؤال‌ها، نصب حتی با قطع شدن SSH ادامه پیدا می‌کند.</li>
+<li dir="rtl">دوباره وصل شو و <b>همان دستور</b> را بزن. اگر نصب هنوز در حال اجراست، لاگش نشان داده می‌شود تا تمام شود. اگر ایستاده بود، از مرحله‌ای که مانده ادامه می‌دهد و مرحله‌های انجام‌شده را رد می‌کند.</li>
+<li dir="rtl">برای اطمینان بیشتر، دستور را داخل <code>tmux</code> بزن: <code>sudo apt install -y tmux</code> و بعد <code>tmux new -s apk</code>. بعد از قطع شدن اتصال، با <code>tmux attach -t apk</code> برگرد.</li>
+<li dir="rtl">لاگ کامل: <code>/var/log/apk-store-install.log</code></li>
+</ul>
+
 <p align="center" dir="rtl">
   <b>ظاهر نصب‌کننده</b><br>
   <img src="screenshots/install-terminal-fa.png" alt="خروجی نصب‌کننده" width="100%">
@@ -218,7 +227,7 @@ tar -czf ~/apk-store-backup.tar.gz -C /var/www/apk-store data uploads .env
 
 <h2 dir="rtl">🔄 به‌روزرسانی</h2>
 
-<p dir="rtl">همان دستور نصب را دوباره اجرا کن. اطلاعات حفظ می‌شود. قبل از هر به‌روزرسانی، داده‌ها و <code>.env</code> در <code>/root/apk-store-backup-…tar.gz</code> بکاپ گرفته می‌شوند.</p>
+<p dir="rtl">همان دستور نصب را دوباره اجرا کن. اطلاعات حفظ می‌شود. قبل از هر به‌روزرسانی، داده‌ها و <code>.env</code> در <code>/root/apk-store-backup-…tar.gz</code> بکاپ گرفته می‌شوند. اگر نصب قبلی وسط راه مانده باشد، همان دستور از مرحله‌ی مانده ادامه می‌دهد.</p>
 
 <h2 dir="rtl">🌐 افزودن دامنه بعد از نصب</h2>
 
