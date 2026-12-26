@@ -62,6 +62,7 @@ function store(file) {
   };
 }
 const appsDB = store(path.join(DATA_DIR, 'apps.json')), apps = appsDB.arr;
+const usersFileExistedAtStartup = fs.existsSync(path.join(DATA_DIR, 'users.json'));
 const usersDB = store(path.join(DATA_DIR, 'users.json')), users = usersDB.arr;
 const sessDB = store(path.join(DATA_DIR, 'sessions.json')), sessions = sessDB.arr;
 const sizesDB = store(path.join(DATA_DIR, 'sizes.json')), bannersDB = store(path.join(DATA_DIR, 'banners.json')), banners = bannersDB.arr;
@@ -727,6 +728,28 @@ app.post('/api/files/:id/unlock', unlockLimiter, async (req, res) => {
 });
 
 // --- ورود / خروج ---
+let managerSetupInProgress = false;
+const setupLimiter = rateLimit({ windowMs: 15 * 60e3, max: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'تلاش بیش از حد. کمی بعد دوباره امتحان کنید.' } });
+app.get('/api/admin/setup-status', (_req, res) => {
+  const setupRequired = !usersFileExistedAtStartup && users.length === 0;
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ setupRequired });
+});
+app.post('/api/admin/setup-manager', setupLimiter, async (req, res) => {
+  if (usersFileExistedAtStartup || users.length > 0 || managerSetupInProgress) return res.status(409).json({ error: 'حساب مدیر قبلاً ساخته شده است؛ امکان ساخت دوباره وجود ندارد.' });
+  const { username, password } = req.body || {};
+  if (!validUser(username)) return res.status(400).json({ error: 'نام کاربری باید ۳ تا ۳۲ کاراکتر انگلیسی، عدد یا . _ - باشد.' });
+  if (!validPass(password)) return res.status(400).json({ error: 'رمز عبور باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.' });
+  managerSetupInProgress = true;
+  try {
+    if (nameTaken(username)) return res.status(409).json({ error: 'این نام کاربری قبلاً استفاده شده است.' });
+    const manager = { id: rid(), username, hash: await bcrypt.hash(password, 12), role: 'manager', ver: 1, createdAt: Date.now() };
+    users.push(manager);
+    try { await usersDB.save(); } catch (error) { users.splice(users.indexOf(manager), 1); throw error; }
+    setCookie(res, manager);
+    res.status(201).json({ ok: true });
+  } finally { managerSetupInProgress = false; }
+});
 const loginLimiter = rateLimit({ windowMs: 15 * 60e3, max: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, message: { error: 'تلاش بیش از حد. بعداً دوباره امتحان کنید.' } });
 app.post('/api/admin/login', loginLimiter, async (req, res) => {
   res.on('finish', () => { if (res.statusCode === 401) console.warn(new Date().toISOString(), 'failed login from', req.ip); });
