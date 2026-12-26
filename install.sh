@@ -425,6 +425,7 @@ choose_action() {
       curl -fsSL "https://raw.githubusercontent.com/$REPO/$source_ref/uninstall.sh" -o "$tmp" || die "Could not download uninstall.sh. No changes were made."
       if [ "$choice" = 2 ]; then bash "$tmp" app-only; rc=$?; else bash "$tmp" full; rc=$?; fi
       rm -f "$tmp"
+      [ "$rc" -eq 0 ] && return 42
       return "$rc"
       ;;
     0) exit 0 ;;
@@ -435,7 +436,11 @@ choose_action() {
 main() {
   [ "$(id -u)" -eq 0 ] || die "Run as root (use sudo)."
   command -v apt-get >/dev/null || die "Only Debian / Ubuntu are supported."
-  choose_action || return $?
+  if choose_action; then :; else
+    local action_rc=$?
+    [ "$action_rc" -eq 42 ] && return 0
+    return "$action_rc"
+  fi
   # قطع SSH نباید نصب را متوقف کند؛ پس از سؤال‌ها، خروجی به لاگ می‌رود
   trap '' HUP
   mkdir -p "$STATE"
