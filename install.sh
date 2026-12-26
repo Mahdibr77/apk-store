@@ -102,24 +102,6 @@ confirm_http() {
   esac
 }
 
-ask_admin() {
-  printf '\n  %s%s%s\n' "$B" "$(t "Create the manager account" "Sakhtan-e hesab-e modir")" "$N"
-  while true; do
-    ask ADMIN_U "$(t "Username (3-32: letters, digits . _ -): " "Name karbari (3 ta 32 harf-e englisi ya adad): ")"
-    [[ "$ADMIN_U" =~ ^[A-Za-z0-9_.-]{3,32}$ ]] && break
-    warn "$(t "Invalid username." "Name karbari eshtebahe.")"
-  done
-  while true; do
-    asks ADMIN_P "$(t "Password (min 8 characters): " "Ramz (hadaghal 8 harf, hengam-e type dide nemishe): ")"
-    # bcrypt فقط ۷۲ بایت اول رمز را می‌خواند، پس طول را بر حسب بایت می‌سنجیم
-    pbytes="$(printf '%s' "$ADMIN_P" | LC_ALL=C wc -c | tr -d ' ')"
-    if [ "${#ADMIN_P}" -lt 8 ] || [ "$pbytes" -gt 72 ]; then warn "$(t "Password must be 8 characters and at most 72 bytes (about 72 English letters)." "Ramz bayad hadaghal 8 harf va hadaghal 72 bayt bashe (hodood 72 harf-e englisi).")"; continue; fi
-    asks ADMIN_P2 "$(t "Repeat password: " "Tekrar-e ramz: ")"
-    [ "$ADMIN_P" = "$ADMIN_P2" ] && break
-    warn "$(t "Passwords do not match." "Ramz-ha yeki nistan.")"
-  done
-}
-
 install_node() {
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   apt-get install -y -qq nodejs
@@ -237,15 +219,6 @@ EOF
     fi
     grep -Eq '^SESSION_SECRET=.{24,}$' "$DIR/.env" || die "$(t "SESSION_SECRET is missing or too short in .env." "SESSION_SECRET dar .env vojood nadarad ya kootah ast.")"
   fi
-}
-
-create_admin() {
-  (cd "$DIR" && ADMIN_U="$ADMIN_U" ADMIN_P="$ADMIN_P" node -e '
-    const fs = require("fs"), crypto = require("crypto"), bcrypt = require("bcryptjs");
-    fs.writeFileSync("data/users.json", JSON.stringify([{ id: crypto.randomBytes(6).toString("hex"), username: process.env.ADMIN_U,
-      hash: bcrypt.hashSync(process.env.ADMIN_P, 12), role: "manager", ver: 1, createdAt: Date.now() }]), { mode: 0o600 });')
-  unset ADMIN_P ADMIN_P2
-  ok "$(t "Manager account created" "Hesab-e modir sakhte shod")"
 }
 
 # کد برای همه خواندنی و فقط برای root نوشتنی؛ data و uploads فقط برای سرویس
@@ -371,7 +344,6 @@ finish() {
   printf '  %s│%s\n' "$G" "$N"
   printf '  %s│%s  %-9s %s%s://%s/%s\n' "$G" "$N" "$(t "Site" "Site")" "$C" "$SCHEME" "$host" "$N"
   printf '  %s│%s  %-9s %s%s://%s/admin.html%s\n' "$G" "$N" "$(t "Panel" "Panel")" "$C" "$SCHEME" "$host" "$N"
-  [ -n "${ADMIN_U:-}" ] && printf '  %s│%s  %-9s %s\n' "$G" "$N" "$(t "User" "Karbar")" "$ADMIN_U"
   printf '  %s│%s\n' "$G" "$N"
   printf '  %s│%s  %s%-9s%s systemctl restart %s\n' "$G" "$N" "$D" "$(t "Restart" "Restart")" "$N" "$SVC"
   printf '  %s│%s  %s%-9s%s journalctl -u %s -n 50\n' "$G" "$N" "$D" "$(t "Logs" "Log-ha")" "$N" "$SVC"
@@ -409,7 +381,6 @@ application_stage() {
   [ "$fresh" -eq 0 ] && backup
   copy_files
   write_env
-  [ "$fresh" -eq 1 ] && create_admin
   return 0
 }
 
@@ -474,7 +445,7 @@ PY
   step "$(t "Settings" "Tanzimat")"
   ask_domain
   if [ "$fresh" -eq 1 ] && [ -z "$DOMAIN" ]; then confirm_http; fi
-  if [ "$fresh" -eq 1 ]; then ask_admin; else ok "$(t "Existing install: updating, your data is kept" "Nasb-e ghabli peyda shod: update mishe va etelaat mimoone")"; fi
+  if [ "$fresh" -eq 0 ]; then ok "$(t "Existing install: updating, your data is kept" "Nasb-e ghabli peyda shod: update mishe va etelaat mimoone")"; fi
 
   # جواب‌ها ذخیره می‌شوند تا در ادامه دوباره پرسیده نشوند
   printf 'UI=%s\nDOMAIN=%s\nEMAIL=%s\n' "$UI" "$DOMAIN" "${EMAIL:-}" >"$CONF"
