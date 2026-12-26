@@ -27,6 +27,7 @@
     $('who').textContent = me.username + ' — ' + (me.role === 'manager' ? 'مدیر' : 'معاون');
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
+    $('backupPanel').hidden = me.role !== 'manager';
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
     $('bannersPanel').hidden = !can('ads');
@@ -71,6 +72,31 @@
   $('logout').onclick = function () {
     if (uploads.some(function (u) { return busyState(u.state); }) && !confirm('آپلودهای در حال انجام متوقف می‌شوند (بعداً از «آپلودهای نیمه‌تمام» ادامه می‌دهی). خارج می‌شوی؟')) return;
     api('POST', '/api/admin/logout').then(function () { dropAllLocal(); show(false); });
+  };
+
+  // ---------- بکاپ کامل و بازیابی (فقط مدیر اصلی) ----------
+  $('backupFile').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    $('backupRestore').disabled = !f;
+    $('backupFileInfo').textContent = f ? f.name + ' · ' + fmt(f.size) : 'فایل بکاپ انتخاب نشده است.';
+    $('backupMsg').textContent = '';
+  });
+  $('backupRestore').onclick = function () {
+    var f = $('backupFile').files && $('backupFile').files[0];
+    if (!f || !me || me.role !== 'manager') return;
+    if (!confirm('هشدار: تمام اطلاعات فعلی برنامه با اطلاعات داخل این بکاپ جایگزین می‌شود. قبل از ادامه مطمئنی؟')) return;
+    var b = $('backupRestore'); b.disabled = true;
+    $('backupMsg').className = 'msg'; $('backupMsg').textContent = 'در حال بررسی و بازیابی بکاپ؛ صفحه را نبند...';
+    fetch('/api/admin/backup/restore', { method: 'POST', headers: { 'Content-Type': 'application/gzip' }, body: f, credentials: 'same-origin' })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'بازیابی ناموفق بود.'); return j; }); })
+      .then(function (j) {
+        $('backupMsg').className = 'msg ok';
+        $('backupMsg').textContent = (j.message || 'بازیابی انجام شد.') + ' تا چند لحظه دیگر صفحه تازه می‌شود.';
+        $('backupFile').value = '';
+        $('backupFileInfo').textContent = 'فایل بکاپ انتخاب نشده است.';
+        setTimeout(function () { window.location.reload(); }, 6000);
+      })
+      .catch(function (e) { $('backupMsg').className = 'msg err'; $('backupMsg').textContent = e.message; b.disabled = false; });
   };
 
   // ---------- مدیریت آپلودها: همزمان، قابل توقف/ادامه، و ادامه‌ی خودکار بعد از قطع اتصال ----------
