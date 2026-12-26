@@ -110,12 +110,20 @@ record_packages() {
   for p in "$@"; do grep -Fxq "$p" "$PKG_MANIFEST" || printf '%s\n' "$p" >>"$PKG_MANIFEST"; done
 }
 
+# Record every package newly installed by this installer, including dependencies.
+install_tracked_packages() {
+  local before after
+  before="$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null | sort -u || true)"
+  apt-get install -y -qq "$@"
+  after="$(dpkg-query -W -f='${binary:Package}\n' 2>/dev/null | sort -u || true)"
+  while IFS= read -r p; do
+    [ -n "$p" ] && record_packages "$p"
+  done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
+}
+
 install_node() {
-  local status
-  status="$(dpkg-query -W -f='${db:Status-Status}' nodejs 2>/dev/null || true)"
-  [ "$status" = installed ] || record_packages nodejs
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
-  apt-get install -y -qq nodejs
+  install_tracked_packages nodejs
 }
 
 # بسته‌ای که از قبل نصب باشد رد می‌شود؛ فقط بسته‌های ناقص نصب می‌شوند
@@ -144,9 +152,8 @@ install_packages() {
   if [ -n "$missing" ]; then
     run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
     # shellcheck disable=SC2086
-    readarray -t to_record <<<"$missing"
-    record_packages "${to_record[@]}"
-    run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" apt-get install -y -qq $missing
+    readarray -t to_install <<<"$missing"
+    run "$(t "Installing nginx and tools" "Nasb-e nginx va abzar-ha")" install_tracked_packages "${to_install[@]}"
   else
     ok "$(t "nginx and tools already installed" "nginx va abzar-ha ghablan nasb shode")"
   fi
@@ -318,8 +325,7 @@ setup_ssl() {
     if [ -n "$cb" ]; then
       # shellcheck disable=SC2086
       readarray -t certbot_packages <<<"$cb"
-      record_packages "${certbot_packages[@]}"
-      run "$(t "Installing certbot" "Nasb-e certbot")" apt-get install -y -qq $cb
+      run "$(t "Installing certbot" "Nasb-e certbot")" install_tracked_packages "${certbot_packages[@]}"
     else
       ok "$(t "certbot already installed" "certbot ghablan nasb shode")"
     fi
