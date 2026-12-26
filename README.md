@@ -16,13 +16,32 @@
 
 ---
 
-<h2 dir="ltr">🚀 Quick install</h2>
+<h2 dir="ltr">🚀 Install in one command</h2>
+
+<p dir="ltr"><b>⚡ Quick install</b> <sub>(the installer asks everything else)</sub></p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
 ```
 
-<p dir="ltr"><sub>Ubuntu / Debian · run as root or with sudo</sub></p>
+<p dir="ltr"><b>🌐 With a domain</b> <sub>(automatic SSL with Let's Encrypt)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo DOMAIN=example.com EMAIL=you@example.com bash
+```
+
+<p dir="ltr"><b>🇬🇧 English prompts</b></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo UI_LANG=en bash
+```
+
+<p dir="ltr"><sub>Requires Ubuntu or Debian · run as root or with sudo · for SSL, point your DNS to the server and open ports 80 and 443</sub></p>
+
+<p align="center" dir="ltr">
+  <b>What the installer looks like</b><br>
+  <img src="screenshots/install-terminal.png" alt="Installer output" width="100%">
+</p>
 
 <h2 dir="ltr">✨ Features</h2>
 

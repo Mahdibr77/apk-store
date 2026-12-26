@@ -16,13 +16,32 @@
 
 ---
 
-<h2 dir="rtl">🚀 نصب سریع</h2>
+<h2 dir="rtl">🚀 نصب در یک دستور</h2>
+
+<p dir="rtl"><b>⚡ نصب سریع</b> <sub>(بقیه‌ی چیزها رو نصب‌کننده ازت می‌پرسه)</sub></p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
 ```
 
-<p dir="rtl"><sub>مخصوص Ubuntu و Debian · با دسترسی root یا sudo</sub></p>
+<p dir="rtl"><b>🌐 با دامنه</b> <sub>(SSL خودکار با Let's Encrypt)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo DOMAIN=example.com EMAIL=you@example.com bash
+```
+
+<p dir="rtl"><b>🇬🇧 نصب با زبان انگلیسی</b></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo UI_LANG=en bash
+```
+
+<p dir="rtl"><sub>مخصوص Ubuntu و Debian · با دسترسی root یا sudo · برای SSL، DNS دامنه باید به سرور اشاره کنه و پورت‌های 80 و 443 باز باشن</sub></p>
+
+<p align="center" dir="rtl">
+  <b>ظاهر نصب‌کننده</b><br>
+  <img src="screenshots/install-terminal-fa.png" alt="خروجی نصب‌کننده" width="100%">
+</p>
 
 <h2 dir="rtl">✨ امکانات</h2>
 
