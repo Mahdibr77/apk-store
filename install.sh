@@ -17,36 +17,38 @@ UI="${UI_LANG:-}"
 STEP=0
 STEPS=6
 
-C=$'\033[1;36m'; G=$'\033[1;32m'; Y=$'\033[1;33m'; R=$'\033[1;31m'; M=$'\033[1;35m'; D=$'\033[2m'; B=$'\033[1m'; N=$'\033[0m'
+C=$'\033[38;5;81m'; G=$'\033[38;5;84m'; Y=$'\033[38;5;221m'; R=$'\033[38;5;203m'; M=$'\033[38;5;141m'; D=$'\033[38;5;245m'; B=$'\033[1m'; N=$'\033[0m'
 
 # t "English" "Finglish"
 t()    { if [ "$UI" = fa ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
-ok()   { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
-warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
-die()  { printf '\n  %s✖ %s%s\n\n' "$R" "$*" "$N" >&2; exit 1; }
-line() { printf '%s  ──────────────────────────────────────────────%s\n' "$D" "$N"; }
-step() { STEP=$((STEP + 1)); printf '\n  %s[%s/%s]%s %s%s%s\n' "$M" "$STEP" "$STEPS" "$N" "$B" "$*" "$N"; line; }
-ask()  { local __v; IFS= read -r -p "  ${C}?${N} $2" __v </dev/tty || die "No terminal."; printf -v "$1" '%s' "$__v"; }
-asks() { local __v; IFS= read -r -s -p "  ${C}?${N} $2" __v </dev/tty || die "No terminal."; echo >/dev/tty; printf -v "$1" '%s' "$__v"; }
+ok()   { printf '  %s✔%s  %s\n' "$G$B" "$N" "$*"; }
+warn() { printf '  %s▲%s  %s\n' "$Y$B" "$N" "$*"; }
+die()  { printf '\n  %s✖  %s%s\n\n' "$R$B" "$*" "$N" >&2; exit 1; }
+line() { printf '  %s%s%s\n' "$D" "────────────────────────────────────────────────────" "$N"; }
+step() { STEP=$((STEP + 1)); printf '\n  %s▍ %s/%s%s  %s%s%s\n' "$M$B" "$STEP" "$STEPS" "$N" "$B" "$*" "$N"; line; }
+ask()  { local __v; IFS= read -r -p "  ${C}❯${N} $2" __v </dev/tty || die "No terminal."; printf -v "$1" '%s' "$__v"; }
+asks() { local __v; IFS= read -r -s -p "  ${C}❯${N} $2" __v </dev/tty || die "No terminal."; echo >/dev/tty; printf -v "$1" '%s' "$__v"; }
 
 # run "message" command... : اجرا با انیمیشن؛ خروجی در فایل لاگ
 run() {
-  local msg="$1" i=0 frames='|/-\'; shift
+  local msg="$1" i=0; local -a fr=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏); shift
   "$@" >>"$LOG" 2>&1 </dev/null &
   local pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    if [ -t 1 ]; then printf '\r  %s%s%s %s ' "$C" "${frames:i++%4:1}" "$N" "$msg"; fi
+    if [ -t 1 ]; then printf '\r  %s%s%s  %s' "$C" "${fr[i++ % 10]}" "$N" "$msg"; fi
     sleep 0.15
   done
   [ -t 1 ] && printf '\r\033[K'
   if wait "$pid"; then ok "$msg"; else
-    printf '  %s✖%s %s\n\n' "$R" "$N" "$msg"; tail -n 15 "$LOG" | sed 's/^/    /'
+    printf '  %s✖%s  %s\n\n' "$R$B" "$N" "$msg"; tail -n 15 "$LOG" | sed 's/^/    /'
     die "$(t "Failed. Full log: $LOG" "Nasb shekast khord. Log kamel: $LOG")"
   fi
 }
 
 banner() {
-  printf '\n%s' "$C"
+  local P=$'\033[38;5;141m'
+  printf '\n'
+  printf '%s%s' "$P" "$B"
   cat <<'ART'
       _    ____  _  __  ____  _
      / \  |  _ \| |/ / / ___|| |_ ___  _ __ ___
@@ -54,14 +56,14 @@ banner() {
    / ___ \|  __/| . \   ___) | || (_) | | |  __/
   /_/   \_\_|   |_|\_\ |____/ \__\___/|_|  \___|
 ART
-  printf '%s\n' "$N"
+  printf '%s' "$N"
+  printf '  %s╭─%s %sOne-command installer%s  %s·%s  Ubuntu / Debian\n' "$D" "$N" "$C$B" "$N" "$D" "$N"
+  printf '  %s╰────────────────────────────────────────────────────────%s\n' "$D" "$N"
 }
 
 choose_language() {
   [ -n "$UI" ] && return
-  line
-  printf '   %s1)%s English\n   %s2)%s Farsi  %s(Farsi ba horoof-e englisi)%s\n' "$B" "$N" "$B" "$N" "$D" "$N"
-  line
+  printf '\n    %s1%s   English\n    %s2%s   Farsi  %s(Farsi ba horoof-e englisi)%s\n\n' "$C$B" "$N" "$C$B" "$N" "$D" "$N"
   local n; ask n "Language / Zaban [1-2]: "
   if [ "$n" = 2 ]; then UI=fa; else UI=en; fi
 }
@@ -283,15 +285,15 @@ health_check() {
 
 finish() {
   local host="${DOMAIN:-$(hostname -I | awk '{print $1}')}"
-  printf '\n%s  ══════════════════════════════════════════════%s\n' "$G" "$N"
-  printf '   %s✔ %s%s\n' "$G$B" "$(t "Installation complete" "Nasb ba movafaghiat tamam shod")" "$N"
-  printf '%s  ══════════════════════════════════════════════%s\n' "$G" "$N"
-  printf '   %-8s %s%s://%s/%s\n' "$(t "Site" "Site")" "$C" "$SCHEME" "$host" "$N"
-  printf '   %-8s %s%s://%s/admin.html%s\n' "$(t "Panel" "Panel")" "$C" "$SCHEME" "$host" "$N"
-  [ -n "${ADMIN_U:-}" ] && printf '   %-8s %s\n' "$(t "User" "Karbar")" "$ADMIN_U"
-  line
-  printf '   %-14s systemctl restart %s\n' "$(t "Restart:" "Restart:")" "$SVC"
-  printf '   %-14s journalctl -u %s -n 50\n\n' "$(t "Logs:" "Log-ha:")" "$SVC"
+  printf '\n  %s╭─ %s✔  %s%s\n' "$G" "$B" "$(t "Installation complete" "Nasb ba movafaghiat tamam shod")" "$N"
+  printf '  %s│%s\n' "$G" "$N"
+  printf '  %s│%s  %-9s %s%s://%s/%s\n' "$G" "$N" "$(t "Site" "Site")" "$C" "$SCHEME" "$host" "$N"
+  printf '  %s│%s  %-9s %s%s://%s/admin.html%s\n' "$G" "$N" "$(t "Panel" "Panel")" "$C" "$SCHEME" "$host" "$N"
+  [ -n "${ADMIN_U:-}" ] && printf '  %s│%s  %-9s %s\n' "$G" "$N" "$(t "User" "Karbar")" "$ADMIN_U"
+  printf '  %s│%s\n' "$G" "$N"
+  printf '  %s│%s  %s%-9s%s systemctl restart %s\n' "$G" "$N" "$D" "$(t "Restart" "Restart")" "$N" "$SVC"
+  printf '  %s│%s  %s%-9s%s journalctl -u %s -n 50\n' "$G" "$N" "$D" "$(t "Logs" "Log-ha")" "$N" "$SVC"
+  printf '  %s╰────────────────────────────────────────────────%s\n\n' "$G" "$N"
 }
 
 main() {
