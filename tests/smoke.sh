@@ -21,21 +21,7 @@ SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toStri
 
 (
   cd "$TMP"
-  node - <<'NODE'
-const fs = require('fs');
-const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
-const hash = bcrypt.hashSync('manager-pass-123', 4);
-fs.writeFileSync('data/users.json', JSON.stringify([{
-  id: crypto.randomBytes(6).toString('hex'),
-  username: 'manager',
-  hash,
-  role: 'manager',
-  ver: 1,
-  createdAt: Date.now()
-}]));
-NODE
-  printf 'HOST=127.0.0.1\nPORT=%s\nSESSION_SECRET=%s\nCOOKIE_SECURE=false\nTRUST_PROXY=false\n' "$PORT" "$SECRET" > .env
+  printf 'HOST=127.0.0.1\\nPORT=%s\\nSESSION_SECRET=%s\\nCOOKIE_SECURE=false\\nTRUST_PROXY=false\\n' "$PORT" "$SECRET" > .env
 )
 
 start_server() {
@@ -70,6 +56,13 @@ curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data",d=>s+=d).
 
 code="$(status_code "$BASE/api/admin/me")"
 [ "$code" = 401 ] || { echo "Unauthenticated admin API expected 401, got $code" >&2; exit 1; }
+curl -fsS "$BASE/api/admin/setup-status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).setupRequired!==true)process.exit(1)})'
+code="$(status_code -H 'Content-Type: application/json' -d '{"username":"x","password":"short"}' "$BASE/api/admin/setup-manager")"
+[ "$code" = 400 ] || { echo "Invalid manager setup expected 400, got $code" >&2; exit 1; }
+curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' -d '{"username":"manager","password":"manager-pass-123"}' "$BASE/api/admin/setup-manager" >/dev/null
+curl -fsS "$BASE/api/admin/setup-status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).setupRequired!==false)process.exit(1)})'
+code="$(status_code -H 'Content-Type: application/json' -d '{"username":"manager2","password":"manager-pass-456"}' "$BASE/api/admin/setup-manager")"
+[ "$code" = 409 ] || { echo "Second manager setup expected 409, got $code" >&2; exit 1; }
 
 code="$(status_code -H 'Content-Type: application/json' -d '{"username":"manager","password":"wrong-password"}' "$BASE/api/admin/login")"
 [ "$code" = 401 ] || { echo "Wrong login expected 401, got $code" >&2; exit 1; }
