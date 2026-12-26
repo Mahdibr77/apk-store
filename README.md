@@ -43,7 +43,7 @@ Upload and share files, customize your download site, manage deputy accounts and
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
 ```
 
-The installer asks for the interface language, domain, optional email for the SSL certificate, and manager credentials.
+The installer asks for the interface language, domain and optional email for the SSL certificate. Create the manager account the first time you open the admin panel.
 
 ### Install with a domain
 
@@ -73,10 +73,10 @@ If you leave the domain empty, the site uses the server IP over HTTP. The manage
 
 ## 🧭 What the installer does
 
-1. Collects the language, domain, optional email and manager account details.
+1. Collects the language, domain and optional email.
 2. Updates the APT package index and installed packages (at most once every 24 hours), then installs missing prerequisites, nginx and Node.js 24 when required.
 3. Downloads the application into `/var/www/apk-store`.
-4. Installs Node.js dependencies and creates the manager account on a fresh installation.
+4. Installs Node.js dependencies. On first visit to `/admin.html`, the website guides you through creating the manager account once.
 5. Creates a restricted Linux service account and the `apk-store` systemd service.
 6. Configures nginx and attempts to obtain a free Let's Encrypt certificate when a domain is supplied.
 7. Checks that the application responds locally.
@@ -123,7 +123,7 @@ If you installed without a domain, use:
 http://YOUR_SERVER_IP/admin.html
 ```
 
-Sign in with the manager username and password created during installation.
+On a fresh installation, create the manager username and password directly on this page. This setup screen is available only once; later visits show the normal sign-in form.
 
 ## 🖼️ Screenshots
 
