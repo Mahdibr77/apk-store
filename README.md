@@ -13,6 +13,21 @@
 
 Upload and share files, customize your download site, manage deputy accounts and permissions, and run everything on your own Ubuntu or Debian server.
 
+
+## Contents
+
+- [Features](#-features)
+- [Installation](#-install)
+- [Installer steps](#-what-the-installer-does)
+- [SSH disconnection](#-if-your-ssh-session-disconnects)
+- [Backup and restore](#-backup-and-restore-from-the-admin-panel)
+- [Uninstall](#-uninstall)
+- [Admin panel](#-open-the-admin-panel)
+- [Update and domain](#-update-or-resume-installation)
+- [Useful commands](#-useful-commands)
+- [Troubleshooting](#-troubleshooting)
+- [Screenshots, contributing and license](#-screenshots)
+
 ---
 
 ## ✨ Features
@@ -45,6 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 
 The installer asks for the interface language, domain and optional email for the SSL certificate. Create the manager account the first time you open the admin panel.
 
+<details>
+<summary>Other installation options</summary>
+
 ### Install with a domain
 
 ```bash
@@ -70,6 +88,8 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 ### HTTP warning
 
 If you leave the domain empty, the site uses the server IP over HTTP. The manager password and login cookie will not be encrypted in transit. Use this only on a trusted network; HTTPS with a domain is strongly recommended for public servers.
+
+</details>
 
 ## 🧭 What the installer does
 
