@@ -109,6 +109,15 @@ After reconnecting:
 tmux attach -t apk-store
 ```
 
+## 🗑️ Uninstall
+
+Run the same installer command and choose one of the removal options:
+
+- **Remove application only:** removes the APK Store files, uploaded data, manager accounts, service and its nginx site. Node.js, nginx and prerequisites remain.
+- **Full removal:** also purges packages recorded as newly installed by this installer. Packages shared with other enabled nginx sites are kept. No `apt autoremove` is run, to avoid removing unrelated packages.
+
+Both options ask for confirmation before deleting anything. Back up `data/`, `uploads/` and `.env` first if you may need them later. Existing TLS certificates and unrelated nginx sites are not deleted.
+
 ## 🔐 Open the admin panel
 
 After installation, open:
