@@ -40,6 +40,26 @@
     loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
   }
   function enter() { return api('GET', '/api/admin/me').then(function (m) { me = m; show(true); resumeAuthPaused(); }); }
+  function initSetup() {
+    return fetch('/api/admin/setup-status', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('وضعیت راه‌اندازی دریافت نشد.'); return r.json();
+    }).then(function (s) {
+      $('setupFields').hidden = !s.setupRequired; $('loginFields').hidden = !!s.setupRequired;
+      if (s.setupRequired) $('setupUser').focus();
+    }).catch(function () { $('setupFields').hidden = true; $('loginFields').hidden = false; });
+  }
+  $('setupBtn').onclick = function () {
+    var username = $('setupUser').value.trim(), password = $('setupPass').value, repeat = $('setupPass2').value;
+    $('setupMsg').textContent = '';
+    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(username)) { $('setupMsg').textContent = 'نام کاربری باید ۳ تا ۳۲ کاراکتر انگلیسی، عدد یا . _ - باشد.'; return; }
+    if (password.length < 8 || new TextEncoder().encode(password).length > 72) { $('setupMsg').textContent = 'رمز باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.'; return; }
+    if (password !== repeat) { $('setupMsg').textContent = 'تکرار رمز عبور با رمز اصلی یکسان نیست.'; return; }
+    $('setupBtn').disabled = true;
+    api('POST', '/api/admin/setup-manager', { username: username, password: password })
+      .then(function () { $('setupPass').value = ''; $('setupPass2').value = ''; return enter(); })
+      .catch(function (e) { $('setupMsg').textContent = e.message; })
+      .finally(function () { $('setupBtn').disabled = false; });
+  };
 
   // ---------- ورود ----------
   $('loginBtn').onclick = function () {
@@ -1086,5 +1106,5 @@
     if (!me) return;
     api('GET', '/api/admin/me').then(function (m) { var ch = JSON.stringify(m.perms) !== JSON.stringify(me.perms); me = m; if (ch) show(true); }).catch(function () {});
   });
-  enter().catch(function () { show(false); });
+  enter().catch(function () { show(false); initSetup(); });
 })();
