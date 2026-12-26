@@ -598,7 +598,8 @@ app.use((req, res, next) => {
 app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
 
 // --- پشتیبان کامل و بازیابی (فقط مدیر اصلی) ---
-const BACKUP_MAX_BYTES = Math.max(1024 * 1024, Number(process.env.MAX_BACKUP_MB || 20480) * 1024 * 1024);
+const backupLimitMb = Number(process.env.MAX_BACKUP_MB || 20480);
+const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimitMb : 20480) * 1024 * 1024;
 let backupRestoreInProgress = false;
 async function makeBackupArchive(archivePath) {
   await execFileAsync('tar', [
