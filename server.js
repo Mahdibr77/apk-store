@@ -47,8 +47,16 @@ function store(file) {
   return {
     arr,
     save() {
-      q = q.then(async () => { const t = file + '.tmp'; await fsp.writeFile(t, JSON.stringify(arr, null, 2)); await fsp.rename(t, file); })
-        .catch(e => console.error('save error', e));
+      // Keep writes serialized, but never turn a failed write into a success.
+      const write = q.catch(() => {}).then(async () => {
+        const tmp = file + '.tmp-' + process.pid;
+        await fsp.writeFile(tmp, JSON.stringify(arr, null, 2), { mode: 0o600 });
+        await fsp.rename(tmp, file);
+      });
+      q = write.catch(e => {
+        console.error('save error (' + path.basename(file) + '):', e);
+        throw e;
+      });
       return q;
     }
   };
@@ -535,6 +543,27 @@ async function handleImageUpload(req, res, dir, urlPrefix, fieldKey) {
 
 // ---------- اپ ----------
 const app = express();
+// Express 4 does not forward rejected async route handlers automatically.
+for (const method of ['get', 'post', 'put', 'delete', 'patch']) {
+  const original = app[method].bind(app);
+  app[method] = function (route, ...handlers) {
+    if (handlers.length) {
+      handlers = handlers.map(handler => {
+        if (typeof handler !== 'function') return handler;
+        return function (req, res, next) {
+          try {
+            const result = handler.call(this, req, res, next);
+            if (result && typeof result.then === 'function') result.catch(next);
+            return result;
+          } catch (error) {
+            return next(error);
+          }
+        };
+      });
+    }
+    return original(route, ...handlers);
+  };
+}
 app.disable('x-powered-by');
 {
   const tp = process.env.TRUST_PROXY;
