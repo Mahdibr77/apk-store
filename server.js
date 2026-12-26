@@ -347,14 +347,7 @@ const bannerPub = b => ({ id: b.id, rev: b.updatedAt || b.createdAt || 0, title:
 if (!fs.existsSync(SETTINGS_FILE)) { settingsDB.arr.push(settings); settingsDB.save().catch(e => console.error('initial settings save failed', e)); }
 const rid = () => crypto.randomBytes(6).toString('hex');
 
-// مدیر اولیه (فقط اگر هنوز کاربری وجود ندارد)
-if (!users.length) {
-  let hash = process.env.ADMIN_PASSWORD_HASH;
-  if (!hash && process.env.ADMIN_PASSWORD) hash = bcrypt.hashSync(process.env.ADMIN_PASSWORD, 12);
-  if (!hash) { console.error('برای اولین اجرا ADMIN_USER و ADMIN_PASSWORD را در .env بگذارید.'); process.exit(1); }
-  users.push({ id: rid(), username: process.env.ADMIN_USER || 'admin', hash, role: 'manager', ver: 1, createdAt: Date.now() });
-  usersDB.save().catch(e => console.error('initial manager save failed', e));
-}
+// حساب مدیر فقط از فرم راه‌اندازی اولیه‌ی داخل پنل ساخته می‌شود.
 // دسترسی‌های قابل تنظیم برای معاون‌ها (مدیر همیشه همه را دارد)
 const DEF_PERMS = { upload: true, edit: true, delete: false, password: false, template: false, look: false, ads: false, support: false, users: false, texts: false, panel: false, dlbtn: false };
 const PERM_KEYS = Object.keys(DEF_PERMS);
