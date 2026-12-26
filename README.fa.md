@@ -18,29 +18,58 @@
 
 <h2 dir="rtl">🚀 نصب در یک دستور</h2>
 
-<p dir="rtl"><b>⚡ نصب سریع</b> <sub>(بقیه‌ی چیزها رو نصب‌کننده ازت می‌پرسه)</sub></p>
+<p dir="rtl"><b>قبل از شروع</b></p>
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
-```
+<ul dir="rtl">
+<li dir="rtl">Ubuntu یا Debian با دسترسی <code>root</code> (یا <code>sudo</code>).</li>
+<li dir="rtl">دامنه‌ای که به IP سرور وصل شده باشد (توصیه می‌شود). اول رکورد <b>A</b> دامنه را تنظیم کن و پورت‌های <b>۸۰</b> و <b>۴۴۳</b> را باز کن.</li>
+</ul>
 
-<p dir="rtl"><b>🌐 با دامنه</b> <sub>(SSL خودکار با Let's Encrypt)</sub></p>
+<p dir="rtl"><b>🌐 با دامنه (توصیه‌شده)</b> <sub>(SSL خودکار با Let's Encrypt)</sub></p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo DOMAIN=example.com EMAIL=you@example.com bash
 ```
 
-<p dir="rtl"><b>🇬🇧 نصب با زبان انگلیسی</b></p>
+<p dir="rtl"><b>⚡ نصب سریع</b> <sub>(بدون دامنه: نصب‌کننده تأیید می‌خواهد که بدون رمزنگاری ادامه بدهی)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
+```
+
+<p dir="rtl"><b>🇬🇧 پرسش‌ها به انگلیسی</b></p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo UI_LANG=en bash
 ```
 
-<p dir="rtl"><sub>مخصوص Ubuntu و Debian · با دسترسی root یا sudo · برای SSL، DNS دامنه باید به سرور اشاره کنه و پورت‌های 80 و 443 باز باشن</sub></p>
+<p dir="rtl"><b>📌 نصب یک نسخه‌ی ثابت</b> <sub>(برای محیط واقعی بهتر از آخرین <code>main</code>)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
+```
+
+<blockquote dir="rtl">⚠️ بدون دامنه، رمز مدیر و کوکی ورود <b>بدون رمزنگاری</b> ارسال می‌شوند. نصب‌کننده تأیید می‌خواهد. از <code>ALLOW_HTTP=1</code> فقط در شبکه‌ی داخلی مطمئن استفاده کن.</blockquote>
+
+<h3 dir="rtl">نصب‌کننده چه کارهایی می‌کند</h3>
+
+<ol dir="rtl">
+<li dir="rtl"><b>تنظیمات:</b> زبان، دامنه، ایمیل (اختیاری) و حساب مدیر.</li>
+<li dir="rtl"><b>پیش‌نیازها:</b> بسته‌های سیستم، nginx و Node.js ۲۴ (فقط اگر نصب نباشد).</li>
+<li dir="rtl"><b>برنامه:</b> دانلود برنامه در <code>/var/www/apk-store</code> و ساخت حساب مدیر.</li>
+<li dir="rtl"><b>سرویس و دسترسی‌ها:</b> ساخت کاربر سیستمی محدود و سرویس <code>apk-store</code>.</li>
+<li dir="rtl"><b>وب‌سرور و SSL:</b> تنظیم nginx و، با دامنه، نصب گواهی رایگان Let's Encrypt.</li>
+<li dir="rtl"><b>بررسی نهایی:</b> اطمینان از پاسخ‌گویی سایت.</li>
+</ol>
 
 <p align="center" dir="rtl">
   <b>ظاهر نصب‌کننده</b><br>
   <img src="screenshots/install-terminal-fa.png" alt="خروجی نصب‌کننده" width="100%">
+</p>
+
+<p align="center" dir="rtl">
+  <b>بدون دامنه: مرحله‌ی تأیید</b><br>
+  <img src="screenshots/install-https-check-fa.png" alt="تأیید نصب بدون HTTPS" width="100%">
 </p>
 
 <h2 dir="rtl">✨ امکانات</h2>
@@ -79,10 +108,10 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 <li dir="rtl"><b>زبان:</b> انگلیسی، یا فارسی با حروف انگلیسی.</li>
 <li dir="rtl"><b>دامنه:</b> اگر دامنه نداری، Enter بزن تا با IP سرور بالا بیاید.</li>
 <li dir="rtl"><b>ایمیل:</b> اختیاری است و فقط با دامنه پرسیده می‌شود (برای SSL).</li>
-<li dir="rtl"><b>حساب مدیر:</b> نام کاربری و رمز حداقل ۸ کاراکتری. اجباری است.</li>
+<li dir="rtl"><b>حساب مدیر:</b> نام کاربری و رمز بین ۸ تا ۷۲ بایت (حدود ۷۲ حرف انگلیسی یا ۳۶ حرف فارسی). اجباری است.</li>
 </ol>
 
-<blockquote dir="rtl">⚠️ بدون دامنه ارتباط <b>رمزنگاری نمی‌شود</b>. برای استفاده‌ی واقعی دامنه بگذار و اول DNS آن را به سرور وصل کن (پورت‌های ۸۰ و ۴۴۳).</blockquote>
+
 
 <h2 dir="rtl">📖 آموزش کامل</h2>
 
@@ -189,7 +218,7 @@ tar -czf ~/apk-store-backup.tar.gz -C /var/www/apk-store data uploads .env
 
 <h2 dir="rtl">🔄 به‌روزرسانی</h2>
 
-<p dir="rtl">همان دستور نصب را دوباره اجرا کن. اطلاعات حفظ می‌شود.</p>
+<p dir="rtl">همان دستور نصب را دوباره اجرا کن. اطلاعات حفظ می‌شود. قبل از هر به‌روزرسانی، داده‌ها و <code>.env</code> در <code>/root/apk-store-backup-…tar.gz</code> بکاپ گرفته می‌شوند.</p>
 
 <h2 dir="rtl">🌐 افزودن دامنه بعد از نصب</h2>
 

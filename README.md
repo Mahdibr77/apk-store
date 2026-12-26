@@ -18,16 +18,23 @@
 
 <h2 dir="ltr">🚀 Install in one command</h2>
 
-<p dir="ltr"><b>⚡ Quick install</b> <sub>(the installer asks everything else)</sub></p>
+<p dir="ltr"><b>Before you start</b></p>
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
-```
+<ul dir="ltr">
+<li dir="ltr">Ubuntu or Debian, with <code>root</code> access (<code>sudo</code>).</li>
+<li dir="ltr">A domain pointing to the server (recommended). Set the DNS <b>A record</b> first, and open ports <b>80</b> and <b>443</b>.</li>
+</ul>
 
-<p dir="ltr"><b>🌐 With a domain</b> <sub>(automatic SSL with Let's Encrypt)</sub></p>
+<p dir="ltr"><b>🌐 With a domain (recommended)</b> <sub>(automatic SSL with Let's Encrypt)</sub></p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo DOMAIN=example.com EMAIL=you@example.com bash
+```
+
+<p dir="ltr"><b>⚡ Quick install</b> <sub>(no domain: the installer asks you to confirm an unencrypted setup)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo bash
 ```
 
 <p dir="ltr"><b>🇬🇧 English prompts</b></p>
@@ -36,11 +43,33 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo UI_LANG=en bash
 ```
 
-<p dir="ltr"><sub>Requires Ubuntu or Debian · run as root or with sudo · for SSL, point your DNS to the server and open ports 80 and 443</sub></p>
+<p dir="ltr"><b>📌 Install a fixed version</b> <sub>(recommended for production, instead of the latest <code>main</code>)</sub></p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
+```
+
+<blockquote dir="ltr">⚠️ Without a domain, the admin password and login cookie travel <b>without encryption</b>. The installer asks for confirmation. Use <code>ALLOW_HTTP=1</code> only on a trusted internal network.</blockquote>
+
+<h3 dir="ltr">What the installer does</h3>
+
+<ol dir="ltr">
+<li dir="ltr"><b>Settings:</b> language, domain, optional email and the manager account.</li>
+<li dir="ltr"><b>Prerequisites:</b> system packages, nginx and Node.js 24 (only if missing).</li>
+<li dir="ltr"><b>Application:</b> downloads the app to <code>/var/www/apk-store</code> and creates the manager account.</li>
+<li dir="ltr"><b>Service and permissions:</b> creates a restricted system user and the <code>apk-store</code> service.</li>
+<li dir="ltr"><b>Web server and SSL:</b> configures nginx and, with a domain, installs a free Let's Encrypt certificate.</li>
+<li dir="ltr"><b>Final check:</b> confirms that the site responds.</li>
+</ol>
 
 <p align="center" dir="ltr">
   <b>What the installer looks like</b><br>
   <img src="screenshots/install-terminal.png" alt="Installer output" width="100%">
+</p>
+
+<p align="center" dir="ltr">
+  <b>Without a domain: the confirmation step</b><br>
+  <img src="screenshots/install-https-check.png" alt="Confirmation without HTTPS" width="100%">
 </p>
 
 <h2 dir="ltr">✨ Features</h2>
@@ -79,10 +108,10 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 <li dir="ltr"><b>Language:</b> English or Farsi written in Latin letters.</li>
 <li dir="ltr"><b>Domain:</b> Press Enter to use the server IP.</li>
 <li dir="ltr"><b>Email:</b> Optional, only with a domain (for SSL).</li>
-<li dir="ltr"><b>Manager account:</b> Username and a password of at least 8 characters. Required.</li>
+<li dir="ltr"><b>Manager account:</b> Username and a password of 8 to 72 bytes (about 72 English letters, or about 36 Persian letters). Required.</li>
 </ol>
 
-<blockquote dir="ltr">⚠️ Without a domain the connection is <b>not encrypted</b>. Use a domain for real use, and point its DNS to the server first (ports 80 and 443).</blockquote>
+
 
 <h2 dir="ltr">📖 Full tutorial</h2>
 
@@ -189,7 +218,7 @@ tar -czf ~/apk-store-backup.tar.gz -C /var/www/apk-store data uploads .env
 
 <h2 dir="ltr">🔄 Update</h2>
 
-<p dir="ltr">Run the same command again. Your data is kept.</p>
+<p dir="ltr">Run the same command again. Your data is kept. Before each update, your data and <code>.env</code> are backed up to <code>/root/apk-store-backup-…tar.gz</code>.</p>
 
 <h2 dir="ltr">🌐 Add a domain later</h2>
 
