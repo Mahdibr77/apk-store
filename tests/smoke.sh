@@ -103,7 +103,7 @@ curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz
 tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
 grep -qx '.env' "$TMP/backup-list.txt"
 grep -qx 'data/apps.json' "$TMP/backup-list.txt"
-grep -q '^data/settings.json "$TMP/backup-list.txt"
+grep -qx 'data/settings.json' "$TMP/backup-list.txt"
 grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
 ! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
 
