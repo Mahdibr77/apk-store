@@ -1278,4 +1278,5 @@ app.use((err, _req, res, _next) => {
   if (code >= 500) console.error(err);
   res.status(code).json({ error: code === 413 ? 'حجم درخواست زیاد است.' : code < 500 ? 'درخواست نامعتبر است.' : 'خطای سرور.' });
 });
-app.listen(PORT, process.env.HOST || undefined, () => { console.log('APK Store running on http://localhost:' + PORT + '  (admin: /admin.html)'); backfillIcons().catch(e => console.error('backfill', e)); });
+// Bind only to loopback: Nginx is the sole public entry point.
+app.listen(PORT, '127.0.0.1', () => { console.log('APK Store running on http://localhost:' + PORT + '  (admin: /admin.html)'); backfillIcons().catch(e => console.error('backfill', e)); });

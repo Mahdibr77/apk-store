@@ -27,7 +27,7 @@ SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toStri
 
 start_server() {
   pushd "$TMP" >/dev/null
-  HOST=127.0.0.1 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false BACKUP_TEST_MODE=1 node server.js >"$TMP/server.log" 2>&1 &
+  HOST=0.0.0.0 PORT="$PORT" SESSION_SECRET="$SECRET" COOKIE_SECURE=false TRUST_PROXY=false BACKUP_TEST_MODE=1 node server.js >"$TMP/server.log" 2>&1 &
   PID=$!
   popd >/dev/null
   BASE="http://127.0.0.1:$PORT"
