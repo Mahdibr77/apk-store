@@ -216,10 +216,12 @@ set_env() {
 }
 
 write_env() {
+  # HOST is intentionally unsupported: server.js binds to 127.0.0.1 unconditionally.
+  # Remove legacy values on both fresh installs and upgrades.
+  if [ -f "$DIR/.env" ]; then sed -i '/^HOST=/d' "$DIR/.env"; fi
   if [ ! -f "$DIR/.env" ]; then
     pick_port
     ( umask 077; cat >"$DIR/.env" <<EOF
-HOST=127.0.0.1
 PORT=$PORT
 SESSION_SECRET=$(openssl rand -hex 32)
 COOKIE_SECURE=false
