@@ -238,7 +238,7 @@ EOF
     fi
     # Remove obsolete HOST overrides; server.js always binds to 127.0.0.1.
     sed -i '/^HOST=/d' "$DIR/.env"
-    grep -Eq '^SESSION_SECRET=.{24,} "$(t "SESSION_SECRET is missing or too short in .env." "SESSION_SECRET dar .env vojood nadarad ya kootah ast.")"
+    grep -Eq '^SESSION_SECRET=.{24,}
   fi
 }
 
