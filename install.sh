@@ -219,6 +219,7 @@ write_env() {
   if [ ! -f "$DIR/.env" ]; then
     pick_port
     ( umask 077; cat >"$DIR/.env" <<EOF
+HOST=127.0.0.1
 PORT=$PORT
 SESSION_SECRET=$(openssl rand -hex 32)
 COOKIE_SECURE=false
@@ -236,8 +237,6 @@ EOF
     else
       die "$(t "Invalid PORT in $DIR/.env (expected 1-65535)." "PORT dar .env eshtebahe; bayad 1 ta 65535 bashe.")"
     fi
-    # Remove obsolete HOST overrides; server.js always binds to 127.0.0.1.
-    sed -i '/^HOST=/d' "$DIR/.env"
     grep -Eq '^SESSION_SECRET=.{24,}$' "$DIR/.env" || die "$(t "SESSION_SECRET is missing or too short in .env." "SESSION_SECRET dar .env vojood nadarad ya kootah ast.")"
   fi
 }
