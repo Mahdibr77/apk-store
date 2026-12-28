@@ -81,10 +81,12 @@ with zipfile.ZipFile(archive) as z:
     infos=z.infolist()
     if len(infos)>10000 or sum(i.file_size for i in infos)>2*1024**3: raise SystemExit("Archive too large")
     for i in infos:
-        name=i.filename.replace("\\","/")
-        parts=name.split("/")
+        name=i.filename.replace("\\\\","/")
+        from pathlib import PurePosixPath
+        p=PurePosixPath(name)
+        parts=p.parts
         mode=(i.external_attr>>16)&0xffff
-        if name.startswith("/") or any(p in ("..","") for p in parts if p!="") or stat.S_ISLNK(mode):
+        if p.is_absolute() or not parts or ".." in parts or stat.S_ISLNK(mode):
             raise SystemExit("Unsafe archive path or symlink")
         if parts[0] in (".env","data","uploads","node_modules"):
             raise SystemExit("Archive contains live data or secrets")
