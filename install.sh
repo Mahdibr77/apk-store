@@ -284,13 +284,15 @@ EOF
 }
 
 setup_nginx() {
-  local name="${DOMAIN:-_}" def=""
+  # Match the requested host explicitly. Never disable the distro default site:
+  # other applications may rely on it. With no domain, use this server's primary IP.
+  local name="${DOMAIN:-$(hostname -I | awk '{print $1}')}"
+  [ -n "$name" ] || name="_"
   mkdir -p "$NGINX_DIR/sites-available" "$NGINX_DIR/sites-enabled"
-  if [ -z "$DOMAIN" ]; then def=" default_server"; rm -f "$NGINX_DIR/sites-enabled/default"; fi
   cat >"$NGINX_DIR/sites-available/$SVC" <<EOF
 server {
-    listen 80$def;
-    listen [::]:80$def;
+    listen 80;
+    listen [::]:80;
     server_name $name;
     client_max_body_size 20m;
 
@@ -437,17 +439,35 @@ follow_running() {
 }
 
 choose_action() {
-  local choice source_ref tmp rc
+  local choice source_ref tmp rc local_uninstall
   printf '\n  %sAPK Store%s\n\n  1) Install / update\n  2) Remove application only (keep prerequisites)\n  3) Full removal (application + installer-added prerequisites)\n  0) Exit\n\n' "$B" "$N"
   ask choice "Choose [0-3]: "
   case "$choice" in
     1) return 0 ;;
     2|3)
-      source_ref="${REF:-$BRANCH}"
-      tmp="$(mktemp)"
-      curl -fsSL "https://raw.githubusercontent.com/$REPO/$source_ref/uninstall.sh" -o "$tmp" || die "Could not download uninstall.sh. No changes were made."
-      if [ "$choice" = 2 ]; then bash "$tmp" app-only; rc=$?; else bash "$tmp" full; rc=$?; fi
-      rm -f "$tmp"
+      # A complete ZIP package contains uninstall.sh beside install.sh.
+      # Prefer that local copy so ZIP-based installs/removals do not need GitHub.
+      local_uninstall="$(dirname "${BASH_SOURCE[0]}")/uninstall.sh"
+      if [ -f "$local_uninstall" ]; then
+        if [ "$choice" = 2 ]; then
+          if bash "$local_uninstall" app-only; then rc=0; else rc=$?; fi
+        else
+          if bash "$local_uninstall" full; then rc=0; else rc=$?; fi
+        fi
+      else
+        source_ref="${REF:-$BRANCH}"
+        tmp="$(mktemp)"
+        curl -fsSL "https://raw.githubusercontent.com/$REPO/$source_ref/uninstall.sh" -o "$tmp" || {
+          rm -f "$tmp"
+          die "Could not find local uninstall.sh or download it from GitHub. No changes were made."
+        }
+        if [ "$choice" = 2 ]; then
+          if bash "$tmp" app-only; then rc=0; else rc=$?; fi
+        else
+          if bash "$tmp" full; then rc=0; else rc=$?; fi
+        fi
+        rm -f "$tmp"
+      fi
       [ "$rc" -eq 0 ] && return 42
       return "$rc"
       ;;
