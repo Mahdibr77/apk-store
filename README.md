@@ -137,6 +137,16 @@ The main manager can download a full `tar.gz` backup or upload a previous backup
 
 Use a backup created by this project. Invalid archives, unsafe paths, and symbolic or hard links are rejected without replacing current data.
 
+## 💾 Automated backup delivery
+
+The manager-only **Backup and Restore** panel can run scheduled backups with a configurable interval from 30 seconds to 30 days. Select site data/configuration and uploaded files independently, trigger a backup immediately, and monitor the operation status in the panel.
+
+Delivery options:
+- **Telegram:** enter a Telegram Bot Token and Chat ID. The bot sends the generated `tar.gz` document using Telegram's Bot API. Bot API document delivery is limited here to 50 MB per archive. This does not export or read historical Telegram chat messages.
+- **Direct server transfer:** configure the destination's HTTPS endpoint `https://destination.example/api/backup/receive`. Set the same shared secret in the sender's remote token and the destination's backup settings. Received archives are stored under `data/backups/received/`; they are not automatically restored.
+
+A backup can include site data plus `.env`, uploaded files, or both. The restore endpoint supports these partial archives as well as existing full backups. Restoring replaces only the sections present in the archive. Backups contain sensitive credentials and password hashes; protect Telegram tokens, shared secrets and downloaded archives. The scheduler runs inside the application process and therefore pauses while the service is stopped; it resumes after startup.
+
 ## 🗑️ Uninstall
 
 Run the same installer command and choose one of the removal options:

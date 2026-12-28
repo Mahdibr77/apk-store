@@ -15,6 +15,7 @@ const { Transform } = require('stream');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
+const { createBackupAutomation } = require('./backup-automation');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -125,6 +126,8 @@ const DEFAULT_SETTINGS = {
 };
 const settingsDB = store(SETTINGS_FILE);
 const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
+const backupAutoDB = store(path.join(DATA_DIR, 'backup-automation.json'));
+let backupAutoConfig = Object.assign({ enabled: false, intervalSeconds: 86400, includeSite: true, includeUploads: true, telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
 
 const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
@@ -572,6 +575,47 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: COOKIE_SECURE ? [] : null, defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'https:', 'http:'], scriptSrc: ["'self'"], styleSrc: ["'self'"], fontSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
 app.use('/api/admin/ui-texts', express.json({ limit: '500kb' }));
 app.use(express.json({ limit: '50kb' }));
+app.post('/api/backup/receive', async (req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
+  const expected = String(backupAutoConfig.remoteToken || '');
+  const authHeader = String(req.headers.authorization || '');
+  const supplied = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  if (a.length < 24 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(type)) return res.sendStatus(415);
+  const dir = path.join(DATA_DIR, 'backups', 'received');
+  await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+  const temp = path.join(dir, '.' + crypto.randomBytes(12).toString('hex') + '.part');
+  const raw = path.basename(String(req.headers['x-backup-filename'] || 'backup.tar.gz'));
+  const name = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'backup.tar.gz';
+  const target = path.join(dir, Date.now() + '-' + name);
+  let bytes = 0;
+  const limiter = new Transform({ transform(chunk, _encoding, callback) { bytes += chunk.length; callback(bytes > BACKUP_MAX_BYTES ? new Error('backup-too-large') : null, chunk); } });
+  try {
+    await pipeline(req, limiter, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+    if (!bytes) throw new Error('empty-backup');
+    const listing = await execFileAsync('tar', ['-tzf', temp], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+    const entries = listing.stdout.split('\n').filter(Boolean);
+    if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
+    const roots = new Set();
+    for (const entry of entries) {
+      if (entry.startsWith('/') || entry.includes('\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
+      const cleanEntry = entry.replace(/\/+$/, '');
+      const parts = cleanEntry.split('/');
+      if (parts.some(part => !part || part === '.' || part === '..') || !['data', 'uploads', '.env'].includes(parts[0])) throw new Error('unsafe-archive-path');
+      if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-archive-path');
+      roots.add(parts[0]);
+    }
+    const hasSite = roots.has('data') || roots.has('.env');
+    if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('invalid-archive-content');
+    await fsp.rename(temp, target);
+    res.status(201).json({ ok: true, filename: path.basename(target), size: bytes });
+  } catch (error) {
+    await fsp.rm(temp, { force: true }).catch(() => {});
+    res.status(error.message === 'backup-too-large' ? 413 : 400).json({ error: 'فایل بکاپ دریافت نشد یا از سقف مجاز بزرگ‌تر است.' });
+  }
+});
 // فقط صفحه‌ی پیش‌نمایش قالب اجازه دارد داخل قابِ همین سایت (پنل مدیریت) باز شود
 app.use((req, res, next) => {
   if ((req.path === '/' && (req.query.tplpreview || req.query.sizeedit)) || (req.path === '/admin.html' && req.query.sizeedit)) res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
@@ -607,6 +651,7 @@ async function makeBackupArchive(archivePath) {
     '--exclude=uploads/partial',
     '--exclude=uploads/media-tmp',
     '--exclude=data/sessions.json',
+    '--exclude=data/backups/received',
     '-C', ROOT, 'data', 'uploads', '.env'
   ];
   for (let attempt = 1; attempt <= 5; attempt++) {
@@ -621,7 +666,7 @@ async function makeBackupArchive(archivePath) {
   }
 }
 app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
-  if (backupRestoreInProgress) return res.status(409).json({ error: 'عملیات بازیابی در حال انجام است.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
   if (busy.size) return res.status(409).json({ error: 'تا پایان آپلودهای فعال صبر کن و دوباره بکاپ بگیر.' });
   const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-backup-'));
   const archive = path.join(temp, 'apk-store-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
@@ -642,7 +687,7 @@ app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
 });
 
 app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا صبر کن آپلودهای فعال تمام شوند.' });
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(contentType)) {
@@ -682,7 +727,8 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       if (parts[0] === 'uploads' && (parts[1] === 'partial' || parts[1] === 'media-tmp')) throw new Error('unexpected-temporary-upload');
       roots.add(parts[0]);
     }
-    if (!['data', 'uploads', '.env'].every(x => roots.has(x))) throw new Error('missing-required-content');
+    const hasSite = roots.has('data') || roots.has('.env');
+    if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('missing-required-content');
 
     const verbose = await execFileAsync('tar', ['-tvzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
     let totalExpanded = 0;
@@ -696,19 +742,26 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
 
     await fsp.mkdir(extractDir, { recursive: true });
     await execFileAsync('tar', ['-xzf', archive, '-C', extractDir, '--no-same-owner', '--no-same-permissions'], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
-    const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
-    const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
-    const envStat = await fsp.lstat(path.join(extractDir, '.env'));
-    if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !uploadsStat.isDirectory() || uploadsStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
-    const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
-    const secretMatch = envText.match(/^\s*SESSION_SECRET\s*=\s*["']?([^"'\r\n#]+)["']?\s*$/m);
-    if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
-    await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
-    await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
-    await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+    if (roots.has('data')) {
+      const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
+      const envStat = await fsp.lstat(path.join(extractDir, '.env'));
+      if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+      const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
+      const secretLine = envText.split('\n').find(line => line.trim().startsWith('SESSION_SECRET='));
+      let secretValue = secretLine ? secretLine.slice(secretLine.indexOf('=') + 1).trim() : '';
+      if ((secretValue.startsWith('"') && secretValue.endsWith('"')) || (secretValue.startsWith("'") && secretValue.endsWith("'"))) secretValue = secretValue.slice(1, -1);
+      if (secretValue.length < 24) throw new Error('invalid-backup-env');
+      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
+    }
+    if (roots.has('uploads')) {
+      const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
+      if (!uploadsStat.isDirectory() || uploadsStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+      await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
+      await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+    }
 
     await fsp.mkdir(oldDir);
-    for (const name of ['data', 'uploads', '.env']) {
+    for (const name of ['data', 'uploads', '.env'].filter(name => roots.has(name))) {
       const current = path.join(ROOT, name), replacement = path.join(extractDir, name), previous = path.join(oldDir, name);
       await fsp.rename(current, previous); swapped.push({ current, previous, replacement, installed: false });
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
@@ -733,6 +786,36 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     backupRestoreInProgress = false;
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
   }
+});
+const backupAutomation = createBackupAutomation({
+  root: ROOT,
+  maxBytes: BACKUP_MAX_BYTES,
+  getConfig: () => backupAutoConfig,
+  setConfig: async config => {
+    backupAutoConfig = config;
+    backupAutoDB.arr.splice(0, backupAutoDB.arr.length, config);
+    await backupAutoDB.save();
+  },
+  isBusy: () => busy.size > 0 || backupRestoreInProgress
+});
+function publicBackupAutomationConfig() {
+  const c = backupAutoConfig;
+  return { enabled: !!c.enabled, intervalSeconds: c.intervalSeconds, includeSite: c.includeSite !== false,
+    includeUploads: c.includeUploads !== false, telegramEnabled: !!c.telegramEnabled,
+    remoteEnabled: !!c.remoteEnabled, remoteUrl: c.remoteUrl || '',
+    telegramConfigured: !!(c.telegramToken && c.telegramChatId), remoteConfigured: !!c.remoteToken };
+}
+app.get('/api/admin/backup/automation', auth, managerOnly, (_req, res) => res.json(publicBackupAutomationConfig()));
+app.put('/api/admin/backup/automation', auth, managerOnly, async (req, res) => {
+  const result = await backupAutomation.update(req.body || {});
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.json({ ok: true, config: publicBackupAutomationConfig() });
+});
+app.get('/api/admin/backup/automation/status', auth, managerOnly, (_req, res) => res.json(backupAutomation.getStatus()));
+app.post('/api/admin/backup/automation/run', auth, managerOnly, (_req, res) => {
+  if (backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ هم‌اکنون در حال اجراست.' });
+  backupAutomation.run().catch(error => console.error('manual backup failed:', error.message));
+  res.status(202).json({ ok: true, started: true });
 });
 app.use('/wallpapers', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(WALLPAPER_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
 app.use('/fonts', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(FONTS_DIR, { maxAge: '30d', immutable: true, dotfiles: 'deny', index: false }));
