@@ -148,7 +148,7 @@ install_packages() {
   else
     ok "$(t "APT update/upgrade completed within the last 24 hours; skipped" "APT dar ۲۴ saat gozashte anjam shode; rad shod")"
   fi
-  local missing; missing="$(pkg_missing curl ca-certificates tar openssl nginx)"
+  local missing; missing="$(pkg_missing curl ca-certificates tar openssl nginx sudo)"
   if [ -n "$missing" ]; then
     run "$(t "Updating package list" "Be-rooz kardan-e list-e package-ha")" apt-get update -qq
     # shellcheck disable=SC2086
