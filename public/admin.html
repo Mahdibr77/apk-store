@@ -63,6 +63,15 @@
       <button id="addDep" class="btn sm mt">+ افزودن معاون</button>
     </section>
 
+    <section class="panel" id="updaterPanel" hidden>
+      <div class="section-heading"><div><span class="eyebrow">نگهداری سیستم</span><h2>به‌روزرسانی برنامه</h2></div></div>
+      <p class="muted">نسخه پایدار منتشرشده را از مخزن رسمی دریافت می‌کند. پیش از نصب، بکاپ می‌گیرد و اطلاعات سایت، فایل‌های آپلودی و تنظیمات محرمانه را حفظ می‌کند.</p>
+      <div class="acts"><button class="btn" id="updateStart" type="button">بررسی و نصب آخرین نسخه</button></div>
+      <div id="updateStatus" class="msg" role="status" aria-live="polite">در حال دریافت وضعیت…</div>
+      <div class="progress mt" id="updateProgressTrack" hidden><div class="progress-bar" id="updateProgress"></div></div>
+      <p class="meta">در زمان نصب، سایت ممکن است برای مدت کوتاهی در دسترس نباشد. پنل وضعیت را پس از راه‌اندازی مجدد به‌روزرسانی می‌کند.</p>
+    </section>
+
     <section class="panel" id="backupPanel" hidden>
       <div class="section-heading"><div><span class="eyebrow">امنیت و نگهداری</span><h2>بکاپ و بازیابی کامل</h2></div></div>
       <p class="muted">از تنظیمات، حساب‌ها، نرم‌افزارهای منتشرشده و فایل‌های آپلودی نسخه پشتیبان بگیر؛ یا یک بکاپ قبلی را برگردان.</p>
