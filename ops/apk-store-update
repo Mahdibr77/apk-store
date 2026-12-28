@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 umask 077
 DIR=/var/www/apk-store
+[ ! -r /etc/apk-store-updater.conf ] || . /etc/apk-store-updater.conf
+DIR="${APK_STORE_DIR:-$DIR}"
 REPO=Mahdibr77/apk-store
 STATE=/var/lib/apk-store-updater
 STATUS="$STATE/status.json"
