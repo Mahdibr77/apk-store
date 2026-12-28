@@ -90,6 +90,17 @@ curl -fsS -b "$COOKIE" -X PUT -H "Content-Type: application/json" -d '{"enabled"
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup/automation" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);if(c.intervalSeconds!==31||c.includeUploads!==false)process.exit(1)})'
 code="$(status_code -b "$COOKIE" -X PUT -H "Content-Type: application/json" -d '{"telegramEnabled":true}' "$BASE/api/admin/backup/automation")"
 [ "$code" = 400 ] || { echo "Invalid Telegram config expected 400, got $code" >&2; exit 1; }
+RECEIVE_TOKEN="smoke-receiver-token-0123456789abcdef"
+curl -fsS -b "$COOKIE" -X PUT -H "Content-Type: application/json" -d "{\"remoteToken\":\"$RECEIVE_TOKEN\"}" "$BASE/api/admin/backup/automation" >/dev/null
+curl -fsS -b "$COOKIE" "$BASE/api/admin/backup/automation" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);if(!c.remoteConfigured||Object.prototype.hasOwnProperty.call(c,"remoteToken"))process.exit(1)})'
+mkdir -p "$TMP/receiver-test/uploads"
+printf "receiver test" > "$TMP/receiver-test/uploads/receiver.txt"
+tar -czf "$TMP/receiver-test.tar.gz" -C "$TMP/receiver-test" uploads
+code="$(status_code -H "Authorization: Bearer $RECEIVE_TOKEN" -H "Content-Type: application/gzip" --data-binary @"$TMP/receiver-test.tar.gz" "$BASE/api/backup/receive")"
+[ "$code" = 201 ] || { echo "Authenticated backup receive expected 201, got $code" >&2; exit 1; }
+printf "not an archive" > "$TMP/invalid-receiver.tar.gz"
+code="$(status_code -H "Authorization: Bearer $RECEIVE_TOKEN" -H "Content-Type: application/gzip" --data-binary @"$TMP/invalid-receiver.tar.gz" "$BASE/api/backup/receive")"
+[ "$code" = 400 ] || { echo "Invalid received archive expected 400, got $code" >&2; exit 1; }
 code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/backup")"
 [ "$code" = 403 ] || { echo "Deputy backup access expected 403, got $code" >&2; exit 1; }
 
