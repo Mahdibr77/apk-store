@@ -15,6 +15,7 @@ const { Transform } = require('stream');
 const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
+const { createBackupAutomation } = require('./backup-automation');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -125,6 +126,8 @@ const DEFAULT_SETTINGS = {
 };
 const settingsDB = store(SETTINGS_FILE);
 const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
+const backupAutoDB = store(path.join(DATA_DIR, 'backup-automation.json'));
+let backupAutoConfig = Object.assign({ enabled: false, intervalSeconds: 86400, includeSite: true, includeUploads: true, telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
 
 const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
@@ -733,6 +736,36 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     backupRestoreInProgress = false;
     await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
   }
+});
+const backupAutomation = createBackupAutomation({
+  root: ROOT,
+  maxBytes: BACKUP_MAX_BYTES,
+  getConfig: () => backupAutoConfig,
+  setConfig: async config => {
+    backupAutoConfig = config;
+    backupAutoDB.arr.splice(0, backupAutoDB.arr.length, config);
+    await backupAutoDB.save();
+  },
+  isBusy: () => busy.size > 0
+});
+function publicBackupAutomationConfig() {
+  const c = backupAutoConfig;
+  return { enabled: !!c.enabled, intervalSeconds: c.intervalSeconds, includeSite: c.includeSite !== false,
+    includeUploads: c.includeUploads !== false, telegramEnabled: !!c.telegramEnabled,
+    remoteEnabled: !!c.remoteEnabled, remoteUrl: c.remoteUrl || '',
+    telegramConfigured: !!(c.telegramToken && c.telegramChatId), remoteConfigured: !!c.remoteToken };
+}
+app.get('/api/admin/backup/automation', auth, managerOnly, (_req, res) => res.json(publicBackupAutomationConfig()));
+app.put('/api/admin/backup/automation', auth, managerOnly, async (req, res) => {
+  const result = await backupAutomation.update(req.body || {});
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.json({ ok: true, config: publicBackupAutomationConfig() });
+});
+app.get('/api/admin/backup/automation/status', auth, managerOnly, (_req, res) => res.json(backupAutomation.getStatus()));
+app.post('/api/admin/backup/automation/run', auth, managerOnly, (_req, res) => {
+  if (backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ هم‌اکنون در حال اجراست.' });
+  backupAutomation.run().catch(error => console.error('manual backup failed:', error.message));
+  res.status(202).json({ ok: true, started: true });
 });
 app.use('/wallpapers', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(WALLPAPER_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
 app.use('/fonts', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(FONTS_DIR, { maxAge: '30d', immutable: true, dotfiles: 'deny', index: false }));
