@@ -732,7 +732,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
       const secretMatch = envText.match(/^\\s*SESSION_SECRET\\s*=\\s*[\"']?([^\"'\\r\\n#]+)[\"']?\\s*$/m);
       if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
-      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\\n', { mode: 0o600 });
+      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
     }
     if (roots.has('uploads')) {
       const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
