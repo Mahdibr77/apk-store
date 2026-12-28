@@ -575,6 +575,31 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: COOKIE_SECURE ? [] : null, defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'https:', 'http:'], scriptSrc: ["'self'"], styleSrc: ["'self'"], fontSrc: ["'self'", 'data:'], objectSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
 app.use('/api/admin/ui-texts', express.json({ limit: '500kb' }));
 app.use(express.json({ limit: '50kb' }));
+app.post('/api/backup/receive', async (req, res) => {
+  const expected = String(backupAutoConfig.remoteToken || '');
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  if (a.length < 24 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(type)) return res.sendStatus(415);
+  const dir = path.join(DATA_DIR, 'backups', 'received');
+  await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+  const temp = path.join(dir, '.' + crypto.randomBytes(12).toString('hex') + '.part');
+  const raw = path.basename(String(req.headers['x-backup-filename'] || 'backup.tar.gz'));
+  const name = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'backup.tar.gz';
+  const target = path.join(dir, Date.now() + '-' + name);
+  let bytes = 0;
+  const limiter = new Transform({ transform(chunk, _encoding, callback) { bytes += chunk.length; callback(bytes > BACKUP_MAX_BYTES ? new Error('backup-too-large') : null, chunk); } });
+  try {
+    await pipeline(req, limiter, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
+    if (!bytes) throw new Error('empty-backup');
+    await fsp.rename(temp, target);
+    res.status(201).json({ ok: true, filename: path.basename(target), size: bytes });
+  } catch (error) {
+    await fsp.rm(temp, { force: true }).catch(() => {});
+    res.status(error.message === 'backup-too-large' ? 413 : 400).json({ error: 'فایل بکاپ دریافت نشد یا از سقف مجاز بزرگ‌تر است.' });
+  }
+});
 // فقط صفحه‌ی پیش‌نمایش قالب اجازه دارد داخل قابِ همین سایت (پنل مدیریت) باز شود
 app.use((req, res, next) => {
   if ((req.path === '/' && (req.query.tplpreview || req.query.sizeedit)) || (req.path === '/admin.html' && req.query.sizeedit)) res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
