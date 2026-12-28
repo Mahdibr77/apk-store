@@ -595,12 +595,12 @@ app.post('/api/backup/receive', async (req, res) => {
     await pipeline(req, limiter, fs.createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
     if (!bytes) throw new Error('empty-backup');
     const listing = await execFileAsync('tar', ['-tzf', temp], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
-    const entries = listing.stdout.split('\\n').filter(Boolean);
+    const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
     const roots = new Set();
     for (const entry of entries) {
-      if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\\0')) throw new Error('unsafe-archive-path');
-      const cleanEntry = entry.replace(/\\/+$/, '');
+      if (entry.startsWith('/') || entry.includes('\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
+      const cleanEntry = entry.replace(/\/+$/, '');
       const parts = cleanEntry.split('/');
       if (parts.some(part => !part || part === '.' || part === '..') || !['data', 'uploads', '.env'].includes(parts[0])) throw new Error('unsafe-archive-path');
       if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-archive-path');
