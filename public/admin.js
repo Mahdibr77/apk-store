@@ -90,7 +90,7 @@
     var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', failed: 'ناموفق' };
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
     $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
-    $('updateProgress').style.width = st.state === 'running' ? '65%' : '0%';
+    $('updateProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
     $('updateStart').disabled = st.state === 'running' || st.state === 'busy';
     if (st.version) $('updateStatus').textContent += ' · نسخه ' + st.version;
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
