@@ -49,30 +49,35 @@ run_update() {
   PHASE="checking"
   write_status "running" "در حال بررسی آخرین نسخه..."
   curl --fail --silent --show-error --location --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" || fail "دریافت اطلاعات Release از GitHub ناموفق بود."
-  python3 - "$TMP/release.json" "$TMP/assets.env" <<'PY'
+  if ! python3 - "$TMP/release.json" "$TMP/assets.txt" <<'PY'
 import json, re, sys
 r=json.load(open(sys.argv[1], encoding="utf-8"))
 tag=r.get("tag_name","")
-if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?",tag) or r.get("draft") or r.get("prerelease"):
+if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?",tag) or r.get("draft") or r.get("prerelease"):
     raise SystemExit("Latest stable release metadata is invalid.")
 assets={a["name"]:a["browser_download_url"] for a in r.get("assets",[])}
 zipname="APK-Store-"+tag[1:]+".zip"
 sha=zipname.replace(".zip",".sha256")
 if zipname not in assets or sha not in assets:
     raise SystemExit("Release ZIP or SHA256 asset is missing.")
+for url in (assets[zipname], assets[sha]):
+    if not url.startswith("https://github.com/Mahdibr77/apk-store/releases/download/") or any(c in url for c in "\\r\\n\\x00"):
+        raise SystemExit("Unexpected release asset URL.")
 with open(sys.argv[2],"w",encoding="utf-8") as f:
-    f.write("TARGET_VERSION="+tag[1:]+"\n")
-    f.write("ZIP_URL="+assets[zipname]+"\n")
-    f.write("SHA_URL="+assets[sha]+"\n")
+    f.write(tag[1:]+"\\n"+assets[zipname]+"\\n"+assets[sha]+"\\n")
 PY
-  [ "$?" -eq 0 ] || fail "اطلاعات نسخه یا فایل‌های انتشار معتبر نیستند."
-  # Metadata was validated by Python; URLs are restricted to official GitHub release assets.
-  . "$TMP/assets.env"
+  then fail "اطلاعات نسخه یا فایل‌های انتشار معتبر نیستند."; fi
+  mapfile -t ASSET_INFO < "$TMP/assets.txt"
+  TARGET_VERSION="${ASSET_INFO[0]}"
+  ZIP_URL="${ASSET_INFO[1]}"
+  SHA_URL="${ASSET_INFO[2]}"
   PHASE="downloading"
   write_status "running" "در حال دریافت بسته نسخه $TARGET_VERSION..." "$TARGET_VERSION"
   curl --fail --silent --show-error --location --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود فایل ZIP ناموفق بود."
   curl --fail --silent --show-error --location --max-time 60 "$SHA_URL" -o "$TMP/release.sha256" || fail "دانلود SHA256 ناموفق بود."
-  (cd "$TMP" && sha256sum -c release.sha256) >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
+  EXPECTED_SHA="$(awk 'NR==1 {print $1}' "$TMP/release.sha256")"
+  [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]] || fail "فایل SHA256 معتبر نیست."
+  printf '%s  %s\\n' "$EXPECTED_SHA" "$TMP/release.zip" | sha256sum -c - >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
   PHASE="validating"
   write_status "running" "در حال بررسی ساختار بسته..." "$TARGET_VERSION"
   mkdir "$TMP/package"
@@ -111,9 +116,11 @@ PY
   write_status "running" "در حال راه‌اندازی مجدد سرویس..." "$TARGET_VERSION"
   systemctl restart "$SERVICE" || fail "راه‌اندازی مجدد سرویس ناموفق بود."
   PHASE="healthcheck"
-  local ok=0
+  local ok=0 port
+  port="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n 1 | tr -cd '0-9')"
+  port="${port:-3000}"
   for _ in $(seq 1 30); do
-    if curl --fail --silent --max-time 3 http://127.0.0.1:3000/api/apps >/dev/null; then ok=1; break; fi
+    if curl --fail --silent --max-time 3 "http://127.0.0.1:$port/api/apps" >/dev/null; then ok=1; break; fi
     sleep 2
   done
   [ "$ok" -eq 1 ] || fail "بررسی سلامت پس از نصب ناموفق بود. بکاپ قبل از به‌روزرسانی: $BACKUP"
