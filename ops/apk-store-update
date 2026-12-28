@@ -1,137 +1,121 @@
 #!/usr/bin/env bash
-# Privileged APK Store updater. Invoked only through the fixed sudoers rule.
+# Root-owned updater. The web process may invoke only --start through sudoers.
 set -Eeuo pipefail
 umask 077
-
-DIR="${APK_STORE_DIR:-/var/www/apk-store}"
-REPO="Mahdibr77/apk-store"
-STATE="/var/lib/apk-store-updater"
+DIR=/var/www/apk-store
+REPO=Mahdibr77/apk-store
+STATE=/var/lib/apk-store-updater
 STATUS="$STATE/status.json"
-LOCK="$STATE/update.lock"
-SERVICE="apk-store"
+SERVICE=apk-store
 TMP=""
-PHASE="starting"
+TARGET_VERSION=""
+PHASE=starting
 
 write_status() {
   local state="$1" message="$2" version="${3:-}"
+  mkdir -p "$STATE"
   python3 - "$STATUS" "$state" "$message" "$version" "$PHASE" <<'PY'
 import json, os, sys, tempfile, datetime
 path, state, message, version, phase = sys.argv[1:]
-data = {"state": state, "message": message, "version": version,
-        "phase": phase, "updatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-fd, tmp = tempfile.mkstemp(prefix=".status-", dir=os.path.dirname(path))
-with os.fdopen(fd, "w", encoding="utf-8") as f:
-    json.dump(data, f, ensure_ascii=False)
-    f.flush(); os.fsync(f.fileno())
-os.chmod(tmp, 0o640); os.replace(tmp, path)
+obj={"state":state,"message":message,"version":version,"phase":phase,
+     "updatedAt":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+fd,tmp=tempfile.mkstemp(prefix=".status-",dir=os.path.dirname(path))
+with os.fdopen(fd,"w",encoding="utf-8") as f:
+    json.dump(obj,f,ensure_ascii=False); f.flush(); os.fsync(f.fileno())
+os.chmod(tmp,0o644); os.replace(tmp,path)
 PY
 }
-cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
+cleanup(){ [ -z "$TMP" ] || rm -rf "$TMP"; }
 trap cleanup EXIT
-fail() {
-  local msg="$1"
-  PHASE="failed"
-  write_status "failed" "$msg" "${TARGET_VERSION:-}" || true
-  exit 1
+fail(){ PHASE=failed; write_status failed "$1" "$TARGET_VERSION" || true; exit 1; }
+restore_old_code(){
+  tar -C "$DIR" -xf "$TMP/old-code.tar"
+  (cd "$DIR" && npm ci --omit=dev --no-audit --no-fund) || true
+  chown -R root:root "$DIR"
+  [ ! -d "$DIR/data" ] || chown -R apkstore:apkstore "$DIR/data"
+  [ ! -d "$DIR/uploads" ] || chown -R apkstore:apkstore "$DIR/uploads"
+  chown root:apkstore "$DIR/.env"; chmod 640 "$DIR/.env"
+  systemctl restart "$SERVICE" || true
 }
-safe_copy() {
-  local src="$1" dst="$2"
-  mkdir -p "$dst"
-  cp -a "$src"/. "$dst"/
-}
-run_update() {
+run_update(){
   mkdir -p "$STATE"
-  exec 9>"$LOCK"
-  flock -n 9 || { write_status "busy" "به‌روزرسانی دیگری در حال اجراست."; exit 0; }
-  [ -d "$DIR" ] && [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "مسیر نصب یا فایل .env پیدا نشد."
-  command -v curl >/dev/null && command -v unzip >/dev/null && command -v sha256sum >/dev/null && command -v python3 >/dev/null || fail "ابزارهای لازم نصب نیستند."
+  exec 9>"$STATE/update.lock"
+  flock -n 9 || { write_status busy "به‌روزرسانی دیگری در حال اجراست."; exit 0; }
+  [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
+  for cmd in curl python3 sha256sum tar systemctl npm; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   TMP="$(mktemp -d "$STATE/work.XXXXXX")"
-  PHASE="checking"
-  write_status "running" "در حال بررسی آخرین نسخه..."
-  curl --fail --silent --show-error --location --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" || fail "دریافت اطلاعات Release از GitHub ناموفق بود."
+  PHASE=checking; write_status running "در حال بررسی آخرین نسخه پایدار..."
+  curl --fail --silent --show-error --location --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" || fail "دریافت اطلاعات نسخه از GitHub ناموفق بود."
   if ! python3 - "$TMP/release.json" "$TMP/assets.txt" <<'PY'
-import json, re, sys
-r=json.load(open(sys.argv[1], encoding="utf-8"))
-tag=r.get("tag_name","")
-if not re.fullmatch(r"v[0-9]+\\.[0-9]+\\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?",tag) or r.get("draft") or r.get("prerelease"):
-    raise SystemExit("Latest stable release metadata is invalid.")
+import json,re,sys
+r=json.load(open(sys.argv[1],encoding="utf-8")); tag=r.get("tag_name","")
+if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?",tag) or r.get("draft") or r.get("prerelease"):
+    raise SystemExit("Invalid stable release")
 assets={a["name"]:a["browser_download_url"] for a in r.get("assets",[])}
-zipname="APK-Store-"+tag[1:]+".zip"
-sha=zipname.replace(".zip",".sha256")
-if zipname not in assets or sha not in assets:
-    raise SystemExit("Release ZIP or SHA256 asset is missing.")
-for url in (assets[zipname], assets[sha]):
-    if not url.startswith("https://github.com/Mahdibr77/apk-store/releases/download/") or any(c in url for c in "\\r\\n\\x00"):
-        raise SystemExit("Unexpected release asset URL.")
-with open(sys.argv[2],"w",encoding="utf-8") as f:
-    f.write(tag[1:]+"\\n"+assets[zipname]+"\\n"+assets[sha]+"\\n")
+name="APK-Store-"+tag[1:]+".zip"; sha=name.replace(".zip",".sha256")
+if name not in assets or sha not in assets: raise SystemExit("Missing release assets")
+urls=[assets[name],assets[sha]]
+if any(not u.startswith("https://github.com/Mahdibr77/apk-store/releases/download/") or any(c in u for c in "\r\n\x00") for u in urls):
+    raise SystemExit("Untrusted asset URL")
+with open(sys.argv[2],"w",encoding="utf-8") as f: f.write("\n".join([tag[1:]]+urls)+"\n")
 PY
   then fail "اطلاعات نسخه یا فایل‌های انتشار معتبر نیستند."; fi
-  mapfile -t ASSET_INFO < "$TMP/assets.txt"
-  TARGET_VERSION="${ASSET_INFO[0]}"
-  ZIP_URL="${ASSET_INFO[1]}"
-  SHA_URL="${ASSET_INFO[2]}"
-  PHASE="downloading"
-  write_status "running" "در حال دریافت بسته نسخه $TARGET_VERSION..." "$TARGET_VERSION"
-  curl --fail --silent --show-error --location --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود فایل ZIP ناموفق بود."
-  curl --fail --silent --show-error --location --max-time 60 "$SHA_URL" -o "$TMP/release.sha256" || fail "دانلود SHA256 ناموفق بود."
-  EXPECTED_SHA="$(awk 'NR==1 {print $1}' "$TMP/release.sha256")"
-  [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]] || fail "فایل SHA256 معتبر نیست."
-  printf '%s  %s\\n' "$EXPECTED_SHA" "$TMP/release.zip" | sha256sum -c - >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
-  PHASE="validating"
-  write_status "running" "در حال بررسی ساختار بسته..." "$TARGET_VERSION"
+  mapfile -t A < "$TMP/assets.txt"
+  TARGET_VERSION="${A[0]}"; ZIP_URL="${A[1]}"; SHA_URL="${A[2]}"
+  PHASE=downloading; write_status running "در حال دریافت نسخه $TARGET_VERSION..." "$TARGET_VERSION"
+  curl --fail --silent --show-error --location --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود بسته ناموفق بود."
+  curl --fail --silent --show-error --location --max-time 60 "$SHA_URL" -o "$TMP/release.sha256" || fail "دریافت امضای هش ناموفق بود."
+  EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/release.sha256")"
+  [[ "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]] || fail "فایل SHA256 معتبر نیست."
+  printf '%s  %s\n' "$EXPECTED" "$TMP/release.zip" | sha256sum -c - >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
+  PHASE=validating; write_status running "در حال اعتبارسنجی محتویات بسته..." "$TARGET_VERSION"
   mkdir "$TMP/package"
-  unzip -q "$TMP/release.zip" -d "$TMP/package" || fail "فایل ZIP خراب است."
-  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/package.json" ] && [ -d "$TMP/package/public" ] || fail "ساختار بسته انتشار کامل نیست."
-  [ ! -e "$TMP/package/.env" ] && [ ! -e "$TMP/package/data" ] && [ ! -e "$TMP/package/uploads" ] || fail "بسته انتشار شامل فایل‌های داده یا محرمانه است؛ نصب متوقف شد."
-  PHASE="backup"
-  write_status "running" "در حال تهیه بکاپ قبل از به‌روزرسانی..." "$TARGET_VERSION"
+  if ! python3 - "$TMP/release.zip" "$TMP/package" <<'PY'
+import zipfile,sys,os,stat
+archive,dest=sys.argv[1:]
+with zipfile.ZipFile(archive) as z:
+    infos=z.infolist()
+    if len(infos)>10000 or sum(i.file_size for i in infos)>2*1024**3: raise SystemExit("Archive too large")
+    for i in infos:
+        name=i.filename.replace("\\","/")
+        parts=name.split("/")
+        mode=(i.external_attr>>16)&0xffff
+        if name.startswith("/") or any(p in ("..","") for p in parts if p!="") or stat.S_ISLNK(mode):
+            raise SystemExit("Unsafe archive path or symlink")
+        if parts[0] in (".env","data","uploads","node_modules"):
+            raise SystemExit("Archive contains live data or secrets")
+    z.extractall(dest)
+PY
+  then fail "ساختار یا مسیرهای بسته انتشار ایمن نیستند."; fi
+  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
+  PHASE=backup; write_status running "در حال تهیه بکاپ مستقل پیش از نصب..." "$TARGET_VERSION"
   BACKUP="/var/backups/apk-store/pre-update-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
   mkdir -p "$(dirname "$BACKUP")"
   tar -C "$DIR" -czf "$BACKUP" --exclude='./node_modules' --exclude='./uploads/partial' --exclude='./uploads/media-tmp' .
   chmod 600 "$BACKUP"
-  PHASE="installing"
-  write_status "running" "در حال نصب فایل‌های نسخه جدید..." "$TARGET_VERSION"
-  mkdir "$TMP/old"
-  # Preserve live data, uploads, .env and node_modules. Save current code for rollback.
   tar -C "$DIR" -cf "$TMP/old-code.tar" --exclude='./data' --exclude='./uploads' --exclude='./.env' --exclude='./node_modules' .
+  PHASE=installing; write_status running "در حال نصب فایل‌ها و وابستگی‌ها..." "$TARGET_VERSION"
   tar -C "$TMP/package" -cf - . | tar -C "$DIR" --no-same-owner -xf -
-  cd "$DIR"
-  npm ci --omit=dev --no-audit --no-fund || {
-    rm -rf "$DIR/public" "$DIR/docs"
-    find "$DIR" -maxdepth 1 -type f ! -name '.env' -delete
-    tar -C "$DIR" -xf "$TMP/old-code.tar"
-    chown -R root:root "$DIR"
-    chown -R apkstore:apkstore "$DIR/data" "$DIR/uploads"
-    chown root:apkstore "$DIR/.env"; chmod 640 "$DIR/.env"
-    systemctl restart "$SERVICE" || true
-    fail "نصب وابستگی‌ها شکست خورد؛ کد قبلی بازیابی شد."
-  }
-  chown -R root:root "$DIR"
-  chmod -R u=rwX,go=rX "$DIR"
+  install -o root -g root -m 0755 "$DIR/ops/apk-store-update" /usr/local/sbin/apk-store-update
+  (cd "$DIR" && npm ci --omit=dev --no-audit --no-fund) || { restore_old_code; fail "نصب وابستگی‌ها ناموفق بود؛ نسخه قبلی بازیابی شد."; }
+  chown -R root:root "$DIR"; chmod -R u=rwX,go=rX "$DIR"
   chown -R apkstore:apkstore "$DIR/data" "$DIR/uploads"
   chmod -R u=rwX,g=rX,o= "$DIR/data" "$DIR/uploads"
   chown root:apkstore "$DIR/.env"; chmod 640 "$DIR/.env"
-  PHASE="restarting"
-  write_status "running" "در حال راه‌اندازی مجدد سرویس..." "$TARGET_VERSION"
-  systemctl restart "$SERVICE" || fail "راه‌اندازی مجدد سرویس ناموفق بود."
-  PHASE="healthcheck"
-  local ok=0 port
-  port="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n 1 | tr -cd '0-9')"
-  port="${port:-3000}"
+  PHASE=restarting; write_status running "در حال راه‌اندازی مجدد سرویس..." "$TARGET_VERSION"
+  systemctl restart "$SERVICE" || { restore_old_code; fail "راه‌اندازی مجدد ناموفق بود؛ نسخه قبلی بازیابی شد."; }
+  PHASE=healthcheck
+  PORT="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1 | tr -cd '0-9')"; PORT="${PORT:-3000}"
+  OK=0
   for _ in $(seq 1 30); do
-    if curl --fail --silent --max-time 3 "http://127.0.0.1:$port/api/apps" >/dev/null; then ok=1; break; fi
+    if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi
     sleep 2
   done
-  [ "$ok" -eq 1 ] || fail "بررسی سلامت پس از نصب ناموفق بود. بکاپ قبل از به‌روزرسانی: $BACKUP"
-  PHASE="complete"
-  write_status "success" "به‌روزرسانی با موفقیت نصب شد." "$TARGET_VERSION"
+  if [ "$OK" -ne 1 ]; then restore_old_code; fail "بررسی سلامت ناموفق بود؛ نسخه قبلی بازیابی شد. بکاپ: $BACKUP"; fi
+  PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب شد." "$TARGET_VERSION"
 }
 case "${1:-}" in
-  --start)
-    # Detach from the web service cgroup before restarting it.
-    systemd-run --quiet --collect --unit=apk-store-updater --property=Type=oneshot /usr/local/sbin/apk-store-update --worker
-    ;;
+  --start) systemd-run --quiet --collect --unit=apk-store-updater --property=Type=oneshot /usr/local/sbin/apk-store-update --worker ;;
   --worker) run_update ;;
   *) exit 64 ;;
 esac
