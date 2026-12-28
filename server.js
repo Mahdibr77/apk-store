@@ -576,6 +576,7 @@ app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests:
 app.use('/api/admin/ui-texts', express.json({ limit: '500kb' }));
 app.use(express.json({ limit: '50kb' }));
 app.post('/api/backup/receive', async (req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
   const expected = String(backupAutoConfig.remoteToken || '');
   const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
   const a = Buffer.from(expected), b = Buffer.from(supplied);
@@ -635,6 +636,7 @@ async function makeBackupArchive(archivePath) {
     '--exclude=uploads/partial',
     '--exclude=uploads/media-tmp',
     '--exclude=data/sessions.json',
+    '--exclude=data/backups/received',
     '-C', ROOT, 'data', 'uploads', '.env'
   ];
   for (let attempt = 1; attempt <= 5; attempt++) {
