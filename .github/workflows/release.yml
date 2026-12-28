@@ -1,0 +1,128 @@
+name: Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version without v, for example 2.1.0"
+        required: true
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-store-release
+  cancel-in-progress: false
+
+jobs:
+  verify-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            VERSION="${{ inputs.version }}"
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "Invalid version"; exit 1; }
+            TAG="v$VERSION"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || { echo "Invalid tag"; exit 1; }
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Run installer security tests
+        run: bash tests/install-security.sh
+
+      - name: Install production dependencies
+        run: npm ci --omit=dev
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check backup-automation.js
+          node --check icon-extract.js
+          for f in public/*.js; do node --check "$f"; done
+
+      - name: Run integration smoke tests
+        run: bash tests/smoke.sh
+
+      - name: Test uninstall modes and safety
+        run: bash tests/uninstall.sh
+
+      - name: Build clean installation ZIP
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          STAGE="release-stage"
+          mkdir -p "$STAGE"
+          cp -a install.sh server.js backup-automation.js icon-extract.js package.json package-lock.json env.example README.md README.fa.md public "$STAGE/"
+          cat > "$STAGE/UPGRADE-FA.txt" <<'EOF'
+          APK Store - راهنمای نصب و ارتقا
+
+          این بسته فقط شامل کد برنامه و فایل‌های موردنیاز نصب است.
+          اطلاعات زنده، پوشه uploads، پوشه data، فایل .env و node_modules عمداً داخل ZIP نیستند.
+
+          نصب تازه:
+          1) فایل ZIP را روی سرور امن دریافت و استخراج کن.
+          2) قبل از اجرای نصب‌کننده، از پوشه فعلی برنامه و فایل .env بکاپ مستقل بگیر.
+          3) دستور نصب مستندشده در README.fa.md را اجرا کن.
+          4) مقادیر واقعی را فقط در فایل .env سرور وارد کن؛ env.example نمونه است و جایگزین .env نیست.
+
+          ارتقای سرور موجود:
+          1) ابتدا از پنل بکاپ بگیر و یک نسخه جداگانه از .env، data و uploads نگه دار.
+          2) فایل ZIP را در پوشه موقت استخراج کن؛ آن را مستقیماً روی پوشه فعال برنامه unzip نکن.
+          3) فایل‌های کد و public را با حفظ .env، data و uploads جایگزین کن.
+          4) وابستگی‌ها را با npm ci --omit=dev نصب و سرویس را restart کن.
+          5) لاگ سرویس و صفحات سایت و پنل مدیریت را بررسی کن.
+          6) در صورت بروز مشکل، کد قبلی را برگردان و بکاپ اطلاعات را فقط در صورت نیاز بازیابی کن.
+
+          نکته: این ZIP به‌تنهایی بکاپ اطلاعات سایت نیست و نباید روی سرور فعال بدون نسخه پشتیبان جایگزین شود.
+          EOF
+          cd "$STAGE"
+          zip -qr "../APK-Store-$VERSION.zip" .
+          cd ..
+          sha256sum "APK-Store-$VERSION.zip" > "APK-Store-$VERSION.sha256"
+          echo "RELEASE_ZIP=APK-Store-$VERSION.zip" >> "$GITHUB_ENV"
+          echo "RELEASE_SHA=APK-Store-$VERSION.sha256" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: main
+          name: APK Store v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            ${{ env.RELEASE_ZIP }}
+            ${{ env.RELEASE_SHA }}
+          body: |
+            ## APK Store v${{ steps.version.outputs.version }}
+
+            Release bundle contains application source, public admin/site files, installer, dependency lockfile, and Persian/English documentation.
+
+            Excluded intentionally: live database/data, uploaded user files, .env secrets, and node_modules. Preserve these on the server and take a separate backup before upgrading.
+
+            Run the CI verification before publication. Read UPGRADE-FA.txt inside the ZIP and README.fa.md for installation and upgrade instructions.
