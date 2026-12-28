@@ -133,7 +133,7 @@ PY
   PHASE=backup; write_status running "در حال تهیه بکاپ مستقل پیش از نصب..." "$TARGET_VERSION"
   BACKUP="/var/backups/apk-store/pre-update-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
   mkdir -p "$(dirname "$BACKUP")"
-  tar -C "$DIR" -czf "$BACKUP" --exclude='./node_modules' --exclude='./uploads/partial' --exclude='./uploads/media-tmp' .
+  python3 "$DIR/ops/apk-store-backup.py" "$DIR" "$BACKUP" "$STATUS" || fail "تهیه بکاپ ناموفق بود."
   chmod 600 "$BACKUP"
   tar -tzf "$BACKUP" >/dev/null || fail "اعتبارسنجی بکاپ پیش از نصب ناموفق بود."
   # Keep the newly verified pre-update snapshot and remove older updater snapshots.

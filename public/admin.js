@@ -89,8 +89,24 @@
   function paintUpdaterStatus(st) {
     var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', 'up-to-date': 'به‌روز', failed: 'ناموفق' };
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    var backupActive = st.phase === 'backup';
+    var backupPercent = Math.max(0, Math.min(100, Number(st.backupPercent) || 0));
     $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
-    $('updateProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
+    $('updateProgress').style.width = (backupActive ? backupPercent : Math.max(0, Math.min(100, Number(st.progress) || 0))) + '%';
+    var backupInfo = $('updateBackupInfo');
+    if (backupInfo) {
+      backupInfo.hidden = !backupActive;
+      $('updateBackupPercent').textContent = Math.floor(backupPercent) + '%';
+      var doneBytes = Number(st.backupBytes) || 0;
+      var totalBytes = Number(st.backupTotalBytes) || 0;
+      function prettyBytes(n) {
+        if (n < 1024) return n + ' بایت';
+        var units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+        var i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+        return n.toFixed(n >= 10 ? 0 : 1) + ' ' + units[i];
+      }
+      $('updateBackupDetails').textContent = prettyBytes(doneBytes) + ' از ' + prettyBytes(totalBytes);
+    }
     $('updateStart').disabled = st.state === 'running' || st.state === 'busy';
     if (st.version) $('updateStatus').textContent += ' · نسخه ' + st.version;
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
