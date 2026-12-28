@@ -112,7 +112,7 @@ with zipfile.ZipFile(archive) as z:
     infos=z.infolist()
     if len(infos)>10000 or sum(i.file_size for i in infos)>2*1024**3: raise SystemExit("Archive too large")
     for i in infos:
-        name=i.filename.replace("\\\\","/")
+        name=i.filename.replace("\\","/")
         from pathlib import PurePosixPath
         p=PurePosixPath(name)
         parts=p.parts
