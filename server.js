@@ -1365,6 +1365,8 @@ app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
   }
 });
 app.post('/api/admin/update', auth, managerOnly, async (_req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
+  if (busy.size) return res.status(409).json({ error: 'ابتدا آپلودهای فعال را تمام کنید.' });
   try {
     await execFileAsync('/usr/bin/sudo', ['-n', '/usr/local/sbin/apk-store-update', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 });
     res.status(202).json({ ok: true, message: 'درخواست به‌روزرسانی ثبت شد.' });
