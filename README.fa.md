@@ -86,14 +86,6 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
 ```
 
-## پیش‌نمایش نصب در ترمینال
-
-برای خلوت ماندن راهنما، مراحل در سه بخش خلاصه شده‌اند: شروع و انتخاب زبان، مرور موارد نصب و واردکردن دامنه، و مشاهده نتیجه نهایی.
-
-![پیش‌نمایش ترمینال نصب APK Store - فارسی](https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-fa.svg)
-
-> تصویر، پیش‌نمایش شماتیک ترمینال است و خروجی زنده سرور نیست. گزینه Farsi در نصب‌کننده فعلی متن‌ها را فینگلیش نمایش می‌دهد؛ رابط نصب فارسی با حروف فارسی نیست.
-
 ### نصب از فایل ZIP انتشار (بدون دریافت سورس از شاخه main)
 
 ۱. از صفحه [آخرین Release](https://github.com/Mahdibr77/apk-store/releases/latest) فایل `APK-Store-<version>.zip` را دانلود کن و روی سرور در یک پوشه موقت قرار بده. این فایل شامل `install.sh`، کد برنامه و راهنماهاست.
@@ -214,6 +206,15 @@ http://YOUR_SERVER_IP/admin.html
 در نصب تازه، اولین بار که صفحه پنل را باز کنی، نام کاربری و رمز عبور مدیر را همان‌جا تعیین می‌کنی. این مرحله فقط یک‌بار نمایش داده می‌شود؛ دفعات بعد فرم ورود معمولی را می‌بینی.
 
 ## 🖼️ تصاویر
+
+### پیش‌نمایش نصب با دستور
+
+<img src="https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-fa.svg" width="100%" alt="پیش‌نمایش مراحل نصب فارسی APK Store">
+
+> این تصویر نمونه شماتیک ترمینال است؛ گزینه Farsi در نصب‌کننده فعلی متن‌ها را فینگلیش نمایش می‌دهد.
+
+
+
 
 <p align="center">
   <img src="screenshots/user.jpg" width="45%" alt="صفحه دانلود کاربران">
