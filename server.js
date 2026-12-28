@@ -649,7 +649,7 @@ async function makeBackupArchive(archivePath) {
   }
 }
 app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
-  if (backupRestoreInProgress) return res.status(409).json({ error: 'عملیات بازیابی در حال انجام است.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
   if (busy.size) return res.status(409).json({ error: 'تا پایان آپلودهای فعال صبر کن و دوباره بکاپ بگیر.' });
   const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-backup-'));
   const archive = path.join(temp, 'apk-store-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
@@ -670,7 +670,7 @@ app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
 });
 
 app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا صبر کن آپلودهای فعال تمام شوند.' });
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(contentType)) {
@@ -777,7 +777,7 @@ const backupAutomation = createBackupAutomation({
     backupAutoDB.arr.splice(0, backupAutoDB.arr.length, config);
     await backupAutoDB.save();
   },
-  isBusy: () => busy.size > 0
+  isBusy: () => busy.size > 0 || backupRestoreInProgress
 });
 function publicBackupAutomationConfig() {
   const c = backupAutoConfig;
