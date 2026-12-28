@@ -710,7 +710,8 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       if (parts[0] === 'uploads' && (parts[1] === 'partial' || parts[1] === 'media-tmp')) throw new Error('unexpected-temporary-upload');
       roots.add(parts[0]);
     }
-    if (!['data', 'uploads', '.env'].every(x => roots.has(x))) throw new Error('missing-required-content');
+    const hasSite = roots.has('data') || roots.has('.env');
+    if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('missing-required-content');
 
     const verbose = await execFileAsync('tar', ['-tvzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
     let totalExpanded = 0;
@@ -724,19 +725,24 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
 
     await fsp.mkdir(extractDir, { recursive: true });
     await execFileAsync('tar', ['-xzf', archive, '-C', extractDir, '--no-same-owner', '--no-same-permissions'], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
-    const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
-    const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
-    const envStat = await fsp.lstat(path.join(extractDir, '.env'));
-    if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !uploadsStat.isDirectory() || uploadsStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
-    const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
-    const secretMatch = envText.match(/^\s*SESSION_SECRET\s*=\s*["']?([^"'\r\n#]+)["']?\s*$/m);
-    if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
-    await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
-    await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
-    await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+    if (roots.has('data')) {
+      const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
+      const envStat = await fsp.lstat(path.join(extractDir, '.env'));
+      if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+      const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
+      const secretMatch = envText.match(/^\\s*SESSION_SECRET\\s*=\\s*[\"']?([^\"'\\r\\n#]+)[\"']?\\s*$/m);
+      if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
+      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\\n', { mode: 0o600 });
+    }
+    if (roots.has('uploads')) {
+      const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
+      if (!uploadsStat.isDirectory() || uploadsStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+      await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
+      await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+    }
 
     await fsp.mkdir(oldDir);
-    for (const name of ['data', 'uploads', '.env']) {
+    for (const name of ['data', 'uploads', '.env'].filter(name => roots.has(name))) {
       const current = path.join(ROOT, name), replacement = path.join(extractDir, name), previous = path.join(oldDir, name);
       await fsp.rename(current, previous); swapped.push({ current, previous, replacement, installed: false });
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
