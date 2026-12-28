@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without v, for example 2.1.3"
+        description: "Release version without v, for example 2.1.4"
         required: true
-        default: "2.1.3"
+        default: "2.1.4"
         type: string
   push:
     tags:
@@ -81,6 +81,13 @@ jobs:
           STAGE="release-stage"
           mkdir -p "$STAGE"
           cp -a install.sh server.js backup-automation.js icon-extract.js package.json package-lock.json env.example README.md README.fa.md public docs ops "$STAGE/"
+          cat > "$STAGE/apkstore-custom-build.json" <<EOF
+          {
+            "channelId": "apk-store-custom-site-v1",
+            "version": "$VERSION",
+            "note": "Custom APK Store release. Preserve existing data, uploads, .env and node_modules during update."
+          }
+          EOF
           cat > "$STAGE/UPGRADE-FA.txt" <<'EOF'
           APK Store - راهنمای نصب و ارتقا
 
@@ -106,6 +113,50 @@ jobs:
           cd "$STAGE"
           zip -qr "../APK-Store-$VERSION.zip" .
           cd ..
+
+      - name: Validate release ZIP structure and custom channel
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          python3 - "APK-Store-$VERSION.zip" "$VERSION" <<'PY'
+          import json, pathlib, stat, sys, zipfile
+          archive, version = sys.argv[1:]
+          required = {
+              "apkstore-custom-build.json",
+              "server.js",
+              "package.json",
+              "package-lock.json",
+              "ops/apk-store-update",
+              "public/index.html",
+          }
+          with zipfile.ZipFile(archive) as z:
+              infos = z.infolist()
+              names = {i.filename.replace("\\\\", "/").rstrip("/") for i in infos}
+              if len(infos) > 10000 or sum(i.file_size for i in infos) > 2 * 1024**3:
+                  raise SystemExit("Release ZIP exceeds safety limits")
+              missing = required - names
+              if missing:
+                  raise SystemExit("Release ZIP missing required paths: " + ", ".join(sorted(missing)))
+              for info in infos:
+                  name = info.filename.replace("\\\\", "/")
+                  parts = pathlib.PurePosixPath(name).parts
+                  mode = (info.external_attr >> 16) & 0xffff
+                  if pathlib.PurePosixPath(name).is_absolute() or ".." in parts or stat.S_ISLNK(mode):
+                      raise SystemExit("Unsafe ZIP entry: " + info.filename)
+                  if parts and parts[0] in {".env", "data", "uploads", "node_modules"}:
+                      raise SystemExit("Release ZIP must not contain live data/secrets: " + info.filename)
+              manifest = json.loads(z.read("apkstore-custom-build.json"))
+              if manifest.get("channelId") != "apk-store-custom-site-v1":
+                  raise SystemExit("Custom channel marker missing or invalid")
+              if manifest.get("version") != version:
+                  raise SystemExit("Manifest version does not match release version")
+          print("PASS: release ZIP contains required files, safe paths, and matching custom channel manifest.")
+          PY
+
+      - name: Generate SHA256 checksum
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
           sha256sum "APK-Store-$VERSION.zip" > "APK-Store-$VERSION.sha256"
           echo "RELEASE_ZIP=APK-Store-$VERSION.zip" >> "$GITHUB_ENV"
           echo "RELEASE_SHA=APK-Store-$VERSION.sha256" >> "$GITHUB_ENV"
@@ -124,8 +175,8 @@ jobs:
           body: |
             ## APK Store v${{ steps.version.outputs.version }}
 
-            Release bundle contains application source, public admin/site files, installer, dependency lockfile, and Persian/English documentation.
+            Release bundle contains application source, public admin/site files, installer, dependency lockfile, Persian/English documentation, and the custom update-channel manifest required by the in-panel updater.
 
             Excluded intentionally: live database/data, uploaded user files, .env secrets, and node_modules. Preserve these on the server and take a separate backup before upgrading.
 
-            Run the CI verification before publication. Read UPGRADE-FA.txt inside the ZIP and README.fa.md for installation and upgrade instructions.
+            The release workflow validates the ZIP structure, custom channel ID, version marker, and SHA-256 checksum before publication.
