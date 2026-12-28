@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/dev/null || true' ERR
 
-cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
+cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
 mkdir -p "$TMP/data" "$TMP/uploads"
 PORT="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
@@ -83,6 +83,13 @@ curl -fsS -c "$DEPUTY_COOKIE" -H 'Content-Type: application/json' \
   -d '{"username":"deputy","password":"deputy-pass-123"}' "$BASE/api/admin/login" >/dev/null
 code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/users")"
 [ "$code" = 403 ] || { echo "Deputy without users permission expected 403, got $code" >&2; exit 1; }
+code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/backup/automation")"
+[ "$code" = 403 ] || { echo "Deputy backup automation expected 403, got $code" >&2; exit 1; }
+curl -fsS -b "$COOKIE" "$BASE/api/admin/backup/automation" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);if(c.enabled!==false||c.intervalSeconds!==86400)process.exit(1)})'
+curl -fsS -b "$COOKIE" -X PUT -H "Content-Type: application/json" -d '{"enabled":false,"intervalSeconds":31,"includeSite":true,"includeUploads":false,"telegramEnabled":false,"remoteEnabled":false}' "$BASE/api/admin/backup/automation" >/dev/null
+curl -fsS -b "$COOKIE" "$BASE/api/admin/backup/automation" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);if(c.intervalSeconds!==31||c.includeUploads!==false)process.exit(1)})'
+code="$(status_code -b "$COOKIE" -X PUT -H "Content-Type: application/json" -d '{"telegramEnabled":true}' "$BASE/api/admin/backup/automation")"
+[ "$code" = 400 ] || { echo "Invalid Telegram config expected 400, got $code" >&2; exit 1; }
 code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/backup")"
 [ "$code" = 403 ] || { echo "Deputy backup access expected 403, got $code" >&2; exit 1; }
 
