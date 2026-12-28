@@ -70,6 +70,7 @@ code="$(status_code -H 'Content-Type: application/json' -d '{"username":"manager
 
 curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' \
   -d '{"username":"manager","password":"manager-pass-123"}' "$BASE/api/admin/login" >/dev/null
+curl -fsS -b "$COOKIE" "$BASE/api/admin/update/status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).state!=="idle")process.exit(1)})'
 curl -fsS -b "$COOKIE" "$BASE/api/admin/me" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const u=JSON.parse(s);if(u.role!=="manager")process.exit(1)})'
 
 curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' \
@@ -101,6 +102,10 @@ code="$(status_code -H "Authorization: Bearer $RECEIVE_TOKEN" -H "Content-Type: 
 printf "not an archive" > "$TMP/invalid-receiver.tar.gz"
 code="$(status_code -H "Authorization: Bearer $RECEIVE_TOKEN" -H "Content-Type: application/gzip" --data-binary @"$TMP/invalid-receiver.tar.gz" "$BASE/api/backup/receive")"
 [ "$code" = 400 ] || { echo "Invalid received archive expected 400, got $code" >&2; exit 1; }
+code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/update/status")"
+[ "$code" = 403 ] || { echo "Deputy updater status expected 403, got $code" >&2; exit 1; }
+code="$(status_code -b "$DEPUTY_COOKIE" -X POST "$BASE/api/admin/update")"
+[ "$code" = 403 ] || { echo "Deputy updater start expected 403, got $code" >&2; exit 1; }
 code="$(status_code -b "$DEPUTY_COOKIE" "$BASE/api/admin/backup")"
 [ "$code" = 403 ] || { echo "Deputy backup access expected 403, got $code" >&2; exit 1; }
 
