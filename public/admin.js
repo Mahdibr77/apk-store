@@ -28,6 +28,7 @@
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';
+    if (me.role === 'manager') loadBackupAutomation();
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
     $('bannersPanel').hidden = !can('ads');
@@ -97,6 +98,58 @@
         setTimeout(function () { window.location.reload(); }, 6000);
       })
       .catch(function (e) { $('backupMsg').className = 'msg err'; $('backupMsg').textContent = e.message; b.disabled = false; });
+  };
+
+  // ---------- بکاپ زمان‌بندی‌شده و انتقال ----------
+  var backupStatusTimer = null;
+  function paintBackupStatus(st) {
+    if (!st) return;
+    var names = { idle: 'آماده', running: 'در حال اجرا', success: 'موفق', error: 'ناموفق' };
+    var line = (names[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    if (st.nextRunAt) line += ' · اجرای بعدی: ' + new Date(st.nextRunAt).toLocaleString();
+    $('backupAutoStatus').textContent = line;
+    $('backupAutoProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
+  }
+  function pollBackupStatus() {
+    if (!me || me.role !== 'manager' || !$('backupPanel') || $('backupPanel').hidden) return;
+    api('GET', '/api/admin/backup/automation/status').then(paintBackupStatus).catch(function () {});
+  }
+  function loadBackupAutomation() {
+    api('GET', '/api/admin/backup/automation').then(function (c) {
+      $('backupAutoEnabled').checked = !!c.enabled;
+      $('backupInterval').value = c.intervalSeconds || 86400;
+      $('backupIncludeSite').checked = c.includeSite !== false;
+      $('backupIncludeUploads').checked = c.includeUploads !== false;
+      $('backupTelegramEnabled').checked = !!c.telegramEnabled;
+      $('backupRemoteEnabled').checked = !!c.remoteEnabled;
+      $('backupRemoteUrl').value = c.remoteUrl || '';
+      $('backupTelegramToken').placeholder = c.telegramConfigured ? 'توکن ثبت شده است؛ برای حفظ آن خالی بگذار' : 'توکن ربات تلگرام';
+      $('backupRemoteToken').placeholder = c.remoteConfigured ? 'کلید ثبت شده است؛ برای حفظ آن خالی بگذار' : 'کلید مشترک حداقل ۲۴ کاراکتر';
+      $('backupAutoMsg').textContent = '';
+      pollBackupStatus();
+      if (!backupStatusTimer) backupStatusTimer = setInterval(pollBackupStatus, 1500);
+    }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; });
+  }
+  $('backupAutoSave').onclick = function () {
+    var body = { enabled: $('backupAutoEnabled').checked, intervalSeconds: Number($('backupInterval').value),
+      includeSite: $('backupIncludeSite').checked, includeUploads: $('backupIncludeUploads').checked,
+      telegramEnabled: $('backupTelegramEnabled').checked, remoteEnabled: $('backupRemoteEnabled').checked,
+      remoteUrl: $('backupRemoteUrl').value.trim() };
+    var tg = $('backupTelegramToken').value.trim(), chat = $('backupTelegramChatId').value.trim(), rt = $('backupRemoteToken').value.trim();
+    if (tg) body.telegramToken = tg; if (chat) body.telegramChatId = chat; if (rt) body.remoteToken = rt;
+    var b = $('backupAutoSave'); b.disabled = true;
+    api('PUT', '/api/admin/backup/automation', body).then(function () {
+      $('backupTelegramToken').value = ''; $('backupTelegramChatId').value = ''; $('backupRemoteToken').value = '';
+      $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; loadBackupAutomation();
+    }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; })
+      .finally(function () { b.disabled = false; });
+  };
+  $('backupAutoRun').onclick = function () {
+    var b = $('backupAutoRun'); b.disabled = true;
+    api('POST', '/api/admin/backup/automation/run', {}).then(function () {
+      $('backupAutoMsg').className = 'msg'; $('backupAutoMsg').textContent = 'عملیات بکاپ شروع شد؛ وضعیت و پیشرفت به‌صورت زنده به‌روزرسانی می‌شود.'; pollBackupStatus();
+    }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; })
+      .finally(function () { b.disabled = false; });
   };
 
   // ---------- مدیریت آپلودها: همزمان، قابل توقف/ادامه، و ادامه‌ی خودکار بعد از قطع اتصال ----------
