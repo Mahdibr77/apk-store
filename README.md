@@ -85,6 +85,14 @@ For production systems, you can pin the installer to a release tag instead of tr
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
 ```
 
+## Installer terminal preview
+
+To keep the guide concise, the flow is grouped into three parts: starting the installer and choosing a language, reviewing components and entering the domain, and checking the completion output.
+
+![APK Store installer terminal preview - English](docs/screenshots/install-en.svg)
+
+> This is an illustrative terminal preview, not a live server screenshot. The current Farsi option displays Finglish (Persian transliterated into Latin characters), not Persian script.
+
 ### Install from a release ZIP (without fetching source from main)
 
 1. Download the `APK-Store-<version>.zip` asset from the [latest GitHub Release](https://github.com/Mahdibr77/apk-store/releases/latest) and place it on your server in a temporary directory. The archive includes `install.sh`, the application source, and the installation guides.
