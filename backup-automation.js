@@ -35,7 +35,8 @@ function normalizeConfig(input, previous) {
   const chatId = String(src.telegramChatId === undefined ? old.telegramChatId || '' : src.telegramChatId).trim().slice(0, 100);
   const remoteToken = String(src.remoteToken === undefined ? old.remoteToken || '' : src.remoteToken).trim().slice(0, 300);
   if ((token && !chatId) || (!token && chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID را هر دو وارد کن.' };
-  if (remoteUrl && !remoteToken) return { error: 'برای انتقال مستقیم، کلید دسترسی مقصد الزامی است.' };
+  if (src.remoteEnabled === true && (!remoteUrl || !remoteToken)) return { error: 'برای انتقال مستقیم، آدرس HTTPS و کلید دسترسی مقصد الزامی است.' };
+  if (src.telegramEnabled === true && (!token || !chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID الزامی است.' };
   return {
     data: {
       enabled: src.enabled === undefined ? !!old.enabled : src.enabled === true,
