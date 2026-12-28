@@ -24,6 +24,7 @@ nginx_end = source.index("\n}\n", nginx_start) + 3
 nginx_setup = source[nginx_start:nginx_end]
 assert 'rm -f "$NGINX_DIR/sites-enabled/default"' not in nginx_setup, "installer must preserve the existing nginx default site"
 assert "default_server" not in nginx_setup, "installer must not claim the global default listener"
+assert "listen 80;" in nginx_setup and "listen [::]:80;" in nginx_setup, "installer must use non-default HTTP listeners"
 assert 'hostname -I' in nginx_setup, "IP-based installs must use the server IP as an explicit server_name"
 
 # Complete ZIP packages should use their bundled uninstall.sh before attempting a network fetch.
