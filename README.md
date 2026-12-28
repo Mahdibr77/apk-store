@@ -85,14 +85,6 @@ For production systems, you can pin the installer to a release tag instead of tr
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
 ```
 
-## Installer terminal preview
-
-To keep the guide concise, the flow is grouped into three parts: starting the installer and choosing a language, reviewing components and entering the domain, and checking the completion output.
-
-![APK Store installer terminal preview - English](https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-en.svg)
-
-> This is an illustrative terminal preview, not a live server screenshot. The current Farsi option displays Finglish (Persian transliterated into Latin characters), not Persian script.
-
 ### Install from a release ZIP (without fetching source from main)
 
 1. Download the `APK-Store-<version>.zip` asset from the [latest GitHub Release](https://github.com/Mahdibr77/apk-store/releases/latest) and place it on your server in a temporary directory. The archive includes `install.sh`, the application source, and the installation guides.
@@ -205,6 +197,15 @@ http://YOUR_SERVER_IP/admin.html
 On a fresh installation, create the manager username and password directly on this page. This setup screen is available only once; later visits show the normal sign-in form.
 
 ## 🖼️ Screenshots
+
+### Command-line installation preview
+
+<img src="https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-en.svg" width="100%" alt="APK Store English command-line installer preview">
+
+> This is an illustrative terminal preview. The current Farsi installer option uses Finglish rather than Persian script.
+
+
+
 
 <p align="center">
   <img src="screenshots/user.jpg" width="45%" alt="Public download site">
