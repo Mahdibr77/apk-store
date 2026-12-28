@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 
 To keep the guide concise, the flow is grouped into three parts: starting the installer and choosing a language, reviewing components and entering the domain, and checking the completion output.
 
-![APK Store installer terminal preview - English](docs/screenshots/install-en.svg)
+![APK Store installer terminal preview - English](https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-en.svg)
 
 > This is an illustrative terminal preview, not a live server screenshot. The current Farsi option displays Finglish (Persian transliterated into Latin characters), not Persian script.
 
