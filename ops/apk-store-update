@@ -14,6 +14,7 @@ PHASE=starting
 write_status() {
   local state="$1" message="$2" version="${3:-}"
   mkdir -p "$STATE"
+  chmod 0755 "$STATE"
   python3 - "$STATUS" "$state" "$message" "$version" "$PHASE" <<'PY'
 import json, os, sys, tempfile, datetime
 path, state, message, version, phase = sys.argv[1:]
