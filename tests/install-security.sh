@@ -18,5 +18,20 @@ fresh_env = write_env.split('cat >"$DIR/.env" <<EOF', 1)[1].split("\nEOF", 1)[0]
 assert not any(line.startswith("HOST=") for line in fresh_env.splitlines()), "fresh .env must not write HOST"
 assert "PORT=$PORT" in write_env, "PORT must remain configured"
 assert "SESSION_SECRET=" in write_env, "SESSION_SECRET must remain configured"
-print("PASS: installer removes legacy HOST and does not create HOST in new .env files.")
+# Nginx setup must not remove or take over the distro default virtual host.
+nginx_start = source.index("setup_nginx() {")
+nginx_end = source.index("\n}\n", nginx_start) + 3
+nginx_setup = source[nginx_start:nginx_end]
+assert 'rm -f "$NGINX_DIR/sites-enabled/default"' not in nginx_setup, "installer must preserve the existing nginx default site"
+assert "default_server" not in nginx_setup, "installer must not claim the global default listener"
+assert 'hostname -I' in nginx_setup, "IP-based installs must use the server IP as an explicit server_name"
+
+# Complete ZIP packages should use their bundled uninstall.sh before attempting a network fetch.
+action_start = source.index("choose_action() {")
+action_end = source.index("\n}\n", action_start) + 3
+choose_action = source[action_start:action_end]
+assert 'local_uninstall="$(dirname "${BASH_SOURCE[0]}")/uninstall.sh"' in choose_action
+assert choose_action.index('if [ -f "$local_uninstall" ]') < choose_action.index('curl -fsSL'), "local ZIP uninstall script must be preferred"
+
+print("PASS: installer env validation, nginx site preservation, and ZIP-local uninstall selection.")
 PY
