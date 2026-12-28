@@ -53,6 +53,7 @@ jobs:
       - name: Run installer and updater security tests
         run: |
           bash tests/install-security.sh
+          bash tests/updater-version.sh
           bash -n ops/apk-store-update
 
       - name: Install production dependencies
@@ -127,6 +128,7 @@ jobs:
               "package.json",
               "package-lock.json",
               "ops/apk-store-update",
+              "ops/apk-store-version.py",
               "public/index.html",
           }
           with zipfile.ZipFile(archive) as z:
