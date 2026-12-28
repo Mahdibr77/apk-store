@@ -44,6 +44,8 @@ say "Removing application files, account data and configuration..."
 rm -rf -- "$DIR"
 rm -f -- "$CONF" "$LOG" "$APT_STAMP"
 rm -rf -- "$STATE"
+rm -f /usr/local/sbin/apk-store-update /etc/sudoers.d/apk-store-updater
+rm -rf /var/lib/apk-store-updater
 if [ "${TEST_MODE:-0}" != 1 ] && id "$RUN_USER" >/dev/null 2>&1; then userdel "$RUN_USER" >/dev/null 2>&1 || true; fi
 if [ "$MODE" = full ]; then
   packages=()
