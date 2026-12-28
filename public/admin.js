@@ -11,6 +11,25 @@
   var me = null, resumeTarget = null, udMode = null, edApp = null, pdApp = null;
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
 
+  // پیام شناور و واضح برای نتیجه عملیات ذخیره‌سازی
+  var saveToastTimer = null;
+  function saveToast(message, ok) {
+    var box = document.getElementById('saveToast');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'saveToast';
+      box.className = 'save-toast';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+      document.body.appendChild(box);
+    }
+    box.className = 'save-toast ' + (ok ? 'success' : 'failure');
+    box.textContent = (ok ? '✓  ' : '!  ') + message;
+    box.classList.add('show');
+    if (saveToastTimer) clearTimeout(saveToastTimer);
+    saveToastTimer = setTimeout(function () { box.classList.remove('show'); }, 4200);
+  }
+
   function api(method, url, body) {
     return fetch(url, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' })
       .then(function (r) {
@@ -128,7 +147,7 @@
       $('backupAutoMsg').textContent = '';
       pollBackupStatus();
       if (!backupStatusTimer) backupStatusTimer = setInterval(pollBackupStatus, 1500);
-    }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; });
+    }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; saveToast('ذخیره تنظیمات بکاپ انجام نشد: ' + e.message, false); });
   }
   $('backupAutoSave').onclick = function () {
     var body = { enabled: $('backupAutoEnabled').checked, intervalSeconds: Number($('backupInterval').value),
@@ -140,7 +159,7 @@
     var b = $('backupAutoSave'); b.disabled = true;
     api('PUT', '/api/admin/backup/automation', body).then(function () {
       $('backupTelegramToken').value = ''; $('backupTelegramChatId').value = ''; $('backupRemoteToken').value = '';
-      $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; loadBackupAutomation();
+      $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; saveToast('تنظیمات بکاپ با موفقیت ذخیره شد.', true); loadBackupAutomation();
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; })
       .finally(function () { b.disabled = false; });
   };
@@ -637,7 +656,7 @@
     edMsgSet(''); edSaving = true; syncEd();
     var app = edApp;
     api('PUT', '/api/admin/apps/' + app.id, { name: name, version: $('edVer').value.trim(), desc: $('edDesc').value })
-      .then(function () { edSaving = false; if (edApp === app && $('ed').open) $('ed').close(); loadApps(); })
+      .then(function () { edSaving = false; saveToast('اطلاعات فایل با موفقیت ذخیره شد.', true); if (edApp === app && $('ed').open) $('ed').close(); loadApps(); })
       .catch(function (e) { edSaving = false; edMsgSet(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message); syncEd(); });
   }
 
@@ -1013,8 +1032,8 @@
 
   $('saveSettings').onclick = function () {
     var b = $('saveSettings'); b.disabled = true; $('settingsMsg').className = 'msg'; $('settingsMsg').textContent = 'در حال ذخیره...';
-    api('PUT', '/api/admin/settings', readSettingsForm()).then(function (s) { fillSettingsForm(s); $('settingsMsg').className = 'msg ok'; $('settingsMsg').textContent = 'تنظیمات با موفقیت ذخیره شد.'; })
-      .catch(function (e) { $('settingsMsg').className = 'msg err'; $('settingsMsg').textContent = e.message; })
+    api('PUT', '/api/admin/settings', readSettingsForm()).then(function (s) { fillSettingsForm(s); $('settingsMsg').className = 'msg ok'; $('settingsMsg').textContent = 'تنظیمات با موفقیت ذخیره شد.'; saveToast('تنظیمات سایت با موفقیت ذخیره شد.', true); })
+      .catch(function (e) { $('settingsMsg').className = 'msg err'; $('settingsMsg').textContent = e.message; saveToast('ذخیره تنظیمات ناموفق بود: ' + e.message, false); })
       .finally(function () { b.disabled = false; });
   };
   $('resetSettings').onclick = function () {
@@ -1135,8 +1154,8 @@
     if (v.startAt && v.endAt && v.endAt <= v.startAt) { $('bdMsg').textContent = 'تاریخ پایان باید بعد از تاریخ شروع باشد.'; return; }
     bdSaving = true; $('bdSave').disabled = true; $('bdMsg').textContent = '';
     (bdEdit ? api('PUT', '/api/admin/banners/' + bdEdit.id, v) : api('POST', '/api/admin/banners', v))
-      .then(function () { $('bd').close(); loadBanners(); })
-      .catch(function (e) { $('bdMsg').textContent = e.message; })
+      .then(function () { saveToast(bdEdit ? 'تغییرات تبلیغ ذخیره شد.' : 'تبلیغ جدید ذخیره شد.', true); $('bd').close(); loadBanners(); })
+      .catch(function (e) { $('bdMsg').textContent = e.message; saveToast('ذخیره تبلیغ ناموفق بود: ' + e.message, false); })
       .finally(function () { bdSaving = false; $('bdSave').disabled = false; });
   };
 
@@ -1175,7 +1194,7 @@
   $('pdSave').onclick = function () {
     var v = $('pdPw').value;
     if (v.length < 4) { $('pdMsg').textContent = 'رمز باید حداقل ۴ کاراکتر باشد.'; return; }
-    api('PUT', '/api/admin/apps/' + pdApp.id + '/password', { password: v }).then(function () { $('pd').close(); loadApps(); }).catch(function (e) { $('pdMsg').textContent = e.message; });
+    api('PUT', '/api/admin/apps/' + pdApp.id + '/password', { password: v }).then(function () { saveToast('رمز دانلود با موفقیت ذخیره شد.', true); $('pd').close(); loadApps(); }).catch(function (e) { $('pdMsg').textContent = e.message; saveToast('ذخیره رمز دانلود ناموفق بود: ' + e.message, false); });
   };
   $('pdRemove').onclick = function () {
     if (!confirm('رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.')) return;
