@@ -30,6 +30,6 @@ with tarfile.open(root/"backup.tar.gz","r:gz") as archive:
 assert "./sample.bin" in names, names
 assert not any(name == "./uploads" or name.startswith("./uploads/") for name in names), names
 assert not any(name == "./node_modules" or name.startswith("./node_modules/") for name in names), names
-assert not list(root.glob(".backup.tar.gz.*.tmp")), list(root.iterdir())
+assert not list(root.parent.glob(".backup.tar.gz.*.tmp")), list(root.parent.iterdir())
 print("PASS: atomic backup, full uploads/node_modules exclusion, gzip integrity, and progress")
 PY
