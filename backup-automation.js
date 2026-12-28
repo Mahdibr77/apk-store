@@ -173,10 +173,10 @@ function createBackupAutomation(options) {
     if (timer.unref) timer.unref();
   }
 
-  function update(input) {
+  async function update(input) {
     const normalized = normalizeConfig(input, getConfig());
     if (normalized.error) return normalized;
-    setConfig(normalized.data);
+    await setConfig(normalized.data);
     schedule();
     return { data: normalized.data };
   }
