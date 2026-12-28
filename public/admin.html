@@ -75,6 +75,29 @@
       <div id="backupFileInfo" class="meta mt">فایل بکاپ انتخاب نشده است.</div>
       <p class="meta">بکاپ شامل پوشه‌های data و uploads و فایل .env است. آپلودهای نیمه‌تمام و نشست‌های ورود منتقل نمی‌شوند. بازیابی، اطلاعات فعلی را با اطلاعات بکاپ جایگزین می‌کند و برنامه را خودکار راه‌اندازی مجدد می‌کند.</p>
       <div id="backupMsg" class="msg" role="status"></div>
+      <hr>
+      <h3>بکاپ خودکار و انتقال خارج از سرور</h3>
+      <p class="muted">زمان‌بندی با دقت ثانیه، ارسال فایل بکاپ به ربات تلگرام یا انتقال مستقیم HTTPS به سرور مقصد.</p>
+      <div class="settings-grid">
+        <label class="setting-field"><span>فعال‌سازی بکاپ زمان‌بندی‌شده</span><input id="backupAutoEnabled" type="checkbox"></label>
+        <label class="setting-field"><span>فاصله اجرا (ثانیه)</span><input id="backupInterval" type="number" min="30" max="2592000" step="1" value="86400"></label>
+        <label class="setting-field"><span><input id="backupIncludeSite" type="checkbox" checked> اطلاعات و تنظیمات سایت + فایل env</span></label>
+        <label class="setting-field"><span><input id="backupIncludeUploads" type="checkbox" checked> فایل‌های آپلودی سایت</span></label>
+        <label class="setting-field"><span><input id="backupTelegramEnabled" type="checkbox"> ارسال بکاپ به تلگرام</span></label>
+        <label class="setting-field"><span>Telegram Bot Token</span><input id="backupTelegramToken" type="password" autocomplete="new-password" placeholder="برای حفظ توکن فعلی خالی بگذار"></label>
+        <label class="setting-field"><span>Telegram Chat ID</span><input id="backupTelegramChatId" type="text" placeholder="مثلاً شناسه عددی چت"></label>
+        <label class="setting-field"><span><input id="backupRemoteEnabled" type="checkbox"> انتقال مستقیم به سرور دیگر</span></label>
+        <label class="setting-field"><span>آدرس HTTPS دریافت بکاپ مقصد</span><input id="backupRemoteUrl" type="url" placeholder="https://destination.example/api/backup/receive"></label>
+        <label class="setting-field"><span>کلید مشترک مقصد (حداقل ۲۴ کاراکتر)</span><input id="backupRemoteToken" type="password" autocomplete="new-password" placeholder="برای حفظ کلید فعلی خالی بگذار"></label>
+      </div>
+      <div class="acts wrap2 mt">
+        <button id="backupAutoSave" class="btn" type="button">ذخیره تنظیمات بکاپ</button>
+        <button id="backupAutoRun" class="btn sec" type="button">اجرای بکاپ همین الان</button>
+      </div>
+      <div id="backupAutoStatus" class="meta mt" role="status">وضعیت بکاپ خودکار هنوز دریافت نشده است.</div>
+      <div class="prog"><i id="backupAutoProgress" style="width:0%"></i></div>
+      <p class="meta">محدودیت: ارسال تلگرام از طریق Bot API انجام می‌شود و برای هر فایل حداکثر ۵۰ مگابایت پشتیبانی می‌شود. این قابلیت تاریخچه پیام‌های قبلی تلگرام را استخراج نمی‌کند؛ فقط فایل بکاپ سایت را ارسال می‌کند. برای دریافت روی سرور مقصد، همین کلید را در تنظیمات بکاپ آن سرور نیز ثبت کن.</p>
+      <div id="backupAutoMsg" class="msg" role="status"></div>
     </section>
 
     <section class="panel" id="bannersPanel" hidden>
