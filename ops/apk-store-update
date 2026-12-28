@@ -17,7 +17,8 @@ write_status() {
   python3 - "$STATUS" "$state" "$message" "$version" "$PHASE" <<'PY'
 import json, os, sys, tempfile, datetime
 path, state, message, version, phase = sys.argv[1:]
-obj={"state":state,"message":message,"version":version,"phase":phase,
+progress={"starting":0,"checking":5,"downloading":20,"validating":35,"backup":50,"installing":70,"restarting":88,"healthcheck":95,"complete":100,"failed":0}.get(phase,0)
+obj={"state":state,"message":message,"version":version,"phase":phase,"progress":progress,
      "updatedAt":datetime.datetime.now(datetime.timezone.utc).isoformat()}
 fd,tmp=tempfile.mkstemp(prefix=".status-",dir=os.path.dirname(path))
 with os.fdopen(fd,"w",encoding="utf-8") as f:
