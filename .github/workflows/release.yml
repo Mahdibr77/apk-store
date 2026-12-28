@@ -93,8 +93,8 @@ jobs:
           lock["version"] = version
           if isinstance(lock.get("packages"), dict) and isinstance(lock["packages"].get(""), dict):
               lock["packages"][""]["version"] = version
-          package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-          lock_path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          lock_path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
           # Validate the exact staged payload before creating the release ZIP.
           test -s "$STAGE/package.json"
