@@ -90,7 +90,7 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 
 برای خلوت ماندن راهنما، مراحل در سه بخش خلاصه شده‌اند: شروع و انتخاب زبان، مرور موارد نصب و واردکردن دامنه، و مشاهده نتیجه نهایی.
 
-![پیش‌نمایش ترمینال نصب APK Store - فارسی](docs/screenshots/install-fa.svg)
+![پیش‌نمایش ترمینال نصب APK Store - فارسی](https://raw.githubusercontent.com/Mahdibr77/apk-store/main/docs/screenshots/install-fa.svg)
 
 > تصویر، پیش‌نمایش شماتیک ترمینال است و خروجی زنده سرور نیست. گزینه Farsi در نصب‌کننده فعلی متن‌ها را فینگلیش نمایش می‌دهد؛ رابط نصب فارسی با حروف فارسی نیست.
 
