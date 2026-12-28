@@ -578,7 +578,8 @@ app.use(express.json({ limit: '50kb' }));
 app.post('/api/backup/receive', async (req, res) => {
   if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
   const expected = String(backupAutoConfig.remoteToken || '');
-  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const authHeader = String(req.headers.authorization || '');
+  const supplied = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
   const a = Buffer.from(expected), b = Buffer.from(supplied);
   if (a.length < 24 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.sendStatus(401);
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -746,8 +747,10 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       const envStat = await fsp.lstat(path.join(extractDir, '.env'));
       if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
       const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
-      const secretMatch = envText.match(/^\\s*SESSION_SECRET\\s*=\\s*[\"']?([^\"'\\r\\n#]+)[\"']?\\s*$/m);
-      if (!secretMatch || secretMatch[1].trim().length < 24) throw new Error('invalid-backup-env');
+      const secretLine = envText.split('\n').find(line => line.trim().startsWith('SESSION_SECRET='));
+      let secretValue = secretLine ? secretLine.slice(secretLine.indexOf('=') + 1).trim() : '';
+      if ((secretValue.startsWith('"') && secretValue.endsWith('"')) || (secretValue.startsWith("'") && secretValue.endsWith("'"))) secretValue = secretValue.slice(1, -1);
+      if (secretValue.length < 24) throw new Error('invalid-backup-env');
       await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
     }
     if (roots.has('uploads')) {
