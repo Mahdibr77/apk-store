@@ -6,7 +6,7 @@ on:
       version:
         description: "Release version without v, for example 2.1.4"
         required: true
-        default: "2.1.6"
+        default: "2.1.7"
         type: string
   push:
     tags:
@@ -96,6 +96,20 @@ jobs:
           package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           lock_path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
           PY
+          # Validate the exact staged payload before creating the release ZIP.
+          test -s "$STAGE/package.json"
+          test -s "$STAGE/package-lock.json"
+          node - "$STAGE/package.json" "$STAGE/package-lock.json" "$VERSION" <<'NODE'
+          const fs = require('node:fs');
+          const [pkgPath, lockPath, version] = process.argv.slice(2);
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+          const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+          if (pkg.version !== version || lock.version !== version || lock.packages?.['']?.version !== version) {
+            throw new Error('package.json and package-lock.json versions do not match release version');
+          }
+          NODE
+          (cd "$STAGE" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+          rm -rf "$STAGE/node_modules"
           cat > "$STAGE/apkstore-custom-build.json" <<EOF
           {
             "channelId": "apk-store-custom-site-v1",
@@ -166,6 +180,12 @@ jobs:
                   raise SystemExit("Custom channel marker missing or invalid")
               if manifest.get("version") != version:
                   raise SystemExit("Manifest version does not match release version")
+              package = json.loads(z.read("package.json"))
+              lock = json.loads(z.read("package-lock.json"))
+              if package.get("version") != version or lock.get("version") != version:
+                  raise SystemExit("ZIP package/lock versions do not match release version")
+              if lock.get("packages", {}).get("", {}).get("version") != version:
+                  raise SystemExit("ZIP root lockfile package version does not match release version")
           print("PASS: release ZIP contains required files, safe paths, and matching custom channel manifest.")
           PY
 
