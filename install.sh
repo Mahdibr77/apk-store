@@ -255,7 +255,7 @@ fix_permissions() {
   [ -f "$DIR/ops/apk-store-update" ] || die "$(t "Updater worker is missing from this release." "Updater dar in release mojood nist.")"
   install -d -o root -g root -m 0755 /usr/local/sbin /etc/sudoers.d
   install -o root -g root -m 0755 "$DIR/ops/apk-store-update" /usr/local/sbin/apk-store-update
-  printf '%s\\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' > /etc/sudoers.d/apk-store-updater
+  printf '%s\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' > /etc/sudoers.d/apk-store-updater
   chmod 0440 /etc/sudoers.d/apk-store-updater
   visudo -cf /etc/sudoers.d/apk-store-updater >/dev/null || die "Invalid updater sudoers configuration."
   local p="$DIR"
