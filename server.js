@@ -610,6 +610,13 @@ app.post('/api/backup/receive', async (req, res) => {
     const hasSite = roots.has('data') || roots.has('.env');
     if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('invalid-archive-content');
     await fsp.rename(temp, target);
+    // Keep only the newest successfully received remote backup; never delete an in-progress .part file.
+    const previousBackups = await fsp.readdir(dir, { withFileTypes: true });
+    await Promise.all(previousBackups
+      .filter(entry => entry.isFile() && !entry.name.startsWith('.') && entry.name !== path.basename(target))
+      .map(entry => fsp.rm(path.join(dir, entry.name), { force: true }).catch(error => {
+        console.error('old remote backup cleanup failed:', error.message);
+      })));
     res.status(201).json({ ok: true, filename: path.basename(target), size: bytes });
   } catch (error) {
     await fsp.rm(temp, { force: true }).catch(() => {});

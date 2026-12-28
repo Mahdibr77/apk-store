@@ -67,7 +67,37 @@ PY
   then fail "اطلاعات نسخه یا فایل‌های انتشار معتبر نیستند."; fi
   mapfile -t A < "$TMP/assets.txt"
   TARGET_VERSION="${A[0]}"; ZIP_URL="${A[1]}"; SHA_URL="${A[2]}"
-  PHASE=downloading; write_status running "در حال دریافت نسخه $TARGET_VERSION..." "$TARGET_VERSION"
+  CURRENT_VERSION="$(python3 - "$DIR" <<'PY'
+import json, pathlib, re, sys
+root=pathlib.Path(sys.argv[1])
+channel="apk-store-custom-site-v1"
+manifest=root/"apkstore-custom-build.json"
+package=root/"package.json"
+version=""
+try:
+    data=json.loads(manifest.read_text(encoding="utf-8"))
+    if data.get("channelId")==channel: version=str(data.get("version","")).strip()
+except Exception: pass
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version):
+    try: version=str(json.loads(package.read_text(encoding="utf-8")).get("version","")).strip()
+    except Exception: version=""
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version): version=""
+print(version)
+PY
+)"
+  if [ -n "$CURRENT_VERSION" ]; then
+    VERSION_ORDER="$(python3 "$DIR/ops/apk-store-version.py" "$CURRENT_VERSION" "$TARGET_VERSION" 2>/dev/null || echo unknown)"
+    if [ "$VERSION_ORDER" = "0" ]; then
+      PHASE=complete; write_status up-to-date "نسخه فعلی شما آخرین نسخه است؛ نیازی به به‌روزرسانی نیست." "$CURRENT_VERSION"
+      exit 0
+    elif [ "$VERSION_ORDER" = "1" ]; then
+      PHASE=complete; write_status up-to-date "نسخه نصب‌شده از آخرین انتشار جدیدتر است؛ نیازی به نصب نیست." "$CURRENT_VERSION"
+      exit 0
+    elif [ "$VERSION_ORDER" != "-1" ]; then
+      fail "مقایسه نسخه نصب‌شده با نسخه انتشار ممکن نشد."
+    fi
+  fi
+  PHASE=downloading; write_status running "نسخه جدید $TARGET_VERSION پیدا شد؛ در حال دریافت..." "$TARGET_VERSION"
   curl --fail --silent --show-error --location --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود بسته ناموفق بود."
   curl --fail --silent --show-error --location --max-time 60 "$SHA_URL" -o "$TMP/release.sha256" || fail "دریافت امضای هش ناموفق بود."
   EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/release.sha256")"
@@ -75,14 +105,14 @@ PY
   printf '%s  %s\n' "$EXPECTED" "$TMP/release.zip" | sha256sum -c - >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
   PHASE=validating; write_status running "در حال اعتبارسنجی محتویات بسته..." "$TARGET_VERSION"
   mkdir "$TMP/package"
-  if ! python3 - "$TMP/release.zip" "$TMP/package" <<'PY'
-import zipfile,sys,os,stat
-archive,dest=sys.argv[1:]
+  if ! python3 - "$TMP/release.zip" "$TMP/package" "$TARGET_VERSION" <<'PY'
+import zipfile,sys,os,stat,json,pathlib
+archive,dest,version=sys.argv[1:]
 with zipfile.ZipFile(archive) as z:
     infos=z.infolist()
     if len(infos)>10000 or sum(i.file_size for i in infos)>2*1024**3: raise SystemExit("Archive too large")
     for i in infos:
-        name=i.filename.replace("\\\\","/")
+        name=i.filename.replace("\\","/")
         from pathlib import PurePosixPath
         p=PurePosixPath(name)
         parts=p.parts
@@ -92,14 +122,22 @@ with zipfile.ZipFile(archive) as z:
         if parts[0] in (".env","data","uploads","node_modules"):
             raise SystemExit("Archive contains live data or secrets")
     z.extractall(dest)
+manifest=pathlib.Path(dest)/"apkstore-custom-build.json"
+if not manifest.is_file(): raise SystemExit("Missing custom build manifest")
+data=json.loads(manifest.read_text(encoding="utf-8"))
+if data.get("channelId")!="apk-store-custom-site-v1" or data.get("version")!=version:
+    raise SystemExit("Custom channel/version mismatch")
 PY
-  then fail "ساختار یا مسیرهای بسته انتشار ایمن نیستند."; fi
+  then fail "ساختار، کانال سفارشی یا نسخه بسته انتشار معتبر نیست."; fi
   [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
   PHASE=backup; write_status running "در حال تهیه بکاپ مستقل پیش از نصب..." "$TARGET_VERSION"
   BACKUP="/var/backups/apk-store/pre-update-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
   mkdir -p "$(dirname "$BACKUP")"
   tar -C "$DIR" -czf "$BACKUP" --exclude='./node_modules' --exclude='./uploads/partial' --exclude='./uploads/media-tmp' .
   chmod 600 "$BACKUP"
+  tar -tzf "$BACKUP" >/dev/null || fail "اعتبارسنجی بکاپ پیش از نصب ناموفق بود."
+  # Keep the newly verified pre-update snapshot and remove older updater snapshots.
+  find "$(dirname "$BACKUP")" -maxdepth 1 -type f -name 'pre-update-*.tar.gz' ! -name "$(basename "$BACKUP")" -delete
   tar -C "$DIR" -cf "$TMP/old-code.tar" --exclude='./data' --exclude='./uploads' --exclude='./.env' --exclude='./node_modules' .
   PHASE=installing; write_status running "در حال نصب فایل‌ها و وابستگی‌ها..." "$TARGET_VERSION"
   tar -C "$TMP/package" -cf - . | tar -C "$DIR" --no-same-owner -xf -
@@ -120,6 +158,8 @@ PY
   done
   if [ "$OK" -ne 1 ]; then restore_old_code; fail "بررسی سلامت ناموفق بود؛ نسخه قبلی بازیابی شد. بکاپ: $BACKUP"; fi
   PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب شد." "$TARGET_VERSION"
+  # Retain only the latest verified pre-update backup to prevent disk growth.
+  find /var/backups/apk-store -maxdepth 1 -type f -name 'pre-update-*.tar.gz' ! -name "$(basename "$BACKUP")" -delete
 }
 case "${1:-}" in
   --start) systemd-run --quiet --collect --unit=apk-store-updater --property=Type=oneshot /usr/local/sbin/apk-store-update --worker ;;

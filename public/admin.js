@@ -87,7 +87,7 @@
   // ---------- به‌روزرسانی نسخه برنامه ----------
   var updaterTimer = null;
   function paintUpdaterStatus(st) {
-    var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', failed: 'ناموفق' };
+    var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', 'up-to-date': 'به‌روز', failed: 'ناموفق' };
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
     $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
     $('updateProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
@@ -104,7 +104,7 @@
     if (!updaterTimer) updaterTimer = setInterval(pollUpdaterStatus, 2000);
   }
   $('updateStart').onclick = function () {
-    if (!confirm('ابتدا بکاپ گرفته می‌شود و سپس آخرین نسخه پایدار نصب خواهد شد. ادامه می‌دهید؟')) return;
+    if (!confirm('ابتدا نسخه فعلی با آخرین انتشار پایدار مقایسه می‌شود. فقط اگر نسخه جدیدتری وجود داشته باشد، بکاپ گرفته و نصب می‌شود. ادامه می‌دهید؟')) return;
     $('updateStart').disabled = true;
     $('updateStatus').textContent = 'در حال ثبت درخواست…';
     api('POST', '/api/admin/update').then(function (r) {
