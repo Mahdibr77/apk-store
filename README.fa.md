@@ -86,6 +86,30 @@ curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
 ```
 
+### نصب از فایل ZIP انتشار (بدون دریافت سورس از شاخه main)
+
+۱. از صفحه [آخرین Release](https://github.com/Mahdibr77/apk-store/releases/latest) فایل `APK-Store-<version>.zip` را دانلود کن و روی سرور در یک پوشه موقت قرار بده. این فایل شامل `install.sh`، کد برنامه و راهنماهاست.
+
+۲. در همان پوشه، صحت فایل را با فایل SHA256 ضمیمه Release بررسی کن (نام فایل‌ها را مطابق نسخه دانلودشده وارد کن):
+
+```bash
+sha256sum -c APK-Store-<version>.sha256
+```
+
+۳. فایل ZIP را در پوشه‌ای موقت استخراج کن و نصب‌کننده داخل همان بسته را اجرا کن:
+
+```bash
+sudo apt-get update && sudo apt-get install -y unzip
+mkdir -p ~/apk-store-release
+unzip APK-Store-<version>.zip -d ~/apk-store-release
+cd ~/apk-store-release
+sudo bash ./install.sh
+```
+
+نصب‌کننده فایل‌های برنامه را از همان پوشه استخراج‌شده می‌خواند و برای دریافت کد برنامه به شاخه `main` نیاز ندارد. برای نصب تازه، مراحل پرسش زبان، دامنه و SSL را دنبال کن. برای ارتقای نصب موجود، ابتدا بکاپ مستقل بگیر؛ نصب‌کننده اطلاعات موجود را حفظ می‌کند و قبل از به‌روزرسانی از داده‌ها و `.env` نسخه پشتیبان می‌گیرد.
+
+**مهم:** فایل ZIP انتشار، بسته نصب برنامه است نه بکاپ اطلاعات سایت. آن را مستقیم روی پوشه فعال برنامه Extract نکن. پوشه‌های `data/`، `uploads/` و فایل `.env` را حذف نکن. اگر فایل ZIP را از کامپیوتر خودت به سرور می‌فرستی، از SFTP/SCP استفاده کن و سپس دستورهای بالا را در مسیر فایل اجرا کن.
+
 ### هشدار نصب بدون دامنه
 
 اگر دامنه وارد نکنی، سایت با IP سرور و HTTP اجرا می‌شود. در این حالت رمز مدیر و کوکی ورود هنگام انتقال رمزنگاری نمی‌شوند. این روش را فقط در شبکه مطمئن استفاده کن؛ برای سرور عمومی حتماً دامنه و HTTPS داشته باش.
