@@ -128,11 +128,11 @@ function createBackupAutomation(options) {
   async function run() {
     if (running) throw new Error('یک عملیات بکاپ هم‌اکنون در حال اجراست.');
     const config = getConfig();
-    if (options.isBusy && options.isBusy()) throw new Error('تا پایان آپلودهای فعال نمی‌توان بکاپ گرفت.');
     running = true;
     publish({ state: 'running', progress: 5, message: 'در حال ساخت آرشیو امن…', startedAt: Date.now(), finishedAt: null });
     let result;
     try {
+      if (options.isBusy && options.isBusy()) throw new Error('تا پایان آپلودها یا بازیابی فعال صبر کن.');
       result = await makeArchive(config);
       publish({ progress: 55, message: 'آرشیو آماده شد؛ در حال انتقال…' });
       const destinations = [];
