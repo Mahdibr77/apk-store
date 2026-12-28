@@ -82,7 +82,7 @@ function createBackupAutomation(options) {
       await fsp.rm(temp, { recursive: true, force: true });
       throw new Error('حداقل یکی از بخش‌های سایت یا فایل‌های آپلودی باید انتخاب شود.');
     }
-    const args = ['-czf', archive, '--exclude=uploads/partial', '--exclude=uploads/media-tmp', '--exclude=data/sessions.json', '-C', root, ...roots];
+    const args = ['-czf', archive, '--exclude=uploads/partial', '--exclude=uploads/media-tmp', '--exclude=data/sessions.json', '--exclude=data/backups/received', '-C', root, ...roots];
     try {
       await execFileAsync('tar', args, { timeout: 30 * 60 * 1000, maxBuffer: 1024 * 1024 });
       const stat = await fsp.stat(archive);
