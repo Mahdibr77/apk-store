@@ -78,7 +78,7 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           STAGE="release-stage"
           mkdir -p "$STAGE"
-          cp -a install.sh server.js backup-automation.js icon-extract.js package.json package-lock.json env.example README.md README.fa.md public "$STAGE/"
+          cp -a install.sh server.js backup-automation.js icon-extract.js package.json package-lock.json env.example README.md README.fa.md public docs "$STAGE/"
           cat > "$STAGE/UPGRADE-FA.txt" <<'EOF'
           APK Store - راهنمای نصب و ارتقا
 
