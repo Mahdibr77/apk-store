@@ -47,6 +47,8 @@
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';
+    $('updaterPanel').hidden = me.role !== 'manager';
+    if (me.role === 'manager') loadUpdaterStatus();
     if (me.role === 'manager') loadBackupAutomation();
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
@@ -80,6 +82,38 @@
       .then(function () { $('setupPass').value = ''; $('setupPass2').value = ''; return enter(); })
       .catch(function (e) { $('setupMsg').textContent = e.message; })
       .finally(function () { $('setupBtn').disabled = false; });
+  };
+
+  // ---------- به‌روزرسانی نسخه برنامه ----------
+  var updaterTimer = null;
+  function paintUpdaterStatus(st) {
+    var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', failed: 'ناموفق' };
+    $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
+    $('updateProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
+    $('updateStart').disabled = st.state === 'running' || st.state === 'busy';
+    if (st.version) $('updateStatus').textContent += ' · نسخه ' + st.version;
+    if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
+  }
+  function pollUpdaterStatus() {
+    if (!me || me.role !== 'manager' || $('updaterPanel').hidden) return;
+    api('GET', '/api/admin/update/status').then(paintUpdaterStatus).catch(function () {});
+  }
+  function loadUpdaterStatus() {
+    pollUpdaterStatus();
+    if (!updaterTimer) updaterTimer = setInterval(pollUpdaterStatus, 2000);
+  }
+  $('updateStart').onclick = function () {
+    if (!confirm('ابتدا بکاپ گرفته می‌شود و سپس آخرین نسخه پایدار نصب خواهد شد. ادامه می‌دهید؟')) return;
+    $('updateStart').disabled = true;
+    $('updateStatus').textContent = 'در حال ثبت درخواست…';
+    api('POST', '/api/admin/update').then(function (r) {
+      $('updateStatus').textContent = r.message || 'درخواست ثبت شد.';
+      pollUpdaterStatus();
+    }).catch(function (e) {
+      $('updateStatus').textContent = e.message;
+      $('updateStart').disabled = false;
+    });
   };
 
   // ---------- ورود ----------

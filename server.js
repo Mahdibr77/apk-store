@@ -1353,6 +1353,29 @@ async function backfillIcons() {
   await appsDB.save();
   if (n) console.log('آیکون ' + n + ' برنامه‌ی قدیمی استخراج شد.');
 }
+// ---------- به‌روزرسانی امن برنامه (فقط مدیر اصلی) ----------
+const UPDATE_STATUS_FILE = '/var/lib/apk-store-updater/status.json';
+app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  try {
+    const status = JSON.parse(await fsp.readFile(UPDATE_STATUS_FILE, 'utf8'));
+    return res.json(status);
+  } catch (_) {
+    return res.json({ state: 'idle', message: 'وضعیت به‌روزرسانی هنوز ثبت نشده است.', version: '' });
+  }
+});
+app.post('/api/admin/update', auth, managerOnly, async (_req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
+  if (busy.size) return res.status(409).json({ error: 'ابتدا آپلودهای فعال را تمام کنید.' });
+  try {
+    await execFileAsync('/usr/bin/sudo', ['-n', '/usr/local/sbin/apk-store-update', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 });
+    res.status(202).json({ ok: true, message: 'درخواست به‌روزرسانی ثبت شد.' });
+  } catch (error) {
+    console.error('updater launch failed:', error);
+    res.status(503).json({ error: 'راه‌انداز به‌روزرسانی نصب یا پیکربندی نشده است. نصب‌کننده را به‌روزرسانی کنید.' });
+  }
+});
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'پیدا نشد.' }));
 app.use((err, _req, res, _next) => {
   if (res.headersSent) return;

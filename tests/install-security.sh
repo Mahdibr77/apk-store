@@ -36,3 +36,13 @@ assert choose_action.index('if [ -f "$local_uninstall" ]') < choose_action.index
 
 print("PASS: installer env validation, nginx site preservation, and ZIP-local uninstall selection.")
 PY
+
+python3 - "$INSTALLER" <<'PY'
+from pathlib import Path
+import sys
+s=Path(sys.argv[1]).read_text()
+assert 'install -o root -g root -m 0755 "$DIR/ops/apk-store-update" /usr/local/sbin/apk-store-update' in s
+assert 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' in s
+assert 'visudo -cf /etc/sudoers.d/apk-store-updater' in s
+print("PASS: updater worker is installed with a single-command sudoers grant.")
+PY
