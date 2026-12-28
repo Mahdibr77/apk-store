@@ -89,6 +89,19 @@
   function paintUpdaterStatus(st) {
     var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', 'up-to-date': 'به‌روز', failed: 'ناموفق' };
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    var versionInfo = $('updateVersionInfo');
+    if (versionInfo) {
+      var fromVersion = st.fromVersion || '';
+      var toVersion = st.toVersion || st.version || '';
+      versionInfo.hidden = !fromVersion && !toVersion;
+      $('updateFromVersion').textContent = fromVersion || 'نامشخص';
+      $('updateToVersion').textContent = toVersion || 'در حال بررسی';
+      var caption = st.state === 'success' ? 'نسخه مقصد پس از راه‌اندازی مجدد تأیید شد.' :
+        st.state === 'up-to-date' ? 'نسخه نصب‌شده با آخرین انتشار مقایسه شد.' :
+        st.state === 'failed' ? 'عملیات به‌روزرسانی کامل نشد.' : 'مقایسه نسخه نصب‌شده با نسخه منتشرشده.';
+      $('updateVersionCaption').textContent = caption;
+      versionInfo.dataset.state = st.state || 'idle';
+    }
     var backupActive = st.phase === 'backup';
     var backupPercent = Math.max(0, Math.min(100, Number(st.backupPercent) || 0));
     $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
