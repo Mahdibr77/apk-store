@@ -24,6 +24,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check server.js
+          node --check backup-automation.js
           node --check icon-extract.js
           for f in public/*.js; do node --check "$f"; done
       - name: Run integration smoke tests
