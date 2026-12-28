@@ -82,6 +82,20 @@ jobs:
           STAGE="release-stage"
           mkdir -p "$STAGE"
           cp -a install.sh server.js backup-automation.js icon-extract.js package.json package-lock.json env.example README.md README.fa.md public docs ops "$STAGE/"
+          python3 - "$STAGE" "$VERSION" <<'PY'
+          import json, pathlib, sys
+          root, version = pathlib.Path(sys.argv[1]), sys.argv[2]
+          package_path = root / "package.json"
+          lock_path = root / "package-lock.json"
+          package = json.loads(package_path.read_text(encoding="utf-8"))
+          lock = json.loads(lock_path.read_text(encoding="utf-8"))
+          package["version"] = version
+          lock["version"] = version
+          if isinstance(lock.get("packages"), dict) and isinstance(lock["packages"].get(""), dict):
+              lock["packages"][""]["version"] = version
+          package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          lock_path.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          PY
           cat > "$STAGE/apkstore-custom-build.json" <<EOF
           {
             "channelId": "apk-store-custom-site-v1",

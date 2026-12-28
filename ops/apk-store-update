@@ -78,10 +78,10 @@ try:
     data=json.loads(manifest.read_text(encoding="utf-8"))
     if data.get("channelId")==channel: version=str(data.get("version","")).strip()
 except Exception: pass
-if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version):
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version):
     try: version=str(json.loads(package.read_text(encoding="utf-8")).get("version","")).strip()
     except Exception: version=""
-if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version): version=""
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?",version): version=""
 print(version)
 PY
 )"
