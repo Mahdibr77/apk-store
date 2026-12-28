@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create a gzip tar backup and atomically publish real byte-based progress."""
 import datetime
+import gzip
 import json
 import os
 import pathlib
@@ -10,17 +11,14 @@ import tempfile
 import time
 
 CHUNK = 1024 * 1024
-EXCLUDED_DIRS = {"node_modules"}
-EXCLUDED_UPLOAD_DIRS = {"partial", "media-tmp"}
+EXCLUDED_DIRS = {"node_modules", "uploads"}
 
 
 def excluded(rel: pathlib.PurePath) -> bool:
     parts = rel.parts
     if not parts:
         return False
-    if parts[0] in EXCLUDED_DIRS:
-        return True
-    return len(parts) >= 2 and parts[0] == "uploads" and parts[1] in EXCLUDED_UPLOAD_DIRS
+    return parts[0] in EXCLUDED_DIRS
 
 
 def iter_paths(root: pathlib.Path):
@@ -104,16 +102,61 @@ def main():
         done += count
         atomic_status(status_path, original, done, total)
 
-    with tarfile.open(archive, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
-        for path in paths:
-            rel = path.relative_to(root)
-            arcname = "." if not rel.parts else "./" + rel.as_posix()
-            info = tar.gettarinfo(str(path), arcname=arcname)
-            if info.isreg():
-                with path.open("rb") as source:
-                    tar.addfile(info, ProgressReader(source, advanced))
-            else:
-                tar.addfile(info)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    if archive.exists():
+        raise SystemExit("backup destination already exists")
+
+    fd, temp_name = tempfile.mkstemp(
+        prefix="." + archive.name + ".", suffix=".tmp", dir=str(archive.parent)
+    )
+    os.close(fd)
+    try:
+        with tarfile.open(temp_name, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
+            for path in paths:
+                rel = path.relative_to(root)
+                arcname = "." if not rel.parts else "./" + rel.as_posix()
+                info = tar.gettarinfo(str(path), arcname=arcname)
+                if info.isreg():
+                    with path.open("rb") as source:
+                        tar.addfile(info, ProgressReader(source, advanced))
+                else:
+                    tar.addfile(info)
+
+        # Drain gzip to EOF so the CRC and trailer are checked before publication.
+        with gzip.open(temp_name, "rb") as stream:
+            while stream.read(CHUNK):
+                pass
+
+        # Parse the TAR and read every regular member before publishing the archive.
+        with tarfile.open(temp_name, mode="r:gz") as check:
+            for member in check.getmembers():
+                normalized = pathlib.PurePosixPath(member.name.lstrip("./"))
+                if normalized.parts and normalized.parts[0] in EXCLUDED_DIRS:
+                    raise RuntimeError("archive unexpectedly contains an excluded directory")
+                if member.isfile():
+                    source = check.extractfile(member)
+                    if source is None:
+                        raise RuntimeError("could not read archived file")
+                    with source:
+                        while source.read(CHUNK):
+                            pass
+
+        os.chmod(temp_name, 0o600)
+        with open(temp_name, "rb") as stream:
+            os.fsync(stream.fileno())
+        os.replace(temp_name, archive)
+        dir_fd = os.open(archive.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
+
     atomic_status(status_path, original, total, total, force=True)
 
 
