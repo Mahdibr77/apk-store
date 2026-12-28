@@ -68,6 +68,18 @@
       <p class="muted">نسخه پایدار منتشرشده را از مخزن رسمی دریافت می‌کند. پیش از نصب، بکاپ می‌گیرد و اطلاعات سایت، فایل‌های آپلودی و تنظیمات محرمانه را حفظ می‌کند.</p>
       <div class="acts"><button class="btn" id="updateStart" type="button">بررسی و نصب آخرین نسخه</button></div>
       <div id="updateStatus" class="msg" role="status" aria-live="polite">در حال دریافت وضعیت…</div>
+      <div id="updateBackupInfo" hidden style="margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(135deg,rgba(59,130,246,.09),rgba(16,185,129,.07));box-shadow:0 8px 24px rgba(0,0,0,.06)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
+          <div style="font-weight:700">🗄️ در حال تهیه نسخه پشتیبان</div>
+          <div id="updateBackupPercent" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--secondary)">۰٪</div>
+        </div>
+        <div id="updateProgressTrack" style="height:12px;background:var(--line);border-radius:999px;overflow:hidden">
+          <div id="updateProgress" style="height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#10b981);border-radius:999px;transition:width .25s ease"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:9px;font-size:12px;color:var(--muted)">
+          <span>پیشرفت واقعی پردازش اطلاعات</span><span id="updateBackupDetails" style="font-variant-numeric:tabular-nums">۰ بایت از ۰ بایت</span>
+        </div>
+      </div>
       <div id="updateProgressTrack" hidden style="height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:12px"><div id="updateProgress" style="height:100%;width:0;background:var(--secondary);transition:width .3s"></div></div>
       <p class="meta">در زمان نصب، سایت ممکن است برای مدت کوتاهی در دسترس نباشد. پنل وضعیت را پس از راه‌اندازی مجدد به‌روزرسانی می‌کند.</p>
     </section>
