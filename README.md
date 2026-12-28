@@ -85,6 +85,30 @@ For production systems, you can pin the installer to a release tag instead of tr
 curl -fsSL https://raw.githubusercontent.com/Mahdibr77/apk-store/main/install.sh | sudo REF=refs/tags/v2.0.0 bash
 ```
 
+### Install from a release ZIP (without fetching source from main)
+
+1. Download the `APK-Store-<version>.zip` asset from the [latest GitHub Release](https://github.com/Mahdibr77/apk-store/releases/latest) and place it on your server in a temporary directory. The archive includes `install.sh`, the application source, and the installation guides.
+
+2. Verify the archive using the SHA256 asset attached to the same release (use the exact versioned filenames you downloaded):
+
+```bash
+sha256sum -c APK-Store-<version>.sha256
+```
+
+3. Extract the ZIP into a temporary directory and run the installer included in that archive:
+
+```bash
+sudo apt-get update && sudo apt-get install -y unzip
+mkdir -p ~/apk-store-release
+unzip APK-Store-<version>.zip -d ~/apk-store-release
+cd ~/apk-store-release
+sudo bash ./install.sh
+```
+
+The installer detects that it is running beside the bundled `server.js` and uses the extracted release files. It does not need to download application source from the `main` branch. For a fresh install, follow the prompts for language, domain and SSL. For an existing installation, take an independent backup first; the installer preserves existing application data and creates a backup of data and `.env` before updating.
+
+**Important:** The release ZIP is an application installer package, not a backup of your live site data. Do not extract it directly over the active application directory. Do not delete `data/`, `uploads/` or `.env`. If transferring the ZIP from your computer, use SFTP/SCP, then run the commands above from the directory where you extracted it.
+
 ### HTTP warning
 
 If you leave the domain empty, the site uses the server IP over HTTP. The manager password and login cookie will not be encrypted in transit. Use this only on a trusted network; HTTPS with a domain is strongly recommended for public servers.
