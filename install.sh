@@ -450,11 +450,9 @@ choose_action() {
       local_uninstall="$(dirname "${BASH_SOURCE[0]}")/uninstall.sh"
       if [ -f "$local_uninstall" ]; then
         if [ "$choice" = 2 ]; then
-          bash "$local_uninstall" app-only
-          rc=$?
+          if bash "$local_uninstall" app-only; then rc=0; else rc=$?; fi
         else
-          bash "$local_uninstall" full
-          rc=$?
+          if bash "$local_uninstall" full; then rc=0; else rc=$?; fi
         fi
       else
         source_ref="${REF:-$BRANCH}"
@@ -464,11 +462,9 @@ choose_action() {
           die "Could not find local uninstall.sh or download it from GitHub. No changes were made."
         }
         if [ "$choice" = 2 ]; then
-          bash "$tmp" app-only
-          rc=$?
+          if bash "$tmp" app-only; then rc=0; else rc=$?; fi
         else
-          bash "$tmp" full
-          rc=$?
+          if bash "$tmp" full; then rc=0; else rc=$?; fi
         fi
         rm -f "$tmp"
       fi
