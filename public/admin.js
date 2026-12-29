@@ -48,7 +48,7 @@
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';
     $('updaterPanel').hidden = me.role !== 'manager';
-    if (me.role === 'manager') loadUpdaterStatus();
+    if (me.role === 'manager') { loadUpdaterStatus(); loadUpdateBackupSelection(); }
     if (me.role === 'manager') loadBackupAutomation();
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
@@ -90,6 +90,33 @@
   var updateAvailable = false;
   var updateRequestPending = false;
   var updateRequestStartedAt = 0;
+  var updateBackupSelectionSaved = false;
+  var updateBackupSelectionDirty = true;
+  var updateBackupSelectionLoading = false;
+  var updateBackupKeys = ['code', 'data', 'uploads', 'env'];
+
+  function readUpdateBackupSelection() {
+    return { code: $('updateBackupCode').checked, data: $('updateBackupData').checked, uploads: $('updateBackupUploads').checked, env: $('updateBackupEnv').checked };
+  }
+  function updateBackupSaveUi() {
+    var save = $('updateBackupSave');
+    var check = $('updateCheck');
+    save.disabled = updateBackupSelectionLoading;
+    save.textContent = updateBackupSelectionLoading ? 'در حال ذخیره…' : 'ذخیره انتخاب‌های بکاپ';
+    $('updateBackupSaveStatus').textContent = updateBackupSelectionLoading ? 'در حال ذخیره انتخاب‌ها روی سرور…' : updateBackupSelectionDirty ? 'تغییرات ذخیره نشده‌اند؛ ابتدا ذخیره کن.' : 'انتخاب‌های بکاپ روی سرور ذخیره شده‌اند.';
+    check.disabled = updateBackupSelectionLoading || updateBackupSelectionDirty || !updateBackupSelectionSaved || updateRequestPending;
+  }
+  function loadUpdateBackupSelection() {
+    updateBackupSelectionLoading = true; updateBackupSaveUi();
+    return api('GET', '/api/admin/update/backup-selection').then(function (result) {
+      var selection = result && result.selection;
+      if (result && result.saved && selection) {
+        updateBackupKeys.forEach(function (key) { $('updateBackup' + key.charAt(0).toUpperCase() + key.slice(1)).checked = selection[key] === true; });
+        updateBackupSelectionSaved = true; updateBackupSelectionDirty = false;
+      } else { updateBackupSelectionSaved = false; updateBackupSelectionDirty = true; }
+    }).catch(function () { updateBackupSelectionSaved = false; updateBackupSelectionDirty = true; })
+      .finally(function () { updateBackupSelectionLoading = false; updateBackupSaveUi(); });
+  }
 
   function setCurrentAppVersion(version) {
     if (version && version !== 'نامشخص') {
@@ -197,13 +224,43 @@
     if (!updaterTimer) updaterTimer = setInterval(pollUpdaterStatus, 2000);
   }
 
+  updateBackupKeys.forEach(function (key) {
+    var id = 'updateBackup' + key.charAt(0).toUpperCase() + key.slice(1);
+    $(id).addEventListener('change', function () {
+      if (updateBackupSelectionLoading) return;
+      updateBackupSelectionDirty = true;
+      updateBackupSaveUi();
+    });
+  });
+
+  $('updateBackupSave').onclick = function () {
+    if (updateBackupSelectionLoading) return;
+    var selection = readUpdateBackupSelection();
+    if (!updateBackupKeys.some(function (key) { return selection[key]; })) {
+      $('updateBackupSaveStatus').textContent = 'حداقل یک بخش برای بکاپ انتخاب کن.';
+      return;
+    }
+    updateBackupSelectionLoading = true; updateBackupSaveUi();
+    api('POST', '/api/admin/update/backup-selection', { backup: selection }).then(function (result) {
+      updateBackupSelectionSaved = true; updateBackupSelectionDirty = false;
+      $('updateBackupSaveStatus').textContent = result.message || 'انتخاب‌های بکاپ ذخیره شد.';
+      $('updateStatus').textContent = 'انتخاب‌های بکاپ با موفقیت روی سرور ذخیره شدند. اکنون می‌توانی بررسی و بروزرسانی را اجرا کنی.';
+    }).catch(function (error) {
+      updateBackupSelectionSaved = false; updateBackupSelectionDirty = true;
+      $('updateBackupSaveStatus').textContent = error.message || 'ذخیره انتخاب‌های بکاپ ناموفق بود.';
+    }).finally(function () { updateBackupSelectionLoading = false; updateBackupSaveUi(); });
+  };
+
   $('updateRefresh').onclick = function () {
     if (!$('updateCheck').disabled) $('updateCheck').click();
   };
 
   $('updateCheck').onclick = function () {
     var button = this;
-    if (button.disabled) return;
+    if (button.disabled || updateBackupSelectionDirty || !updateBackupSelectionSaved) {
+      $('updateStatus').textContent = 'ابتدا انتخاب‌های بکاپ را ذخیره کن؛ تا قبل از ذخیره، نصب شروع نمی‌شود.';
+      return;
+    }
     updateRequestPending = true;
     updateRequestStartedAt = Date.now();
     button.disabled = true;
@@ -211,7 +268,6 @@
     $('updateRefresh').classList.add('is-loading');
     button.innerHTML = '<span aria-hidden="true">↻</span> در حال بررسی نسخه رسمی…';
     $('updateStatus').textContent = 'در حال دریافت آخرین انتشار پایدار از GitHub…';
-    $('updateBackupChoices').hidden = true;
 
     api('GET', '/api/admin/update/check').then(function (result) {
       setCurrentAppVersion(result.currentVersion);
@@ -220,54 +276,23 @@
         $('updateStatus').textContent = result.installedNewer
           ? 'بررسی کامل شد؛ نسخه نصب‌شده از آخرین انتشار رسمی جدیدتر است.'
           : 'بررسی کامل شد؛ برنامه به‌روز است.';
-        return;
+        return null;
       }
       if (!result.latestVersion) throw new Error('شماره نسخه جدید از مخزن رسمی دریافت نشد.');
-      $('updateStatus').textContent = 'نسخه ' + result.latestVersion + ' پیدا شد. محتوای بکاپ را انتخاب کن و سپس نصب را شروع کن.';
-      $('updateBackupChoices').hidden = false;
-      $('updateBackupChoices').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!confirm('نسخه ' + result.latestVersion + ' نصب شود؟ ابتدا از انتخاب‌های بکاپ ذخیره‌شده نسخه پشتیبان تهیه می‌شود.')) return null;
+      $('updateStatus').textContent = 'درخواست نصب نسخه ' + result.latestVersion + ' با انتخاب‌های بکاپ ذخیره‌شده ارسال می‌شود…';
+      return api('POST', '/api/admin/update', {}).then(function (response) {
+        $('updateStatus').textContent = response.message || 'درخواست نصب ثبت شد؛ بکاپ و نصب در حال اجراست…';
+        pollUpdaterStatus();
+      });
     }).catch(function (error) {
-      $('updateStatus').textContent = error.message || 'بررسی نسخه ناموفق بود.';
+      $('updateStatus').textContent = error.message || 'بررسی یا شروع به‌روزرسانی ناموفق بود.';
     }).finally(function () {
       updateRequestPending = false;
       $('updateRefresh').classList.remove('is-loading');
-      button.disabled = false;
       $('updateRefresh').disabled = false;
-      button.innerHTML = '<span aria-hidden="true">↻</span> بررسی و نصب بروزرسانی';
-    });
-  };
-
-  $('updateStart').onclick = function () {
-    var button = this;
-    if (button.disabled || !updateAvailable || !checkedLatestVersion) return;
-    var backup = {
-      code: $('updateBackupCode').checked,
-      data: $('updateBackupData').checked,
-      uploads: $('updateBackupUploads').checked,
-      env: $('updateBackupEnv').checked
-    };
-    if (!Object.keys(backup).some(function (key) { return backup[key]; })) {
-      $('updateStatus').textContent = 'حداقل یک بخش برای بکاپ انتخاب کن.';
-      return;
-    }
-    var selected = Object.keys(backup).filter(function (key) { return backup[key]; });
-    if (!confirm('نسخه ' + checkedLatestVersion + ' نصب شود؟ ابتدا از ' + selected.length + ' بخش انتخاب‌شده بکاپ تهیه می‌شود.')) return;
-    updateRequestPending = true;
-    updateRequestStartedAt = Date.now();
-    button.disabled = true;
-    $('updateCheck').disabled = true;
-    $('updateRefresh').disabled = true;
-    $('updateStatus').textContent = 'در حال ثبت درخواست تهیه بکاپ و نصب نسخه ' + checkedLatestVersion + '…';
-    api('POST', '/api/admin/update', { backup: backup }).then(function (response) {
-      $('updateBackupChoices').hidden = true;
-      $('updateStatus').textContent = response.message || 'درخواست نصب ثبت شد؛ در حال آماده‌سازی بکاپ و نصب…';
-      pollUpdaterStatus();
-    }).catch(function (error) {
-      $('updateStatus').textContent = error.message || 'شروع به‌روزرسانی ناموفق بود.';
-      button.disabled = false;
-      $('updateCheck').disabled = false;
-      $('updateRefresh').disabled = false;
-      updateRequestPending = false;
+      button.innerHTML = '<span aria-hidden="true">↻</span> بررسی و بروزرسانی';
+      updateBackupSaveUi();
     });
   };
 
