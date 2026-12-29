@@ -146,7 +146,7 @@
     $('updateRefresh').disabled = updateRunning || updateRequestPending;
     $('updateCheck').innerHTML = updateRunning || updateRequestPending
       ? '<span aria-hidden="true">↻</span> در حال انجام بروزرسانی…'
-      : '<span aria-hidden="true">↻</span> بررسی و نصب بروزرسانی';
+      : '<span aria-hidden="true">↻</span> بررسی نسخه جدید';
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
     if (st.state === 'success') {
       var installed = st.toVersion || st.version || checkedLatestVersion;
