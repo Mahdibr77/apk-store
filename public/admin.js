@@ -168,6 +168,10 @@
     if (!updaterTimer) updaterTimer = setInterval(pollUpdaterStatus, 2000);
   }
 
+  $('updateRefresh').onclick = function () {
+    if (!$('updateCheck').disabled) $('updateCheck').click();
+  };
+
   $('updateCheck').onclick = function () {
     var button = this;
     button.disabled = true;
