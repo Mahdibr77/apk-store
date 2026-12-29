@@ -124,8 +124,12 @@
   }
   function visit(root) {
     if (!root) return;
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [], n;
-    while ((n = walker.nextNode())) nodes.push(n);
+    var nodes = [], n;
+    if (root.nodeType === 3) nodes.push(root);
+    else {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while ((n = walker.nextNode())) nodes.push(n);
+    }
     nodes.forEach(function (node) {
       if (!originalText.has(node)) originalText.set(node, node.nodeValue);
       var source = originalText.get(node);
