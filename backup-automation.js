@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 
 const TELEGRAM_MAX_BYTES = 50 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 100000;
-const EXCLUDED_ROOTS = new Set(['.env', 'node_modules', '.git', 'data', 'uploads', 'backups']);
+const EXCLUDED_ROOTS = new Set(['.env', 'node_modules', '.git', 'data', 'uploads', 'backups', 'backup-store']);
 
 function cleanSelection(value, fallback) {
   const src = value && typeof value === 'object' ? value : {};
