@@ -181,6 +181,7 @@
     var button = this;
     if (button.disabled) return;
     updateRequestPending = true;
+    updateRequestStartedAt = Date.now();
     button.disabled = true;
     $('updateRefresh').disabled = true;
     $('updateRefresh').classList.add('is-loading');
