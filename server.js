@@ -1512,59 +1512,10 @@ app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
     return res.json({ state: 'idle', message: 'وضعیت به‌روزرسانی هنوز ثبت نشده است.', version: '', currentVersion: await getInstalledAppVersion() });
   }
 });
-const UPDATE_BACKUP_SELECTION_FILE = path.join(DATA_DIR, 'update-backup-selection.json');
-const UPDATE_BACKUP_KEYS = ['code', 'data', 'uploads', 'env'];
-function validUpdateBackupSelection(selection) {
-  return !!selection && typeof selection === 'object' && !Array.isArray(selection) &&
-    Object.keys(selection).length === UPDATE_BACKUP_KEYS.length &&
-    UPDATE_BACKUP_KEYS.every(key => typeof selection[key] === 'boolean') &&
-    Object.keys(selection).every(key => UPDATE_BACKUP_KEYS.includes(key)) &&
-    UPDATE_BACKUP_KEYS.some(key => selection[key]);
-}
-app.get('/api/admin/update/backup-selection', auth, managerOnly, async (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store, private');
-  try {
-    const selection = JSON.parse(await fsp.readFile(UPDATE_BACKUP_SELECTION_FILE, 'utf8'));
-    return res.json({ ok: true, saved: validUpdateBackupSelection(selection), selection: validUpdateBackupSelection(selection) ? selection : null });
-  } catch (_) {
-    return res.json({ ok: true, saved: false, selection: null });
-  }
-});
-app.post('/api/admin/update/backup-selection', auth, managerOnly, async (req, res) => {
-  const selection = req.body && req.body.backup;
-  if (!validUpdateBackupSelection(selection)) return res.status(400).json({ error: 'حداقل یک بخش معتبر برای بکاپ انتخاب کنید.' });
-  try {
-    const installedWorker = await fsp.readFile('/usr/local/sbin/apk-store-update', 'utf8');
-    const installedBackupTool = await fsp.readFile(path.join(__dirname, 'ops', 'apk-store-backup.py'), 'utf8');
-    if (!installedWorker.includes('update-backup-selection.json') || !installedBackupTool.includes('SELECTION_JSON')) {
-      return res.status(503).json({ error: 'برای فعال شدن انتخاب محتوای بکاپ، یک‌بار نصب‌کننده نسخه جدید را روی سرور اجرا کنید.' });
-    }
-    await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
-    const tempSelection = UPDATE_BACKUP_SELECTION_FILE + '.tmp-' + crypto.randomBytes(6).toString('hex');
-    await fsp.writeFile(tempSelection, JSON.stringify(selection), { mode: 0o600, flag: 'wx' });
-    await fsp.rename(tempSelection, UPDATE_BACKUP_SELECTION_FILE);
-    return res.json({ ok: true, saved: true, selection, message: 'انتخاب‌های بکاپ با موفقیت روی سرور ذخیره شد.' });
-  } catch (error) {
-    console.error('updater backup selection save failed:', error);
-    return res.status(503).json({ error: 'ذخیره انتخاب‌های بکاپ روی سرور ناموفق بود.' });
-  }
-});
 app.post('/api/admin/update', auth, managerOnly, async (req, res) => {
   if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا آپلودهای فعال را تمام کنید.' });
-  let selection;
   try {
-    selection = JSON.parse(await fsp.readFile(UPDATE_BACKUP_SELECTION_FILE, 'utf8'));
-  } catch (_) {
-    return res.status(400).json({ error: 'ابتدا انتخاب‌های بکاپ را ذخیره کنید.' });
-  }
-  if (!validUpdateBackupSelection(selection)) return res.status(400).json({ error: 'انتخاب‌های ذخیره‌شده بکاپ معتبر نیست؛ دوباره ذخیره کنید.' });
-  try {
-    const installedWorker = await fsp.readFile('/usr/local/sbin/apk-store-update', 'utf8');
-    const installedBackupTool = await fsp.readFile(path.join(__dirname, 'ops', 'apk-store-backup.py'), 'utf8');
-    if (!installedWorker.includes('update-backup-selection.json') || !installedBackupTool.includes('SELECTION_JSON')) {
-      return res.status(503).json({ error: 'برای فعال شدن انتخاب محتوای بکاپ، یک‌بار نصب‌کننده نسخه جدید را روی سرور اجرا کنید.' });
-    }
     await execFileAsync('/usr/bin/sudo', ['-n', '/usr/local/sbin/apk-store-update', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 });
     res.status(202).json({ ok: true, message: 'درخواست به‌روزرسانی ثبت شد.' });
   } catch (error) {

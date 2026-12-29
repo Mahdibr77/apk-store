@@ -21,7 +21,7 @@ write_status() {
   python3 - "$STATUS" "$state" "$message" "$version" "$PHASE" "${CURRENT_VERSION:-}" "${TARGET_VERSION:-$version}" <<'PY'
 import json, os, sys, tempfile, datetime
 path, state, message, version, phase, from_version, to_version = sys.argv[1:]
-progress={"starting":0,"checking":5,"downloading":20,"validating":35,"backup":50,"installing":70,"restarting":88,"healthcheck":95,"complete":100,"failed":0}.get(phase,0)
+progress={"starting":0,"checking":5,"downloading":20,"validating":35,"installing":70,"restarting":88,"healthcheck":95,"complete":100,"failed":0}.get(phase,0)
 obj={"state":state,"message":message,"version":version,"fromVersion":from_version or None,
      "toVersion":to_version or version or None,"phase":phase,"progress":progress,
      "updatedAt":datetime.datetime.now(datetime.timezone.utc).isoformat()}
@@ -139,12 +139,6 @@ if data.get("channelId")!="apk-store-custom-site-v1" or data.get("version")!=ver
 PY
   then fail "ساختار، کانال سفارشی یا نسخه بسته انتشار معتبر نیست."; fi
   [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
-  PHASE=backup; write_status running "در حال تهیه بکاپ مستقل پیش از نصب..." "$TARGET_VERSION"
-  BACKUP="/var/backups/apk-store/pre-update-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
-  mkdir -p "$(dirname "$BACKUP")"
-  python3 "$DIR/ops/apk-store-backup.py" "$DIR" "$BACKUP" "$STATUS" "$DIR/data/update-backup-selection.json" || fail "تهیه بکاپ ناموفق بود."
-  chmod 600 "$BACKUP"
-  tar -tzf "$BACKUP" >/dev/null || fail "اعتبارسنجی بکاپ پیش از نصب ناموفق بود."
   tar -C "$DIR" -cf "$TMP/old-code.tar" --exclude='./data' --exclude='./uploads' --exclude='./.env' --exclude='./node_modules' .
   PHASE=installing; write_status running "در حال نصب فایل‌ها و وابستگی‌ها..." "$TARGET_VERSION"
   tar -C "$TMP/package" -cf - . | tar -C "$DIR" --no-same-owner -xf -
@@ -163,7 +157,7 @@ PY
     if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi
     sleep 2
   done
-  if [ "$OK" -ne 1 ]; then restore_old_code; fail "بررسی سلامت ناموفق بود؛ نسخه قبلی بازیابی شد. بکاپ: $BACKUP"; fi
+  if [ "$OK" -ne 1 ]; then restore_old_code; fail "بررسی سلامت ناموفق بود؛ فایل‌های کد نسخه قبلی بازیابی شدند."; fi
   VERIFIED_VERSION="$(python3 - "$DIR/package.json" "$DIR/apkstore-custom-build.json" <<'PY'
 import json,sys
 try:
