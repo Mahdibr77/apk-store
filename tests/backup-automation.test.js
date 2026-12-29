@@ -36,6 +36,18 @@ test('requires HTTPS and a strong receiver token for direct transfer', () => {
   assert.match(normalizeConfig({ remoteEnabled: true, remoteUrl: 'https://example.com/api/backup/receive' }, {}).error, /کلید دسترسی/);
 });
 
+test('validates and retains multiple HTTPS receiver servers without exposing their keys', () => {
+  const secret = 'receiver-secret-key-0123456789';
+  const first = normalizeConfig({ remoteServers: [{ id: 'secondary', name: 'Secondary', url: 'https://backup.example/api/backup/receive', token: secret, content: { code: true, data: false, uploads: true } }] }, {});
+  assert.equal(first.error, undefined);
+  assert.equal(first.data.remoteServers.length, 1);
+  assert.equal(first.data.remoteServers[0].token, secret);
+  const updated = normalizeConfig({ remoteServers: [{ id: 'secondary', name: 'Secondary', url: 'https://backup.example/api/backup/receive', content: { code: true, data: false, uploads: true } }] }, first.data);
+  assert.equal(updated.error, undefined);
+  assert.equal(updated.data.remoteServers[0].token, secret);
+  assert.match(normalizeConfig({ remoteServers: [{ name: 'bad', url: 'http://example.com', token: secret }] }, {}).error, /HTTPS/);
+});
+
 test('computes next daily run using server local timezone and seconds', () => {
   const now = new Date(2026, 11, 29, 2, 0, 0, 0).getTime();
   const next = nextRunAt(now, 3, 4, 5);
