@@ -329,6 +329,35 @@ function createBackupAutomation(options) {
       return files.sort((a, b) => b.modifiedAt - a.modifiedAt);
     },
     getLocalPath: filename => path.join(backupDir, path.basename(String(filename || 'latest-backup.tar.gz'))),
+    deleteLocal: async filename => {
+      const name = String(filename || '');
+      if (name !== path.basename(name) || !/^apk-store-[0-9T_-]+Z?\.tar\.gz$/.test(name)) {
+        throw new Error('نام فایل بکاپ معتبر نیست.');
+      }
+      if (running) throw new Error('هنگام اجرای بکاپ، حذف نسخه‌ها مجاز نیست.');
+      const target = path.join(backupDir, name);
+      const stat = await fsp.lstat(target).catch(error => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!stat || !stat.isFile() || stat.isSymbolicLink()) throw new Error('نسخه بکاپ پیدا نشد.');
+      await fsp.rm(target);
+      const remaining = await (async () => {
+        const entries = await fsp.readdir(backupDir, { withFileTypes: true });
+        const versions = [];
+        for (const entry of entries) {
+          if (!entry.isFile() || !/^apk-store-[0-9T_-]+Z?\.tar\.gz$/.test(entry.name)) continue;
+          const full = path.join(backupDir, entry.name);
+          const info = await fsp.lstat(full);
+          if (info.isFile() && !info.isSymbolicLink()) versions.push({ filename: entry.name, modifiedAt: info.mtimeMs });
+        }
+        return versions.sort((x, y) => y.modifiedAt - x.modifiedAt);
+      })();
+      const latestPath = path.join(backupDir, 'latest-backup.tar.gz');
+      if (remaining.length) await copyAtomically(path.join(backupDir, remaining[0].filename), latestPath);
+      else await fsp.rm(latestPath, { force: true });
+      return { filename: name, remaining: remaining.length };
+    },
     stop: () => { if (timer) clearTimeout(timer); timer = null; }
   };
 }

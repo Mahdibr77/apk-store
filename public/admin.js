@@ -212,7 +212,7 @@
       if (!confirm('نسخه ' + result.latestVersion + ' نصب شود؟ در فرآیند به‌روزرسانی هیچ بکاپ خودکاری گرفته نمی‌شود. اگر به بکاپ نیاز داری، قبل از ادامه از بخش بکاپ دستی بگیر.')) return null;
       $('updateStatus').textContent = 'درخواست نصب مستقیم نسخه ' + result.latestVersion + ' ارسال می‌شود؛ بکاپ خودکار غیرفعال است…';
       return api('POST', '/api/admin/update', {}).then(function (response) {
-        $('updateStatus').textContent = response.message || 'درخواست نصب ثبت شد؛ بکاپ و نصب در حال اجراست…';
+        $('updateStatus').textContent = response.message || 'درخواست نصب ثبت شد؛ دریافت و نصب نسخه جدید در حال اجراست…';
         pollUpdaterStatus();
       });
     }).catch(function (error) {
@@ -316,6 +316,25 @@
           };
           row.appendChild(restore);
         }
+        var remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'btn danger sm'; remove.textContent = 'حذف بکاپ';
+        remove.setAttribute('aria-label', 'حذف بکاپ ' + item.filename);
+        remove.onclick = function () {
+          if (!confirm('بکاپ «' + item.filename + '» برای همیشه حذف شود؟ این کار قابل بازگشت نیست.')) return;
+          remove.disabled = true;
+          api('DELETE', '/api/admin/backup/' + (isReceived ? 'received/' : 'versions/') + encodeURIComponent(item.filename), {})
+            .then(function () {
+              $('backupMsg').className = 'msg ok';
+              $('backupMsg').textContent = 'بکاپ انتخاب‌شده حذف شد.';
+              loadBackupVersions();
+            })
+            .catch(function (error) {
+              $('backupMsg').className = 'msg err';
+              $('backupMsg').textContent = error.message || 'حذف بکاپ ناموفق بود.';
+              remove.disabled = false;
+            });
+        };
+        row.appendChild(remove);
         (group || host).appendChild(row);
       }
       var localGroup = addHeading('بکاپ‌های محلی');
@@ -374,7 +393,7 @@
     if (!me || me.role !== 'manager' || !$('backupPanel') || $('backupPanel').hidden) return;
     api('GET', '/api/admin/backup/automation/status').then(paintBackupStatus).catch(function () {});
   }
-  function loadBackupAutomation() {
+  function loadBackupAutomation(skipListRefresh) {
     api('GET', '/api/admin/backup/automation').then(function (c) {
       $('backupAutoEnabled').checked = !!c.enabled;
       $('backupHour').value = Number.isInteger(c.hour) ? c.hour : 3;
@@ -394,8 +413,8 @@
       paintBackupRemoteServers();
       $('backupTelegramToken').placeholder = c.telegramConfigured ? 'توکن ثبت شده است؛ برای حفظ آن خالی بگذار' : 'توکن ربات تلگرام';
       $('backupRemoteToken').placeholder = c.remoteConfigured ? 'کلید ثبت شده است؛ برای حفظ آن خالی بگذار' : 'کلید مشترک حداقل ۲۴ کاراکتر';
-      $('backupAutoMsg').textContent = '';
-      pollBackupStatus(); loadBackupVersions();
+      if (!skipListRefresh) $('backupAutoMsg').textContent = '';
+      pollBackupStatus(); if (!skipListRefresh) loadBackupVersions();
       if (!backupStatusTimer) backupStatusTimer = setInterval(pollBackupStatus, 1500);
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; saveToast('ذخیره تنظیمات بکاپ انجام نشد: ' + e.message, false); });
   }
@@ -411,7 +430,7 @@
     var b = $('backupAutoSave'); b.disabled = true;
     api('PUT', '/api/admin/backup/automation', body).then(function () {
       $('backupTelegramToken').value = ''; $('backupTelegramChatId').value = ''; backupRemoteServers.forEach(function (server) { delete server.token; });
-      $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; saveToast('تنظیمات بکاپ با موفقیت ذخیره شد.', true); loadBackupAutomation();
+      $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; saveToast('تنظیمات بکاپ با موفقیت ذخیره شد؛ هیچ بکاپی اجرا نشد.', true); loadBackupAutomation(true);
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; })
       .finally(function () { b.disabled = false; });
   };

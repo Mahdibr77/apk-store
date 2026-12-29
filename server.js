@@ -129,7 +129,7 @@ const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
 const backupAutoDB = store(path.join(DATA_DIR, 'backup-automation.json'));
 let backupAutoConfig = Object.assign({ enabled: false, hour: 3, minute: 0, second: 0, localEnabled: true, siteContent: { code: true, data: true, uploads: true }, telegramContent: { code: true, data: true, uploads: true }, remoteContent: { code: true, data: true, uploads: true }, remoteServers: [], telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
 
-const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
+const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\.(?:png|jpe?g|webp|gif)$', 'i');
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const cleanMultiline = (v, max) => String(v || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -851,6 +851,17 @@ app.get('/api/admin/backup/versions', auth, managerOnly, async (_req, res) => {
   try { res.setHeader('Cache-Control', 'no-store'); res.json({ backups: await backupAutomation.listLocal() }); }
   catch (_) { res.status(500).json({ error: 'فهرست نسخه‌های بکاپ خوانده نشد.' }); }
 });
+app.delete('/api/admin/backup/versions/:filename', auth, managerOnly, async (req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
+  try {
+    const result = await backupAutomation.deleteLocal(String(req.params.filename || ''));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, deleted: result.filename, remaining: result.remaining });
+  } catch (error) {
+    const missing = /پیدا نشد/.test(error.message || '');
+    res.status(missing ? 404 : 400).json({ error: error.message || 'حذف بکاپ محلی ناموفق بود.' });
+  }
+});
 app.get('/api/admin/backup/received', auth, managerOnly, async (_req, res) => {
   const dir = path.join(DATA_DIR, 'backups', 'received');
   try {
@@ -865,6 +876,21 @@ app.get('/api/admin/backup/received', auth, managerOnly, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ backups: backups.sort((a, b) => b.modifiedAt - a.modifiedAt) });
   } catch (_) { res.status(500).json({ error: 'فهرست بکاپ‌های دریافتی خوانده نشد.' }); }
+});
+app.delete('/api/admin/backup/received/:filename', auth, managerOnly, async (req, res) => {
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
+  const name = String(req.params.filename || '');
+  if (name !== path.basename(name) || !/^\d+-[a-zA-Z0-9._-]+\.tar\.gz$/.test(name)) return res.sendStatus(404);
+  const file = path.join(DATA_DIR, 'backups', 'received', name);
+  try {
+    const stat = await fsp.lstat(file);
+    if (!stat.isFile() || stat.isSymbolicLink()) return res.sendStatus(404);
+    await fsp.rm(file);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, deleted: name });
+  } catch (error) {
+    res.status(error.code === 'ENOENT' ? 404 : 500).json({ error: error.code === 'ENOENT' ? 'نسخه بکاپ پیدا نشد.' : 'حذف بکاپ دریافتی ناموفق بود.' });
+  }
 });
 app.get('/api/admin/backup/received/:filename', auth, managerOnly, async (req, res) => {
   const filename = path.basename(String(req.params.filename || ''));
@@ -968,7 +994,7 @@ function uiStrings() {
   const files = ['server.js', ...fs.readdirSync(path.join(ROOT, 'public')).filter(f => /\.(js|html)$/.test(f) && !/^texts?\./.test(f)).map(f => 'public/' + f)];
   for (const f of files) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|"([^"\n<>]*)"|>([^<>'"\n]+)</g)) {
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\.)*)'|"([^"\n<>]*)"|>([^<>'"\n]+)</g)) {
       const s = (m[1] || m[2] || m[3] || '').trim();
       if (/[\u0600-\u06ff]/.test(s) && !/[<>{}\\]/.test(s) && s.length <= 500) out.add(s);
     }
