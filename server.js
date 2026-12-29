@@ -1467,7 +1467,7 @@ app.get('/api/admin/update/check', auth, managerOnly, async (_req, res) => {
     if (!response.ok) throw new Error('GitHub پاسخ معتبر نداد (HTTP ' + response.status + ').');
     const release = await response.json();
     const tag = String(release.tag_name || '');
-    if (!/^v\\d+\\.\\d+\\.\\d+$/.test(tag) || release.draft || release.prerelease) throw new Error('آخرین انتشار رسمی پایدار معتبر نیست.');
+    if (!/^v\d+\.\d+\.\d+$/.test(tag) || release.draft || release.prerelease) throw new Error('آخرین انتشار رسمی پایدار معتبر نیست.');
     const latestVersion = tag.slice(1);
     const assets = Array.isArray(release.assets) ? release.assets.map(asset => asset.name) : [];
     const archiveName = 'APK-Store-' + latestVersion + '.zip';
