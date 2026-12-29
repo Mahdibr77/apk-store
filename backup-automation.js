@@ -52,7 +52,7 @@ function normalizeConfig(input, previous) {
   if (src.remoteEnabled === true && (!remoteUrl || remoteToken.length < 24)) return { error: 'برای انتقال مستقیم، آدرس HTTPS و کلید دسترسی مقصد (حداقل ۲۴ کاراکتر) الزامی است.' };
   if (src.telegramEnabled === true && (!token || !chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID الزامی است.' };
 
-  const defaultSelection = { code: true, data: old.includeSite !== false, uploads: old.includeUploads !== false };
+  const defaultSelection = { code: true, data: src.includeSite === undefined ? old.includeSite !== false : src.includeSite === true, uploads: src.includeUploads === undefined ? old.includeUploads !== false : src.includeUploads === true };
   const siteContent = cleanSelection(src.siteContent, old.siteContent || defaultSelection);
   const telegramContent = cleanSelection(src.telegramContent, old.telegramContent || defaultSelection);
   const remoteContent = cleanSelection(src.remoteContent, old.remoteContent || defaultSelection);
