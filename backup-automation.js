@@ -54,7 +54,8 @@ function normalizeConfig(input, previous) {
   for (const item of remoteServersInput) {
     const name = String(item && item.name || '').trim().slice(0, 80);
     const serverUrl = String(item && item.url || '').trim().slice(0, 500);
-    const serverToken = String(item && item.token || '').trim().slice(0, 300);
+    const prior = (old.remoteServers || []).find(server => server && String(server.id) === String(item && item.id || item && item.name));
+    const serverToken = String(item && item.token || prior && prior.token || '').trim().slice(0, 300);
     let parsed;
     try { parsed = new URL(serverUrl); if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) throw new Error('invalid'); }
     catch (_) { return { error: 'برای هر سرور ثبت‌شده، نام و آدرس HTTPS معتبر الزامی است.' }; }
