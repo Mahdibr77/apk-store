@@ -203,7 +203,29 @@
   };
 
   // ---------- بکاپ زمان‌بندی‌شده و انتقال ----------
-  var backupStatusTimer = null;
+  var backupStatusTimer = null, backupRemoteServers = [];
+  function paintBackupRemoteServers() {
+    var host = $('backupRemoteServers'); if (!host) return;
+    host.innerHTML = '';
+    if (!backupRemoteServers.length) { host.textContent = 'هنوز سروری ثبت نشده است.'; return; }
+    backupRemoteServers.forEach(function (server, index) {
+      var row = document.createElement('div'); row.className = 'setting-field';
+      var label = document.createElement('span');
+      label.textContent = server.name + ' · ' + server.url + (server.keyConfigured || server.token ? ' · کلید ثبت شده' : ' · کلید ثبت نشده');
+      var remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn danger sm'; remove.textContent = 'حذف';
+      remove.onclick = function () { backupRemoteServers.splice(index, 1); paintBackupRemoteServers(); };
+      row.appendChild(label); row.appendChild(remove); host.appendChild(row);
+    });
+  }
+  $('backupRemoteAdd').onclick = function () {
+    var name = $('backupRemoteName').value.trim(), url = $('backupRemoteUrl').value.trim(), token = $('backupRemoteToken').value.trim();
+    if (!name || !url || token.length < 24) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = 'نام، دامنه HTTPS و کلید دریافت معتبر مقصد را وارد کن.'; return; }
+    if (!/^https:\/\//i.test(url)) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = 'آدرس مقصد باید HTTPS باشد.'; return; }
+    backupRemoteServers.push({ id: name, name: name, url: url, token: token,
+      content: { code: $('backupRemoteCode').checked, data: $('backupRemoteData').checked, uploads: $('backupRemoteUploads').checked } });
+    $('backupRemoteName').value = ''; $('backupRemoteUrl').value = ''; $('backupRemoteToken').value = '';
+    paintBackupRemoteServers();
+  };
   function paintBackupStatus(st) {
     if (!st) return;
     var names = { idle: 'آماده', running: 'در حال اجرا', success: 'موفق', error: 'ناموفق' };
@@ -232,8 +254,8 @@
       $('backupTelegramData').checked = telegram.data !== false;
       $('backupTelegramUploads').checked = telegram.uploads !== false;
       $('backupTelegramEnabled').checked = !!c.telegramEnabled;
-      $('backupRemoteEnabled').checked = !!c.remoteEnabled;
-      $('backupRemoteUrl').value = c.remoteUrl || '';
+      backupRemoteServers = (c.remoteServers || []).map(function (server) { return Object.assign({}, server); });
+      paintBackupRemoteServers();
       $('backupTelegramToken').placeholder = c.telegramConfigured ? 'توکن ثبت شده است؛ برای حفظ آن خالی بگذار' : 'توکن ربات تلگرام';
       $('backupRemoteToken').placeholder = c.remoteConfigured ? 'کلید ثبت شده است؛ برای حفظ آن خالی بگذار' : 'کلید مشترک حداقل ۲۴ کاراکتر';
       $('backupAutoMsg').textContent = '';
@@ -247,12 +269,12 @@
       localEnabled: $('backupLocalEnabled').checked,
       siteContent: { code: $('backupSiteCode').checked, data: $('backupSiteData').checked, uploads: $('backupSiteUploads').checked },
       telegramContent: { code: $('backupTelegramCode').checked, data: $('backupTelegramData').checked, uploads: $('backupTelegramUploads').checked },
-      remoteEnabled: $('backupRemoteEnabled').checked, remoteUrl: $('backupRemoteUrl').value.trim() };
-    var tg = $('backupTelegramToken').value.trim(), chat = $('backupTelegramChatId').value.trim(), rt = $('backupRemoteToken').value.trim();
-    if (tg) body.telegramToken = tg; if (chat) body.telegramChatId = chat; if (rt) body.remoteToken = rt;
+      remoteServers: backupRemoteServers.map(function (server) { return { id: server.id, name: server.name, url: server.url, token: server.token || '', content: server.content || { code: true, data: true, uploads: true } }; }) };
+    var tg = $('backupTelegramToken').value.trim(), chat = $('backupTelegramChatId').value.trim();
+    if (tg) body.telegramToken = tg; if (chat) body.telegramChatId = chat;
     var b = $('backupAutoSave'); b.disabled = true;
     api('PUT', '/api/admin/backup/automation', body).then(function () {
-      $('backupTelegramToken').value = ''; $('backupTelegramChatId').value = ''; $('backupRemoteToken').value = '';
+      $('backupTelegramToken').value = ''; $('backupTelegramChatId').value = ''; backupRemoteServers.forEach(function (server) { delete server.token; });
       $('backupAutoMsg').className = 'msg ok'; $('backupAutoMsg').textContent = 'تنظیمات بکاپ ذخیره شد.'; saveToast('تنظیمات بکاپ با موفقیت ذخیره شد.', true); loadBackupAutomation();
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; })
       .finally(function () { b.disabled = false; });
