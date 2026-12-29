@@ -96,106 +96,170 @@
     'روی یک جزء بزن، بعد آن را بکش.':'Select an element, then drag it.','🎨 رنگ کل صفحه':'🎨 Page background color',
     'پیش‌فرض قالب':'Theme default','افزودن معاون':'Add Deputy','ویرایش فایل':'Edit file',
     'نام فایل را وارد کنید':'Enter a file name','لطفاً صبر کنید...':'Please wait...'
+    'وضعیت راه‌اندازی دریافت نشد.':'Setup status could not be loaded.',
+    'نام کاربری باید ۳ تا ۳۲ کاراکتر انگلیسی، عدد یا . _ - باشد.':'Username must be 3–32 characters and contain only English letters, numbers, dots, underscores, or hyphens.',
+    'رمز باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.':'Password must be at least 8 characters and no more than 72 bytes.',
+    'تکرار رمز عبور با رمز اصلی یکسان نیست.':'The password confirmation does not match.',
+    'دریافت نشد':'Could not load','خطا در بررسی':'Check failed','نسخه نصب‌شده جدیدتر است':'Installed version is newer',
+    'به‌روز هستید':'You are up to date','دریافت نشد':'Could not load','خطا در بررسی':'Check failed',
+    'در حال بررسی نسخه رسمی…':'Checking the official release…','با موفقیت نصب شد':'Installed successfully',
+    'در حال دریافت آخرین انتشار پایدار از GitHub…':'Fetching the latest stable release from GitHub…',
+    'شماره نسخه جدید از مخزن رسمی دریافت نشد.':'Could not retrieve the new version number from the official repository.',
+    'نصب لغو شد؛ نسخه فعلی تغییری نکرد.':'Installation cancelled; the current version was not changed.',
+    'اول یک جزء را انتخاب کن.':'Select an element first.','پیش‌نمایش است؛ برای ثبت «اعمال» را بزن.':'This is a preview. Select Apply to save.',
+    'قالبی پیدا نشد':'No themes found','پهن‌تر':'Wider','پنل به حالت اصلی برگشت.':'The panel has been reset.',
+    'همه‌ی جابه‌جایی‌ها و اندازه‌های پنل پاک شود؟':'Reset all panel positions and sizes?',
+    'خطا در آپلود؛ «ادامه» را بزنید.':'Upload error. Select Resume to continue.',
+    'اتصال قطع شد؛ «ادامه» را بزنید.':'Connection lost. Select Resume to continue.',
+    'در حال بررسی روی سرور...':'Verifying on the server…','✓ آپلود کامل شد':'✓ Upload completed',
+    'سرور فایل را نپذیرفت':'The server rejected the file','اتصال به سرور برقرار نشد.':'Could not connect to the server.',
+    'آپلود لغو شد.':'Upload cancelled.','هنوز محتوای تبلیغ را ذخیره نکرده‌ای':'You have not saved the ad content yet.',
+    'این پنجره تا ':'This window will close in ',' ثانیه دیگر خودکار بسته می‌شود.':' seconds.',
+    'لطفاً صبر کنید...':'Please wait...','رمز کپی شد.':'Password copied.','کپی نشد؛ رمز را دستی کپی کن.':'Copy failed; copy the password manually.',
+    'اول یک رمز بنویس یا تولید کن.':'Enter or generate a password first.',
+    'رمز باید حداقل ۴ کاراکتر باشد.':'Password must contain at least 4 characters.',
+    'رمز دانلود با موفقیت ذخیره شد.':'Download password saved successfully.',
+    'رمز دانلود ناموفق بود:':'Could not save download password:',
+    'رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند؟':'Remove this file password? Anyone will be able to download it afterward.',
+    'این فایل رمز دارد. برای تغییر، رمز جدید را بنویسید یا «حذف رمز» را بزنید.':'This file is password-protected. Enter a new password or select Remove Password.',
+    'این فایل رمز ندارد. برای قفل کردن یک رمز بنویسید (۴ تا ۱۰۰ کاراکتر).':'This file has no password. Enter one to protect it (4–100 characters).',
+    'فایل‌ها':'Files','ظاهر، لوگو و فونت':'Appearance, logo, and fonts','هویت سایت و لوگو':'Site identity and logo',
+    'پس‌زمینه، فونت و چیدمان':'Background, fonts, and layout','صفحه‌ی تبلیغ':'Advertising page',
+    'صفحه‌های قالب':'Template pages','جستجوی قالب: نئون، ردیفی، تاریک…':'Search themes: neon, rows, dark…',
+    'جستجوی حالت دکمه':'Search button styles','جستجوی متن':'Search text','جستجوی قالب':'Search themes',
+    'جستجوی قالب…':'Search themes…','جستجوی قالب: نئون، ردیفی، تاریک…':'Search themes: neon, rows, dark…',
+    'گوشی کوچک':'Small phone','گوشی':'Phone','گوشی بزرگ':'Large phone','آیپد':'iPad','لپ‌تاپ':'Laptop','دسکتاپ':'Desktop',
+    'اول یک جزء را انتخاب کن.':'Select an element first.','پیش‌فرض پنل':'Panel default',
+    'انتخاب شد: ':'Selected: ','✋ حالت جابه‌جایی':'✋ Move mode','👆 حالت باز کردن برگه‌ها':'👆 Open tabs mode',
+    'روی پنل اعمال شد.':'Applied to the panel.','پنل به حالت اصلی برگشت.':'Panel restored to its original state.',
+    'تبلیغ':'Advertisement','بستن بنر':'Close banner','بنر ':'Banner ',
+    '⏸ توقف':'⏸ Pause','▶ ادامه':'▶ Resume','✕ لغو':'✕ Cancel',
+    'خطا':'Error','مدیر':'Administrator','معاون':'Deputy','نامشخص':'Unknown','در حال دریافت…':'Loading…',
+    'رمز دانلود «':'Download password for “','»':'”','رمز باید حداقل ۴ کاراکتر باشد.':'Password must contain at least 4 characters.'
   };
-  var words = [
-    ['مدیریت','Management'],['فایل‌ها','Files'],['فایل','File'],['آپلود','Upload'],['انتشار','Publish'],['نسخه','Version'],['توضیحات','Description'],
-    ['ذخیره','Save'],['حذف','Delete'],['ویرایش','Edit'],['جستجو','Search'],['قالب','Theme'],['ظاهر','Appearance'],['لوگو','Logo'],['فونت','Font'],
-    ['کاربر','User'],['کاربران','Users'],['مدیر','Manager'],['معاون','Deputy'],['دسترسی','Permission'],['دسترسی‌ها','Permissions'],
-    ['تبلیغات','Ads'],['بنر','Banner'],['پشتیبانی','Support'],['بکاپ','Backup'],['بازیابی','Restore'],['خودکار','Automatic'],['روزانه','Daily'],
-    ['تلگرام','Telegram'],['سرور','Server'],['انتقال','Transfer'],['امن','Secure'],['ساعت','Hour'],['دقیقه','Minute'],['ثانیه','Second'],
-    ['نام کاربری','Username'],['رمز عبور','Password'],['رمز','Password'],['انتخاب','Select'],['فایل جدید','New file'],['فایل‌ها','Files'],
-    ['فعال','Active'],['غیرفعال','Disabled'],['روشن','On'],['خاموش','Off'],['وضعیت','Status'],['در حال','In progress'],['دریافت','Download'],
-    ['ارسال','Send'],['مقصد','Destination'],['محلی','Local'],['ذخیره‌سازی','Storage'],['سایت','Site'],['پنل','Panel'],['اصلی','Main'],
-    ['تغییر','Change'],['اعمال','Apply'],['بازگشت','Back'],['بعدی','Next'],['قبلی','Previous'],['بستن','Close'],['انصراف','Cancel'],
-    ['خطا','Error'],['موفق','Success'],['ناموفق','Failed'],['آماده','Ready'],['جدید','New'],['کامل','Full'],['سریع','Quick'],
-    ['افزودن','Add'],['ساخت','Create'],['نمایش','View'],['مشاهده','View'],['دانلود','Download'],['صفحه','Page'],['جایگزینی','Replacement'],
-    ['شروع','Start'],['پایان','Finish'],['توقف','Pause'],['ادامه','Resume'],['فقط','Only'],['همه','All'],['اختیاری','Optional'],
-    ['فعال‌سازی','Enable'],['انتخاب‌شده','Selected'],['ذخیره‌شده','Saved'],['منتشرشده','Published'],['جدیدتر','Newer'],['فعلی','Current']
-  ];
-  words.sort(function(a,b){return b[0].length-a[0].length;});
-  var originalText = new WeakMap(), originalAttr = new WeakMap(), observer, busy = false;
-  function translate(s) {
-    if (!s || !/[\u0600-\u06FF]/.test(s)) return s;
-    var trimmed = s.trim();
-    if (fa[trimmed]) return s.replace(trimmed, fa[trimmed]);
-    var out = s;
-    words.forEach(function (p) { out = out.split(p[0]).join(p[1]); });
-    return out;
+  var originalText = new WeakMap();
+  var originalAttr = new WeakMap();
+  var observer = null;
+  var pending = new Set();
+  var scheduled = false;
+  var SKIP = 'script,style,pre,code,textarea,input,[contenteditable="true"],[data-no-translate]';
+
+  function exactTranslate(value) {
+    if (!value || !/[\u0600-\u06FF]/.test(value)) return value;
+    var trimmed = value.trim();
+    if (!Object.prototype.hasOwnProperty.call(fa, trimmed)) return value;
+    return value.replace(trimmed, fa[trimmed]);
   }
+
+  function isSkipped(node) {
+    var parent = node && (node.nodeType === 1 ? node : node.parentElement);
+    return !!(parent && parent.closest && parent.closest(SKIP));
+  }
+
   function visit(root) {
-    if (!root) return;
-    var nodes = [], n;
-    if (root.nodeType === 3) nodes.push(root);
-    else {
-      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      while ((n = walker.nextNode())) nodes.push(n);
+    if (!root || isSkipped(root)) return;
+    var nodes = [];
+    if (root.nodeType === 3) {
+      if (!isSkipped(root)) nodes.push(root);
+    } else if (root.nodeType === 1 || root.nodeType === 9 || root.nodeType === 11) {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (node) {
+          return isSkipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      var node;
+      while ((node = walker.nextNode())) nodes.push(node);
     }
+
+    var english = document.documentElement.lang === 'en';
     nodes.forEach(function (node) {
       if (!originalText.has(node)) originalText.set(node, node.nodeValue);
       var source = originalText.get(node);
-      var next = document.documentElement.lang === 'en' ? translate(source) : source;
+      var next = english ? exactTranslate(source) : source;
       if (node.nodeValue !== next) node.nodeValue = next;
     });
-    var els = root.nodeType === 1 ? [root] : [];
-    if (root.querySelectorAll) els = els.concat(Array.prototype.slice.call(root.querySelectorAll('*')));
-    els.forEach(function (el) {
-      ['placeholder','title','aria-label','alt'].forEach(function (attr) {
+
+    var elements = root.nodeType === 1 ? [root] : [];
+    if (root.querySelectorAll) elements = elements.concat(Array.prototype.slice.call(root.querySelectorAll('*')));
+    elements.forEach(function (el) {
+      if (el.matches && el.matches(SKIP)) return;
+      ['placeholder', 'title', 'aria-label', 'alt'].forEach(function (attr) {
         if (!el.hasAttribute || !el.hasAttribute(attr)) return;
-        var key = attr;
         var saved = originalAttr.get(el) || {};
-        if (!(key in saved)) saved[key] = el.getAttribute(key);
+        if (!Object.prototype.hasOwnProperty.call(saved, attr)) saved[attr] = el.getAttribute(attr);
         originalAttr.set(el, saved);
-        var source = saved[key], next = document.documentElement.lang === 'en' ? translate(source) : source;
-        if (el.getAttribute(key) !== next) el.setAttribute(key, next);
+        var source = saved[attr];
+        var next = english ? exactTranslate(source) : source;
+        if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
       });
     });
   }
+
   function apply(lang) {
-    var en = lang === 'en';
+    var english = lang === 'en';
     if (observer) observer.disconnect();
-    document.documentElement.lang = en ? 'en' : 'fa';
-    document.documentElement.dir = en ? 'ltr' : 'rtl';
-    document.body.classList.toggle('apk-lang-en', en);
-    try { localStorage.setItem(KEY, en ? 'en' : 'fa'); } catch (_) {}
+    document.documentElement.lang = english ? 'en' : 'fa';
+    document.documentElement.dir = english ? 'ltr' : 'rtl';
+    document.body.classList.toggle('apk-lang-en', english);
+    try { localStorage.setItem(KEY, english ? 'en' : 'fa'); } catch (_) {}
     visit(document.body);
-    Array.prototype.forEach.call(document.querySelectorAll('.apk-language-toggle'), function (b) {
-      b.textContent = en ? '🇮🇷 فارسی' : '🇬🇧 English';
-      b.setAttribute('aria-label', en ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
+    Array.prototype.forEach.call(document.querySelectorAll('.apk-language-toggle'), function (button) {
+      button.textContent = english ? '🇮🇷 فارسی' : '🇬🇧 English';
+      button.setAttribute('aria-label', english ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
     });
-    if (observer) observer.observe(document.body, { childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['placeholder','title','aria-label','alt'] });
+    if (observer) observer.observe(document.body, { childList: true, subtree: true });
+    document.dispatchEvent(new CustomEvent('apk-store:languagechange', { detail: { language: english ? 'en' : 'fa' } }));
   }
+
+  function scheduleVisit(node) {
+    if (!node || (node.nodeType !== 1 && node.nodeType !== 3)) return;
+    pending.add(node);
+    if (scheduled) return;
+    scheduled = true;
+    window.requestAnimationFrame(function () {
+      scheduled = false;
+      var batch = Array.from(pending);
+      pending.clear();
+      if (document.documentElement.lang !== 'en') return;
+      batch.forEach(visit);
+    });
+  }
+
   function init() {
     var hosts = [];
-    ['.login-brand', '.admin-top-actions'].forEach(function (sel) {
-      var host = document.querySelector(sel);
+    ['.login-brand', '.admin-top-actions'].forEach(function (selector) {
+      var host = document.querySelector(selector);
       if (host) hosts.push(host);
     });
     if (!hosts.length) {
-      var publicHeader = document.querySelector('.header-actions');
-      if (publicHeader) hosts.push(publicHeader);
+      var header = document.querySelector('.header-actions');
+      if (header) hosts.push(header);
     }
     if (!hosts.length) hosts.push(document.body);
+
     hosts.forEach(function (host) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'apk-language-toggle in-header';
-      btn.addEventListener('click', function () { apply(document.documentElement.lang === 'en' ? 'fa' : 'en'); });
-      host.appendChild(btn);
+      if (host.querySelector('.apk-language-toggle')) return;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'apk-language-toggle in-header';
+      button.addEventListener('click', function () {
+        apply(document.documentElement.lang === 'en' ? 'fa' : 'en');
+      });
+      host.appendChild(button);
     });
+
     observer = new MutationObserver(function (records) {
-      if (busy) return;
-      records.forEach(function (r) {
-        if (r.type === 'childList') Array.prototype.forEach.call(r.addedNodes, function (n) { if (n.nodeType === 1 || n.nodeType === 3) visit(n); });
-        else if (r.type === 'characterData') {
-          var node = r.target;
-          if (!originalText.has(node)) originalText.set(node, node.nodeValue);
-          if (document.documentElement.lang === 'en') node.nodeValue = translate(originalText.get(node));
-        } else if (r.type === 'attributes') visit(r.target);
+      records.forEach(function (record) {
+        Array.prototype.forEach.call(record.addedNodes, scheduleVisit);
       });
     });
-    observer.observe(document.body, { childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['placeholder','title','aria-label','alt'] });
-    var saved = 'fa'; try { saved = localStorage.getItem(KEY) || 'fa'; } catch (_) {}
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    var saved = 'fa';
+    try { saved = localStorage.getItem(KEY) || 'fa'; } catch (_) {}
     apply(saved === 'en' ? 'en' : 'fa');
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
 }());
