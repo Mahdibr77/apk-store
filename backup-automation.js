@@ -28,6 +28,7 @@ function normalizeConfig(input, previous) {
   const minute = Number(src.minute === undefined ? old.minute : src.minute);
   const second = Number(src.second === undefined ? old.second : src.second);
   const legacyInterval = Number(src.intervalSeconds === undefined ? old.intervalSeconds : src.intervalSeconds);
+  if ((src.hour !== undefined && (!Number.isInteger(hour) || hour < 0 || hour > 23)) || (src.minute !== undefined && (!Number.isInteger(minute) || minute < 0 || minute > 59)) || (src.second !== undefined && (!Number.isInteger(second) || second < 0 || second > 59))) return { error: 'زمان بکاپ باید ساعت ۰ تا ۲۳، دقیقه و ثانیه ۰ تا ۵۹ باشد.' };
   const schedule = {
     hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 3,
     minute: Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : 0,
@@ -115,7 +116,7 @@ function createBackupAutomation(options) {
       throw new Error('حداقل یکی از بخش‌های کد برنامه، اطلاعات یا فایل‌های آپلودی باید انتخاب شود.');
     }
     const args = ['-czf', archive, '--exclude=./node_modules', '--exclude=node_modules', '--exclude=./.env', '--exclude=.env',
-      '--exclude=./data/backups/received', '--exclude=data/backups/received',
+      '--exclude=./data/backups', '--exclude=data/backups',
       '--exclude=./data/sessions.json', '--exclude=data/sessions.json',
       '--exclude=./uploads/partial', '--exclude=uploads/partial',
       '--exclude=./uploads/media-tmp', '--exclude=uploads/media-tmp',
