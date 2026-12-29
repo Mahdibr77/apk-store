@@ -1471,7 +1471,7 @@ app.get('/api/admin/update/check', auth, managerOnly, async (_req, res) => {
     const latestVersion = tag.slice(1);
     const assets = Array.isArray(release.assets) ? release.assets.map(asset => asset.name) : [];
     const archiveName = 'APK-Store-' + latestVersion + '.zip';
-    const checksumName = archiveName.replace(/\\.zip$/, '.sha256');
+    const checksumName = archiveName.replace(/\.zip$/, '.sha256');
     if (!assets.includes(archiveName) || !assets.includes(checksumName)) throw new Error('فایل نصب یا checksum نسخه منتشرشده کامل نیست.');
     const order = currentVersion === 'نامشخص' ? null : compareAppVersions(currentVersion, latestVersion);
     if (order === null && currentVersion !== 'نامشخص') throw new Error('مقایسه نسخه نصب‌شده ممکن نشد.');
