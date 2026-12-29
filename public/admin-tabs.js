@@ -6,9 +6,9 @@
   var mk = function (t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   var tag = function (node, tab) { if (node) node.dataset.tab = node.dataset.tab ? node.dataset.tab + ' ' + tab : tab; };
   var TABS = [['upload', '⬆ آپلود', 'upPanel'], ['files', '📁 فایل‌ها'], ['tpl', '🎨 قالب', 'settingsPanel'], ['look', '🖌 ظاهر و لوگو', 'settingsPanel'],
-    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel']];
+    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel'], ['backup', '🛡 مدیریت بکاپ', 'backupPanel']];
 
-  tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
+  tag($('backupPanel'), 'backup'); tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
   dash.querySelectorAll('section.panel:not([id])').forEach(function (p) { tag(p, 'files'); });
   var settings = $('settingsPanel'), grid = settings.querySelector('.settings-grid');
   ['tpl', 'look', 'ads', 'support'].forEach(function (t) { tag(settings, t); });
@@ -57,7 +57,7 @@
     .then(function (st) { if (typeof st.panelVersion === 'string') setVer(st.panelVersion); }).catch(function () {});
   // فقط خود پنل‌های دسترسی زیر نظرند، نه کل صفحه؛ وگرنه برگه‌ها خودشان را بی‌پایان صدا می‌زنند
   var watcher = new MutationObserver(function () { open(current); });
-  ['upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
+  ['upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel', 'backupPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
   open(current);
 
   // گالری قالب‌ها صفحه‌بندی می‌شود: هر صفحه فقط شش قالب
