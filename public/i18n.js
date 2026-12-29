@@ -534,8 +534,8 @@
       [/^Version (.+)$/, 'نسخه $1'],
       [/^Last checked: (.+)$/, 'آخرین بررسی: $1'],
       [/^Current file: (.+)$/, 'فایل فعلی: $1'],
-      [/^Error ((.+)\)$/, 'خطا ($1)'],
-      [/^Server error ((.+)\)$/, 'خطای سرور ($1)']
+      [/^Error \\((.+)\\)$/, 'خطا ($1)'],
+      [/^Server error \\((.+)\\)$/, 'خطای سرور ($1)']
     ];
     for (var i = 0; i < patterns.length; i++) {
       if (patterns[i][0].test(trimmed)) return value.replace(trimmed, trimmed.replace(patterns[i][0], patterns[i][1]));
