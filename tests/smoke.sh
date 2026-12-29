@@ -148,6 +148,9 @@ node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!j.ok||!j.r
 
 stop_server
 start_server
+ENV_AFTER="$(sha256sum "$TMP/.env" | cut -d" " -f1)"
+[ "$ENV_BEFORE" = "$ENV_AFTER" ] || { echo ".env changed during restore" >&2; exit 1; }
+[ -s "$TMP/data/backups/latest-backup.tar.gz" ] || { echo "pre-restore snapshot missing" >&2; exit 1; }
 curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
 curl -fsS "$BASE/download/$APP_ID" -o "$TMP/restored.zip"
 cmp "$TMP/sample.zip" "$TMP/restored.zip"
