@@ -118,7 +118,7 @@ function createBackupAutomation(options) {
   async function makeArchive(selection, onProgress) {
     const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-auto-backup-'));
     const archive = path.join(temp, 'apk-store-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
-    const helper = path.join(root, 'ops', 'apk-store-backup.py');
+    const helper = path.join(__dirname, 'ops', 'apk-store-backup.py');
     const statusFile = path.join(temp, 'progress.json');
     const selectionFile = path.join(temp, 'selection.json');
     const selected = {
