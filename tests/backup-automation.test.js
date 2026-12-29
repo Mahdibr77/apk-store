@@ -111,10 +111,12 @@ test('creates portable tar paths accepted by transfer and restore; always exclud
     await fs.symlink(path.join(root, 'server.js'), path.join(root, 'public', 'linked.js'));
     const archive = path.join(out, 'portable.tar.gz');
     const status = path.join(out, 'status.json');
+    const selection = path.join(out, 'selection.json');
+    await fs.writeFile(selection, JSON.stringify({ code: true, data: true, uploads: true, env: true }));
     const { execFile } = require('child_process');
     const { promisify } = require('util');
     const exec = promisify(execFile);
-    await exec('python3', [path.join(__dirname, '..', 'ops', 'apk-store-backup.py'), root, archive, status]);
+    await exec('python3', [path.join(__dirname, '..', 'ops', 'apk-store-backup.py'), root, archive, status, selection]);
     const listed = await exec('tar', ['-tzf', archive]);
     const names = listed.stdout.split('\\n').filter(Boolean);
     assert.ok(names.includes('server.js'));
