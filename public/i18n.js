@@ -470,6 +470,8 @@
   };
   var originalText = new WeakMap();
   var originalAttr = new WeakMap();
+  var lastAppliedText = new WeakMap();
+  var lastAppliedAttr = new WeakMap();
   var observer = null;
   var pending = new Set();
   var scheduled = false;
@@ -517,6 +519,30 @@
     return value;
   }
 
+  // Reverse the Persian -> English dictionary so English-only UI fragments
+  // are also restored when the visitor switches back to Persian.
+  var enToFa = Object.create(null);
+  Object.keys(fa).forEach(function (key) {
+    var value = fa[key];
+    if (typeof value === 'string' && value && !Object.prototype.hasOwnProperty.call(enToFa, value)) enToFa[value] = key;
+  });
+  function exactPersian(value) {
+    if (!value) return value;
+    var trimmed = value.trim();
+    if (Object.prototype.hasOwnProperty.call(enToFa, trimmed)) return value.replace(trimmed, enToFa[trimmed]);
+    var patterns = [
+      [/^Version (.+)$/, 'نسخه $1'],
+      [/^Last checked: (.+)$/, 'آخرین بررسی: $1'],
+      [/^Current file: (.+)$/, 'فایل فعلی: $1'],
+      [/^Error ((.+)\)$/, 'خطا ($1)'],
+      [/^Server error ((.+)\)$/, 'خطای سرور ($1)']
+    ];
+    for (var i = 0; i < patterns.length; i++) {
+      if (patterns[i][0].test(trimmed)) return value.replace(trimmed, trimmed.replace(patterns[i][0], patterns[i][1]));
+    }
+    return value;
+  }
+
   function isSkipped(node) {
     var parent = node && (node.nodeType === 1 ? node : node.parentElement);
     return !!(parent && parent.closest && parent.closest(SKIP));
@@ -539,10 +565,13 @@
 
     var english = document.documentElement.lang === 'en';
     nodes.forEach(function (node) {
-      if (!originalText.has(node)) originalText.set(node, node.nodeValue);
+      var current = node.nodeValue;
+      var last = lastAppliedText.get(node);
+      if (!originalText.has(node) || (last !== undefined && current !== last)) originalText.set(node, current);
       var source = originalText.get(node);
-      var next = english ? exactTranslate(source) : source;
-      if (node.nodeValue !== next) node.nodeValue = next;
+      var next = english ? exactTranslate(source) : exactPersian(source);
+      if (current !== next) node.nodeValue = next;
+      lastAppliedText.set(node, next);
     });
 
     var elements = root.nodeType === 1 ? [root] : [];
@@ -552,11 +581,15 @@
       ['placeholder', 'title', 'aria-label', 'alt'].forEach(function (attr) {
         if (!el.hasAttribute || !el.hasAttribute(attr)) return;
         var saved = originalAttr.get(el) || {};
-        if (!Object.prototype.hasOwnProperty.call(saved, attr)) saved[attr] = el.getAttribute(attr);
+        var applied = lastAppliedAttr.get(el) || {};
+        var current = el.getAttribute(attr);
+        if (!Object.prototype.hasOwnProperty.call(saved, attr) || (Object.prototype.hasOwnProperty.call(applied, attr) && current !== applied[attr])) saved[attr] = current;
         originalAttr.set(el, saved);
         var source = saved[attr];
-        var next = english ? exactTranslate(source) : source;
-        if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
+        var next = english ? exactTranslate(source) : exactPersian(source);
+        if (current !== next) el.setAttribute(attr, next);
+        applied[attr] = next;
+        lastAppliedAttr.set(el, applied);
       });
     });
   }
@@ -616,13 +649,14 @@
 
     observer = new MutationObserver(function (records) {
       records.forEach(function (record) {
-        if (record.type === 'attributes') scheduleVisit(record.target);
+        if (record.type === 'attributes' || record.type === 'characterData') scheduleVisit(record.target);
         else Array.prototype.forEach.call(record.addedNodes, scheduleVisit);
       });
     });
     observer.observe(document.body, {
       childList: true,
       subtree: true,
+      characterData: true,
       attributes: true,
       attributeFilter: ['placeholder', 'title', 'aria-label', 'alt']
     });
