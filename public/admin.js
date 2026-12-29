@@ -364,6 +364,7 @@
     if (!st) return;
     var names = { idle: 'آماده', running: 'در حال اجرا', success: 'موفق', error: 'ناموفق' };
     var line = (names[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    if (st.state === 'running' && st.backupTotalBytes > 0) line += ' · ' + nf.format(Number(st.backupPercent) || 0) + '٪ · ' + fmt(Number(st.backupBytes) || 0) + ' از ' + fmt(Number(st.backupTotalBytes) || 0);
     if (st.nextRunAt) line += ' · اجرای بعدی: ' + new Date(st.nextRunAt).toLocaleString();
     $('backupAutoStatus').textContent = line;
     $('backupAutoProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
