@@ -33,3 +33,16 @@ test('dynamic translations are batched and do not process nodes in Persian mode'
   assert.match(source, /pending\.add\(node\)/);
   assert.match(source, /if \(document\.documentElement\.lang !== 'en'\) return/);
 });
+
+test('updater backup choices have explicit English translations and dynamic progress translation', () => {
+  for (const phrase of [
+    'انتخاب محتوای نسخه پشتیبان',
+    'کد برنامه و پنل',
+    'اطلاعات و تنظیمات',
+    'فایل‌های آپلودشده',
+    'تنظیمات محرمانه سرور (.env)',
+    'تهیه بکاپ انتخابی و نصب نسخه جدید'
+  ]) assert.ok(source.includes(phrase), 'missing translation key: ' + phrase);
+  assert.match(source, /Backup in progress/);
+  assert.match(source, /Choose backup contents/);
+});
