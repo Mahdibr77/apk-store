@@ -30,6 +30,14 @@ Upload and share files, customize your download site, manage deputy accounts and
 
 ---
 
+## 🎬 Video training course
+
+The bilingual course outline, narration script, and recording checklist are available here:
+- [English course and production script](docs/VIDEO_TUTORIAL.en.md)
+- [Persian course and production script](docs/VIDEO_TUTORIAL.fa.md)
+
+**Video status:** The final narrated MP4 is not included yet. The guides deliberately require real screen recordings for admin workflows; repository screenshots are not presented as live demonstrations.
+
 ## ✨ Features
 
 | Area | What you get |
