@@ -1499,10 +1499,24 @@ app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
     return res.json({ state: 'idle', message: 'وضعیت به‌روزرسانی هنوز ثبت نشده است.', version: '', currentVersion: await getInstalledAppVersion() });
   }
 });
-app.post('/api/admin/update', auth, managerOnly, async (_req, res) => {
+app.post('/api/admin/update', auth, managerOnly, async (req, res) => {
   if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا آپلودهای فعال را تمام کنید.' });
+  const selection = req.body && req.body.backup;
+  const keys = ['code', 'data', 'uploads', 'env'];
+  if (!selection || typeof selection !== 'object' || Array.isArray(selection) ||
+      Object.keys(selection).length !== keys.length ||
+      keys.some(key => typeof selection[key] !== 'boolean') ||
+      Object.keys(selection).some(key => !keys.includes(key)) ||
+      !keys.some(key => selection[key])) {
+    return res.status(400).json({ error: 'حداقل یک بخش معتبر برای بکاپ انتخاب کنید.' });
+  }
+  const selectionPath = path.join(DATA_DIR, 'update-backup-selection.json');
   try {
+    await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
+    const tempSelection = selectionPath + '.tmp-' + crypto.randomBytes(6).toString('hex');
+    await fsp.writeFile(tempSelection, JSON.stringify(selection), { mode: 0o600, flag: 'wx' });
+    await fsp.rename(tempSelection, selectionPath);
     await execFileAsync('/usr/bin/sudo', ['-n', '/usr/local/sbin/apk-store-update', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 });
     res.status(202).json({ ok: true, message: 'درخواست به‌روزرسانی ثبت شد.' });
   } catch (error) {
