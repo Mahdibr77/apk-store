@@ -664,7 +664,7 @@ async function makeBackupArchive(archivePath) {
     try {
       await execFileAsync('tar', args, { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
       const listing = await execFileAsync('tar', ['-tzf', archivePath], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
-      const names = listing.stdout.split('\\n').filter(Boolean);
+      const names = listing.stdout.split('\n').filter(Boolean);
       if (!names.length || names.some(name => name === '.env' || name.startsWith('.env/') || name.split('/').includes('node_modules'))) throw new Error('unsafe-backup-archive');
       return;
     } catch (error) {
