@@ -121,10 +121,86 @@ APP_ID="$(curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data"
 curl -fsS "$BASE/download/$APP_ID" -o "$TMP/downloaded.zip"
 cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
 
-# Full backup contains settings, accounts, uploaded software and .env, but not transient uploads/sessions.
+# Full backup contains application code, settings, accounts and uploaded software, but never secrets or dependencies.
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"
 tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
-grep -qx '.env' "$TMP/backup-list.txt"
+! grep -qx '.env' "$TMP/backup-list.txt"
+grep -q '^server.js
+grep -qx 'data/apps.json' "$TMP/backup-list.txt"
+grep -qx 'data/settings.json' "$TMP/backup-list.txt"
+grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
+! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
+
+# A malformed archive must not change current state.
+printf 'not a tar archive' >"$TMP/invalid-backup.tar.gz"
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/invalid-backup.tar.gz" "$BASE/api/admin/backup/restore")"
+[ "$code" = 400 ] || { echo "Invalid backup expected 400, got $code" >&2; exit 1; }
+
+# Change current data, remove the uploaded APK, then restore the saved archive.
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' -d '{"siteName":"Changed After Backup"}' "$BASE/api/admin/settings" >/dev/null
+rm "$TMP/uploads/apk/$APP_ID.zip"
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" >"$TMP/restore-response.json"
+node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!j.ok||!j.restarting)process.exit(1)' <"$TMP/restore-response.json"
+
+stop_server
+start_server
+curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+curl -fsS "$BASE/download/$APP_ID" -o "$TMP/restored.zip"
+cmp "$TMP/sample.zip" "$TMP/restored.zip"
+
+echo "PASS: authentication, deputy isolation, secret-free full backup contents, invalid archive rejection, settings and uploaded app restore."
+ "$TMP/backup-list.txt"
+grep -q '^public/admin.html
+grep -qx 'data/apps.json' "$TMP/backup-list.txt"
+grep -qx 'data/settings.json' "$TMP/backup-list.txt"
+grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
+! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
+
+# A malformed archive must not change current state.
+printf 'not a tar archive' >"$TMP/invalid-backup.tar.gz"
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/invalid-backup.tar.gz" "$BASE/api/admin/backup/restore")"
+[ "$code" = 400 ] || { echo "Invalid backup expected 400, got $code" >&2; exit 1; }
+
+# Change current data, remove the uploaded APK, then restore the saved archive.
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' -d '{"siteName":"Changed After Backup"}' "$BASE/api/admin/settings" >/dev/null
+rm "$TMP/uploads/apk/$APP_ID.zip"
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" >"$TMP/restore-response.json"
+node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!j.ok||!j.restarting)process.exit(1)' <"$TMP/restore-response.json"
+
+stop_server
+start_server
+curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+curl -fsS "$BASE/download/$APP_ID" -o "$TMP/restored.zip"
+cmp "$TMP/sample.zip" "$TMP/restored.zip"
+
+echo "PASS: authentication, deputy isolation, full backup contents, invalid archive rejection, settings and uploaded app restore."
+ "$TMP/backup-list.txt"
+grep -q '^package.json
+grep -qx 'data/apps.json' "$TMP/backup-list.txt"
+grep -qx 'data/settings.json' "$TMP/backup-list.txt"
+grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
+! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
+
+# A malformed archive must not change current state.
+printf 'not a tar archive' >"$TMP/invalid-backup.tar.gz"
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/invalid-backup.tar.gz" "$BASE/api/admin/backup/restore")"
+[ "$code" = 400 ] || { echo "Invalid backup expected 400, got $code" >&2; exit 1; }
+
+# Change current data, remove the uploaded APK, then restore the saved archive.
+curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' -d '{"siteName":"Changed After Backup"}' "$BASE/api/admin/settings" >/dev/null
+rm "$TMP/uploads/apk/$APP_ID.zip"
+curl -fsS -b "$COOKIE" -H 'Content-Type: application/gzip' --data-binary @"$TMP/apk-store-backup.tar.gz" "$BASE/api/admin/backup/restore" >"$TMP/restore-response.json"
+node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8"));if(!j.ok||!j.restarting)process.exit(1)' <"$TMP/restore-response.json"
+
+stop_server
+start_server
+curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
+curl -fsS "$BASE/download/$APP_ID" -o "$TMP/restored.zip"
+cmp "$TMP/sample.zip" "$TMP/restored.zip"
+
+echo "PASS: authentication, deputy isolation, full backup contents, invalid archive rejection, settings and uploaded app restore."
+ "$TMP/backup-list.txt"
+! grep -q 'node_modules' "$TMP/backup-list.txt"
 grep -qx 'data/apps.json' "$TMP/backup-list.txt"
 grep -qx 'data/settings.json' "$TMP/backup-list.txt"
 grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
