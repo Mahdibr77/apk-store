@@ -256,7 +256,10 @@ function createBackupAutomation(options) {
       for (const [label, selection, destination, remoteServer] of jobs) {
         let result;
         try {
-          result = await makeArchive(selection, function (detail) {\n            const progress = Math.round(5 + (completed + detail.percent / 100) * 80 / jobs.length);\n            publish({ phase: 'backup', progress, backupPercent: detail.percent, backupBytes: detail.bytes, backupTotalBytes: detail.totalBytes, message: 'در حال تهیه بکاپ ' + label + '؛ ' + detail.percent + '٪ تکمیل شده است.' });\n          });
+          result = await makeArchive(selection, function (detail) {
+            const progress = Math.round(5 + (completed + detail.percent / 100) * 80 / jobs.length);
+            publish({ phase: 'backup', progress, backupPercent: detail.percent, backupBytes: detail.bytes, backupTotalBytes: detail.totalBytes, message: 'در حال تهیه بکاپ ' + label + '؛ ' + detail.percent + '٪ تکمیل شده است.' });
+          });
           publish({ phase: 'delivery', progress: Math.round((completed + 0.9) / jobs.length * 80) + 5, backupPercent: 100, backupBytes: result.size, backupTotalBytes: result.size, message: 'اعتبارسنجی آرشیو ' + label + ' کامل شد؛ در حال ذخیره‌سازی.' });
           if (destination === 'local') results.push(await storeLocal(result.archive));
           else if (destination === 'telegram') await sendTelegram(result.archive, config);
