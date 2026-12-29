@@ -456,7 +456,7 @@
     'تصویر تبلیغ در فرم پاک شد؛ برای اعمال، «ذخیره تنظیمات» را بزنید.':'Advertisement image removed from the form. Select Save Settings to apply.',
     'همه تنظیمات ظاهری، تبلیغات و پشتیبانی به حالت پیش‌فرض برگردد؟ فایل‌ها و کاربران حذف نمی‌شوند.':'Reset all appearance, advertising, and support settings to defaults? Files and users will not be deleted.',
     'بنر تصویری':'Image banner',' کلیک':' clicks',
-    'رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.':'Remove this file password? Afterward, anyone will be able to download it.'
+    'رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.':'Remove this file password? Afterward, anyone will be able to download it.',
 
     'در حال انجام بروزرسانی…':'Updating…',
     'بررسی نسخه جدید':'Check for updates',
