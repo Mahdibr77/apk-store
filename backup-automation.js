@@ -86,7 +86,7 @@ function normalizeConfig(input, previous) {
       localEnabled: src.localEnabled === undefined ? old.localEnabled !== false : src.localEnabled === true,
       siteContent, telegramContent, remoteContent, remoteServers,
       telegramEnabled: src.telegramEnabled === undefined ? !!old.telegramEnabled : src.telegramEnabled === true,
-      remoteEnabled: remoteServers.length > 0 || (src.remoteEnabled === undefined ? !!old.remoteEnabled : src.remoteEnabled === true),
+      remoteEnabled: remoteServers.length > 0 || (!!remoteUrl && remoteToken.length >= 24 && (src.remoteEnabled === true || old.remoteEnabled === true)),
       remoteUrl, telegramToken: token, telegramChatId: chatId, remoteToken
     }
   };
