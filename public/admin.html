@@ -63,29 +63,50 @@
       <button id="addDep" class="btn sm mt">+ افزودن معاون</button>
     </section>
 
-    <section class="panel" id="updaterPanel" hidden>
-      <div class="section-heading"><div><span class="eyebrow">نگهداری سیستم</span><h2>به‌روزرسانی برنامه</h2></div></div>
-      <p class="muted">نسخه پایدار منتشرشده را از مخزن رسمی دریافت می‌کند. پیش از نصب، بکاپ می‌گیرد و اطلاعات سایت، فایل‌های آپلودی و تنظیمات محرمانه را حفظ می‌کند.</p>
-      <div class="acts"><button class="btn" id="updateStart" type="button">بررسی و نصب آخرین نسخه</button></div>
-      <div id="updateStatus" class="msg" role="status" aria-live="polite">در حال دریافت وضعیت…</div>
-      <div id="updateVersionInfo" hidden data-state="idle" style="margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)">
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
-          <div><div class="meta">نسخه فعلی / قبل از نصب</div><strong id="updateFromVersion" dir="ltr" style="display:block;font-size:22px;font-variant-numeric:tabular-nums">—</strong></div>
-          <div><div class="meta">نسخه جدید / مقصد</div><strong id="updateToVersion" dir="ltr" style="display:block;font-size:22px;font-variant-numeric:tabular-nums">—</strong></div>
-        </div>
-        <div id="updateVersionCaption" class="meta" style="margin-top:10px">مقایسه نسخه‌ها</div>
+    <section class="panel updater-panel" id="updaterPanel" hidden>
+      <div class="updater-heading">
+        <div><span class="eyebrow">نگهداری و امنیت سیستم</span><h2>مرکز به‌روزرسانی APK STORE</h2><p class="muted">نسخه نصب‌شده را همیشه ببین؛ هر زمان خواستی نسخه رسمی جدید را بررسی و سپس با تأیید خودت نصب کن.</p></div>
+        <span class="updater-orbit" aria-hidden="true">↻</span>
       </div>
-      <div id="updateBackupInfo" hidden style="margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(135deg,rgba(59,130,246,.09),rgba(16,185,129,.07));box-shadow:0 8px 24px rgba(0,0,0,.06)">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
-          <div style="font-weight:700">🗄️ در حال تهیه نسخه پشتیبان</div>
-          <div id="updateBackupPercent" style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--secondary)">۰٪</div>
-        </div>
-        <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)">
-          <span>پیشرفت واقعی پردازش اطلاعات</span><span id="updateBackupDetails" style="font-variant-numeric:tabular-nums">۰ بایت از ۰ بایت</span>
-        </div>
+
+      <div class="updater-current-card">
+        <div class="updater-current-top"><span class="updater-dot"></span><span>نسخه فعلی روی این سرور</span><span class="updater-current-live">نصب‌شده</span></div>
+        <div class="updater-current-version" id="updateCurrentVersion" dir="ltr">در حال دریافت…</div>
+        <div class="updater-current-foot"><span>نسخه‌ای که همین حالا در حال اجراست</span><span id="updateCurrentChannel">APK STORE</span></div>
       </div>
-      <div id="updateProgressTrack" hidden style="height:12px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:12px"><div id="updateProgress" style="height:100%;width:0;background:linear-gradient(90deg,#3b82f6,#10b981);transition:width .25s ease"></div></div>
-      <p class="meta">در زمان نصب، سایت ممکن است برای مدت کوتاهی در دسترس نباشد. پنل وضعیت را پس از راه‌اندازی مجدد به‌روزرسانی می‌کند.</p>
+
+      <div class="updater-check-row">
+        <div><strong>بررسی انتشار رسمی</strong><p class="meta">آخرین نسخه پایدار از مخزن رسمی GitHub خوانده می‌شود.</p></div>
+        <button class="btn updater-check-btn" id="updateCheck" type="button"><span aria-hidden="true">⌕</span> بررسی نسخه جدید</button>
+      </div>
+
+      <div id="updateLatestCard" class="updater-latest-card" hidden data-state="idle">
+        <div class="updater-latest-label"><span>آخرین نسخه منتشرشده</span><span id="updateLatestBadge" class="updater-badge">بررسی‌شده</span></div>
+        <div class="updater-latest-version" id="updateLatestVersion" dir="ltr">—</div>
+        <div class="updater-version-compare">
+          <div><span>نسخه نصب‌شده</span><strong id="updateCompareCurrent" dir="ltr">—</strong></div>
+          <span class="updater-compare-arrow" aria-hidden="true">←</span>
+          <div><span>نسخه منتشرشده</span><strong id="updateCompareLatest" dir="ltr">—</strong></div>
+        </div>
+        <p id="updateLatestMessage" class="updater-latest-message">برای مشاهده آخرین وضعیت، بررسی نسخه جدید را بزن.</p>
+        <a id="updateReleaseLink" class="updater-release-link" href="https://github.com/Mahdibr77/apk-store/releases/latest" target="_blank" rel="noopener noreferrer">مشاهده انتشار رسمی در GitHub ↗</a>
+      </div>
+
+      <div class="updater-actions">
+        <button class="btn updater-install-btn" id="updateInstall" type="button" hidden disabled>⬇ نصب نسخه جدید</button>
+        <span id="updateCheckTime" class="meta"></span>
+      </div>
+
+      <div id="updateStatus" class="updater-status" role="status" aria-live="polite">در حال دریافت نسخه نصب‌شده…</div>
+      <div id="updateVersionInfo" hidden data-state="idle" style="display:none">
+        <strong id="updateFromVersion"></strong><strong id="updateToVersion"></strong><span id="updateVersionCaption"></span>
+      </div>
+      <div id="updateBackupInfo" class="updater-backup-card" hidden>
+        <div class="updater-progress-head"><strong>در حال تهیه نسخه پشتیبان پیش از نصب</strong><strong id="updateBackupPercent">۰٪</strong></div>
+        <div class="updater-progress-meta"><span>پیشرفت پردازش اطلاعات</span><span id="updateBackupDetails">۰ بایت از ۰ بایت</span></div>
+      </div>
+      <div id="updateProgressTrack" class="updater-progress-track" hidden><div id="updateProgress"></div></div>
+      <p class="meta updater-footnote">پیش از نصب، نسخه پشتیبان تهیه می‌شود. در زمان نصب ممکن است سایت برای مدت کوتاهی در دسترس نباشد؛ پنل پس از راه‌اندازی مجدد وضعیت را بررسی می‌کند.</p>
     </section>
 
     <section class="panel" id="backupPanel" hidden>
