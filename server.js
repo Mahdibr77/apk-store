@@ -127,7 +127,7 @@ const DEFAULT_SETTINGS = {
 const settingsDB = store(SETTINGS_FILE);
 const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
 const backupAutoDB = store(path.join(DATA_DIR, 'backup-automation.json'));
-let backupAutoConfig = Object.assign({ enabled: false, hour: 3, minute: 0, second: 0, localEnabled: true, siteContent: { code: true, data: true, uploads: true }, telegramContent: { code: true, data: true, uploads: true }, remoteContent: { code: true, data: true, uploads: true }, telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
+let backupAutoConfig = Object.assign({ enabled: false, hour: 3, minute: 0, second: 0, localEnabled: true, siteContent: { code: true, data: true, uploads: true }, telegramContent: { code: true, data: true, uploads: true }, remoteContent: { code: true, data: true, uploads: true }, remoteServers: [], telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
 
 const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
@@ -805,7 +805,7 @@ function publicBackupAutomationConfig() {
     localEnabled: c.localEnabled !== false,
     siteContent: c.siteContent || { code: true, data: true, uploads: true },
     telegramContent: c.telegramContent || { code: true, data: true, uploads: true },
-    remoteContent: c.remoteContent || { code: true, data: true, uploads: true },
+    remoteContent: c.remoteContent || { code: true, data: true, uploads: true }, remoteServers: (c.remoteServers || []).map(server => ({ id: server.id, name: server.name, url: server.url, content: server.content, keyConfigured: !!server.token })),
     telegramEnabled: !!c.telegramEnabled, remoteEnabled: !!c.remoteEnabled, remoteUrl: c.remoteUrl || '',
     telegramConfigured: !!(c.telegramToken && c.telegramChatId), remoteConfigured: !!c.remoteToken };
 }
