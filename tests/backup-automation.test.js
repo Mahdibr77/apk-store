@@ -2,26 +2,28 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeConfig, nextRunAt } = require('../backup-automation');
+const fs = require('fs/promises');
+const os = require('os');
+const path = require('path');
+const { normalizeConfig, nextRunAt, createBackupAutomation } = require('../backup-automation');
 
-test('normalizes second-level intervals and preserves omitted credentials', () => {
+test('normalizes daily wall-clock schedule and preserves omitted credentials', () => {
   const previous = {
-    enabled: true, intervalSeconds: 120, includeSite: true, includeUploads: false,
+    enabled: true, hour: 4, minute: 5, second: 6,
     telegramEnabled: true, telegramToken: '123:secret-token', telegramChatId: '-100123',
     remoteEnabled: false, remoteUrl: '', remoteToken: ''
   };
-  const result = normalizeConfig({ intervalSeconds: 45, telegramEnabled: true }, previous);
+  const result = normalizeConfig({ hour: 8, minute: 9, second: 10, telegramEnabled: true }, previous);
   assert.equal(result.error, undefined);
-  assert.equal(result.data.intervalSeconds, 45);
+  assert.deepEqual([result.data.hour, result.data.minute, result.data.second], [8, 9, 10]);
   assert.equal(result.data.telegramToken, previous.telegramToken);
   assert.equal(result.data.telegramChatId, previous.telegramChatId);
-  assert.equal(result.data.includeUploads, false);
 });
 
-test('rejects intervals below the supported scheduling precision', () => {
-  const result = normalizeConfig({ intervalSeconds: 1 }, {});
-  assert.equal(result.error, undefined);
-  assert.equal(result.data.intervalSeconds, 30);
+test('rejects invalid daily schedule values instead of silently accepting them', () => {
+  assert.match(normalizeConfig({ hour: 24 }, {}).error, /زمان/);
+  assert.match(normalizeConfig({ minute: -1 }, {}).error, /زمان/);
+  assert.match(normalizeConfig({ second: 60 }, {}).error, /زمان/);
 });
 
 test('requires both Telegram credentials when Telegram delivery is enabled', () => {
@@ -29,11 +31,51 @@ test('requires both Telegram credentials when Telegram delivery is enabled', () 
   assert.match(result.error, /Bot Token و Chat ID/);
 });
 
-test('requires HTTPS and a receiver token for direct transfer', () => {
+test('requires HTTPS and a strong receiver token for direct transfer', () => {
   assert.match(normalizeConfig({ remoteEnabled: true, remoteUrl: 'http://example.com', remoteToken: 'x'.repeat(24) }, {}).error, /HTTPS/);
   assert.match(normalizeConfig({ remoteEnabled: true, remoteUrl: 'https://example.com/api/backup/receive' }, {}).error, /کلید دسترسی/);
 });
 
-test('computes the next run using seconds, not minute rounding', () => {
-  assert.equal(nextRunAt(1000, 31), 32000);
+test('computes next daily run using server local timezone and seconds', () => {
+  const now = new Date(2026, 11, 29, 2, 0, 0, 0).getTime();
+  const next = nextRunAt(now, 3, 4, 5);
+  const target = new Date(next);
+  assert.deepEqual([target.getHours(), target.getMinutes(), target.getSeconds()], [3, 4, 5]);
+  assert.equal(nextRunAt(new Date(2026, 11, 29, 4, 0, 0).getTime(), 3, 4, 5),
+    new Date(2026, 11, 30, 3, 4, 5).getTime());
+});
+
+test('creates local backup without .env or node_modules and retains one successful copy', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-test-'));
+  try {
+    await fs.mkdir(path.join(root, 'public'));
+    await fs.mkdir(path.join(root, 'data'));
+    await fs.mkdir(path.join(root, 'uploads'));
+    await fs.mkdir(path.join(root, 'node_modules'));
+    await fs.writeFile(path.join(root, 'server.js'), 'module.exports = true;');
+    await fs.writeFile(path.join(root, 'public', 'admin.html'), '<main>admin</main>');
+    await fs.writeFile(path.join(root, 'data', 'settings.json'), '{}');
+    await fs.writeFile(path.join(root, 'uploads', 'app.apk'), 'apk');
+    await fs.writeFile(path.join(root, '.env'), 'SESSION_SECRET=do-not-export');
+    await fs.writeFile(path.join(root, 'node_modules', 'huge.js'), 'not-in-backup');
+    let config = normalizeConfig({ enabled: false, localEnabled: true, siteContent: { code: true, data: true, uploads: true } }, {}).data;
+    const automation = createBackupAutomation({ root, maxBytes: 1024 * 1024, getConfig: () => config, setConfig: async next => { config = next; } });
+    await automation.run();
+    const backupPath = automation.getLocalPath('latest-backup.tar.gz');
+    const { execFile } = require('child_process');
+    const { promisify } = require('util');
+    const exec = promisify(execFile);
+    const listed = await exec('tar', ['-tzf', backupPath]);
+    assert.match(listed.stdout, /server\.js/);
+    assert.match(listed.stdout, /public\/admin\.html/);
+    assert.match(listed.stdout, /data\/settings\.json/);
+    assert.match(listed.stdout, /uploads\/app\.apk/);
+    assert.doesNotMatch(listed.stdout, /\.env|node_modules/);
+    await automation.run();
+    const files = await automation.listLocal();
+    assert.equal(files.length, 1);
+    automation.stop();
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
