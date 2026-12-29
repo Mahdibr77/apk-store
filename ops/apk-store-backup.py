@@ -30,7 +30,7 @@ def excluded(rel: pathlib.PurePath, selection: dict) -> bool:
     if parts[0] not in {"data", "uploads"} and parts[0] != ".env" and not selection.get("code", True):
         return True
     normalized = pathlib.PurePosixPath(*parts).as_posix()
-    if normalized in EXCLUDED_RELATIVE_PATHS:
+    if any(normalized == item or normalized.startswith(item + "/") for item in EXCLUDED_RELATIVE_PATHS):
         return True
     if len(parts) > 2 and pathlib.PurePosixPath(*parts[:2]).as_posix() == "data/backups":
         return True
