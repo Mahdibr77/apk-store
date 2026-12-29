@@ -149,16 +149,25 @@
       : '<span aria-hidden="true">↻</span> بررسی نسخه جدید';
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
     if (st.state === 'success') {
-      var installed = st.toVersion || st.version || checkedLatestVersion;
-      if (installed) {
-        setCurrentAppVersion(installed);
-        $('updateCompareLatest').textContent = installed;
-        $('updateLatestVersion').textContent = installed;
-        $('updateLatestBadge').textContent = 'با موفقیت نصب شد';
-        $('updateLatestMessage').textContent = 'نسخه جدید نصب و پس از راه‌اندازی مجدد تأیید شد.';
+      var targetVersion = st.toVersion || st.version || '';
+      var actualVersion = st.currentVersion || '';
+      var verified = !!targetVersion && !!actualVersion && actualVersion === targetVersion;
+      if (verified) {
+        setCurrentAppVersion(actualVersion);
+        $('updateCompareLatest').textContent = actualVersion;
+        $('updateLatestVersion').textContent = actualVersion;
+        $('updateLatestBadge').textContent = 'نصب و تأیید شد';
+        $('updateLatestMessage').textContent = 'نسخه واقعی در حال اجرا با نسخه مقصد یکسان است.';
         $('updateLatestCard').dataset.state = 'current';
         $('updateLatestCard').hidden = false;
         updateAvailable = false;
+      } else {
+        $('updateStatus').textContent = 'تأیید نصب انجام نشد: وضعیت موفق قبلی با نسخه واقعی سرور مطابقت ندارد. نسخه نصب‌شده: ' + (actualVersion || 'نامشخص') + '؛ نسخه مقصد: ' + (targetVersion || 'نامشخص');
+        $('updateLatestBadge').textContent = 'نیازمند بررسی';
+        $('updateLatestMessage').textContent = 'پیام موفقیت فقط وقتی معتبر است که نسخه واقعی package و manifest با نسخه مقصد یکسان باشد.';
+        $('updateLatestCard').dataset.state = 'error';
+        $('updateLatestCard').hidden = false;
+        updateAvailable = !!targetVersion && !!actualVersion && actualVersion !== targetVersion;
       }
     }
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
