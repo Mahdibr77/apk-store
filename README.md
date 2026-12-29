@@ -226,6 +226,19 @@ Run the same installation command again. The installer detects an existing insta
 
 Do not delete `/var/www/apk-store/data`, `/var/www/apk-store/uploads` or `.env` when updating; these contain your data and configuration.
 
+### Choose backup contents before an in-panel update
+
+On versions with the selectable updater, the main administrator can choose which categories to back up after checking the release and before installation:
+
+- Application and admin panel code
+- Application data and settings
+- Uploaded files
+- The sensitive `.env` file (server passwords and keys)
+
+At least one category must be selected. Selecting all categories is recommended for a complete recovery. The backup archive is stored in a restricted server directory. If you include `.env`, treat the archive as confidential.
+
+**One-time updater bootstrap:** Run the installation/update command above once on an existing server to install the matching root-owned updater worker and backup tool. After this bootstrap, use the admin panel update button and choose backup contents before each installation.
+
 ## 🌐 Add or change a domain later
 
 ```bash
