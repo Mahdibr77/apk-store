@@ -13,7 +13,10 @@ test('language translation uses exact phrases instead of unsafe partial word rep
 });
 
 test('translation observer watches added nodes only and avoids character-data feedback loops', () => {
-  assert.match(source, /observer\\.observe\\(document\\.body, \\{[\\s\\S]*childList: true,[\\s\\S]*subtree: true,[\\s\\S]*attributes: true/);
+  assert.ok(source.includes('observer.observe(document.body, {'));
+  assert.ok(source.includes('childList: true'));
+  assert.ok(source.includes('subtree: true'));
+  assert.ok(source.includes('attributes: true'));
   assert.doesNotMatch(source, /characterData\s*:\s*true/);
   assert.match(source, /window\.requestAnimationFrame\(/);
 });
