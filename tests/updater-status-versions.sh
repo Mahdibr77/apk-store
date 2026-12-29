@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set -x
 UPDATER=ops/apk-store-update
 ADMIN_JS=public/admin.js
 ADMIN_HTML=public/admin.html
