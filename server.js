@@ -1513,6 +1513,10 @@ app.post('/api/admin/update', auth, managerOnly, async (req, res) => {
   }
   const selectionPath = path.join(DATA_DIR, 'update-backup-selection.json');
   try {
+    const installedWorker = await fsp.readFile('/usr/local/sbin/apk-store-update', 'utf8');
+    if (!installedWorker.includes('update-backup-selection.json')) {
+      return res.status(503).json({ error: 'برای فعال شدن انتخاب محتوای بکاپ، یک‌بار نصب‌کننده نسخه جدید را روی سرور اجرا کنید.' });
+    }
     await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
     const tempSelection = selectionPath + '.tmp-' + crypto.randomBytes(6).toString('hex');
     await fsp.writeFile(tempSelection, JSON.stringify(selection), { mode: 0o600, flag: 'wx' });
