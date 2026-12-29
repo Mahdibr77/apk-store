@@ -118,7 +118,7 @@ test('creates portable tar paths accepted by transfer and restore; always exclud
     const exec = promisify(execFile);
     await exec('python3', [path.join(__dirname, '..', 'ops', 'apk-store-backup.py'), root, archive, status, selection]);
     const listed = await exec('tar', ['-tzf', archive]);
-    const names = listed.stdout.split('\\n').filter(Boolean);
+    const names = listed.stdout.split('\n').filter(Boolean);
     assert.ok(names.includes('server.js'));
     assert.ok(names.includes('data/settings.json'));
     assert.ok(names.includes('uploads/file.bin'));
