@@ -607,8 +607,7 @@ app.post('/api/backup/receive', async (req, res) => {
       if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-archive-path');
       roots.add(parts[0]);
     }
-    const hasSite = roots.has('data') || roots.has('.env');
-    if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('invalid-archive-content');
+    if (!roots.size) throw new Error('invalid-archive-content');
     await fsp.rename(temp, target);
     // Keep only the newest successfully received remote backup; never delete an in-progress .part file.
     const previousBackups = await fsp.readdir(dir, { withFileTypes: true });
@@ -655,11 +654,12 @@ let backupRestoreInProgress = false;
 async function makeBackupArchive(archivePath) {
   const args = [
     '-czf', archivePath,
-    '--exclude=uploads/partial',
-    '--exclude=uploads/media-tmp',
-    '--exclude=data/sessions.json',
-    '--exclude=data/backups',
-    '-C', ROOT, 'data', 'uploads', '.env'
+    '--exclude=node_modules', '--exclude=.env', '--exclude=.git',
+    '--exclude=data/backups', '--exclude=data/sessions.json',
+    '--exclude=uploads/partial', '--exclude=uploads/media-tmp',
+    '-C', ROOT, '.github', '.gitignore', 'backup-automation.js', 'data', 'docs',
+    'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json',
+    'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads'
   ];
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
@@ -768,9 +768,11 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     }
 
     await fsp.mkdir(oldDir);
-    for (const name of ['data', 'uploads', '.env'].filter(name => roots.has(name))) {
+    for (const name of roots) {
       const current = path.join(ROOT, name), replacement = path.join(extractDir, name), previous = path.join(oldDir, name);
-      await fsp.rename(current, previous); swapped.push({ current, previous, replacement, installed: false });
+      let hadCurrent = false;
+      try { await fsp.rename(current, previous); hadCurrent = true; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      swapped.push({ current, previous, replacement, installed: false, hadCurrent });
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
     }
     await fsp.rm(oldDir, { recursive: true, force: true });
@@ -782,7 +784,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     for (const item of swapped.reverse()) {
       try {
         if (item.installed) await fsp.rm(item.current, { recursive: true, force: true });
-        await fsp.rename(item.previous, item.current);
+        if (item.hadCurrent) await fsp.rename(item.previous, item.current);
       } catch (rollbackError) { console.error('backup rollback failed:', rollbackError); }
     }
     if (!res.headersSent) {
