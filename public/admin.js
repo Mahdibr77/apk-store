@@ -151,23 +151,38 @@
     if (st.state === 'success') {
       var targetVersion = st.toVersion || st.version || '';
       var actualVersion = st.currentVersion || '';
-      var verified = !!targetVersion && !!actualVersion && actualVersion === targetVersion;
-      if (verified) {
+      // Older updater status files may have a success state but no target version.
+      // Compare against the freshly checked stable release, but never claim that
+      // this historical operation installed it.
+      if (!targetVersion && checkedLatestVersion && actualVersion === checkedLatestVersion) {
         setCurrentAppVersion(actualVersion);
-        $('updateCompareLatest').textContent = actualVersion;
-        $('updateLatestVersion').textContent = actualVersion;
-        $('updateLatestBadge').textContent = 'نصب و تأیید شد';
-        $('updateLatestMessage').textContent = 'نسخه واقعی در حال اجرا با نسخه مقصد یکسان است.';
+        $('updateCompareLatest').textContent = checkedLatestVersion;
+        $('updateLatestVersion').textContent = checkedLatestVersion;
+        $('updateLatestBadge').textContent = 'به‌روز هستید';
+        $('updateLatestMessage').textContent = 'نسخه نصب‌شده با آخرین انتشار رسمی یکسان است؛ سابقه عملیات قبلی فاقد نسخه مقصد است و نصب جدیدی تأیید نمی‌شود.';
         $('updateLatestCard').dataset.state = 'current';
         $('updateLatestCard').hidden = false;
+        $('updateStatus').textContent = 'نسخه نصب‌شده با آخرین انتشار رسمی یکسان است؛ رکورد موفق قبلی ناقص و قدیمی است.';
         updateAvailable = false;
       } else {
-        $('updateStatus').textContent = 'تأیید نصب انجام نشد: وضعیت موفق قبلی با نسخه واقعی سرور مطابقت ندارد. نسخه نصب‌شده: ' + (actualVersion || 'نامشخص') + '؛ نسخه مقصد: ' + (targetVersion || 'نامشخص');
-        $('updateLatestBadge').textContent = 'نیازمند بررسی';
-        $('updateLatestMessage').textContent = 'پیام موفقیت فقط وقتی معتبر است که نسخه واقعی package و manifest با نسخه مقصد یکسان باشد.';
-        $('updateLatestCard').dataset.state = 'error';
-        $('updateLatestCard').hidden = false;
-        updateAvailable = !!targetVersion && !!actualVersion && actualVersion !== targetVersion;
+        var verified = !!targetVersion && !!actualVersion && actualVersion === targetVersion;
+        if (verified) {
+          setCurrentAppVersion(actualVersion);
+          $('updateCompareLatest').textContent = actualVersion;
+          $('updateLatestVersion').textContent = actualVersion;
+          $('updateLatestBadge').textContent = 'نصب و تأیید شد';
+          $('updateLatestMessage').textContent = 'نسخه واقعی در حال اجرا با نسخه مقصد یکسان است.';
+          $('updateLatestCard').dataset.state = 'current';
+          $('updateLatestCard').hidden = false;
+          updateAvailable = false;
+        } else {
+          $('updateStatus').textContent = 'تأیید نصب انجام نشد: نسخه واقعی سرور با نسخه مقصد مطابقت ندارد. نسخه نصب‌شده: ' + (actualVersion || 'نامشخص') + '؛ نسخه مقصد: ' + (targetVersion || 'نامشخص');
+          $('updateLatestBadge').textContent = 'نیازمند بررسی';
+          $('updateLatestMessage').textContent = 'موفقیت نصب فقط با تطبیق نسخه واقعی سرور و نسخه مقصد تأیید می‌شود.';
+          $('updateLatestCard').dataset.state = 'error';
+          $('updateLatestCard').hidden = false;
+          updateAvailable = !!targetVersion && !!actualVersion && actualVersion !== targetVersion;
+        }
       }
     }
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();

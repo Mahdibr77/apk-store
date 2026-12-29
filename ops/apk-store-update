@@ -188,7 +188,7 @@ case "${1:-}" in
     mkdir -p "$STATE"
     PHASE=starting
     write_status queued "درخواست به‌روزرسانی ثبت شد؛ در حال راه‌اندازی سرویس..." || exit 1
-    UNIT="apk-store-updater-$(date +%s)-$"
+    UNIT="apk-store-updater-$(date +%s)-$$"
     if ! systemd-run --quiet --collect --unit="$UNIT" --property=Type=oneshot /usr/local/sbin/apk-store-update --worker; then
       PHASE=failed
       write_status failed "راه‌اندازی سرویس به‌روزرسانی ناموفق بود. وضعیت systemd را بررسی کنید." || true
