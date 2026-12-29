@@ -125,11 +125,15 @@ cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"
 tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
 ! grep -qx '.env' "$TMP/backup-list.txt"
-grep -q '^server.js
+grep -qx 'server.js' "$TMP/backup-list.txt"
+grep -qx 'public/admin.html' "$TMP/backup-list.txt"
+grep -qx 'package.json' "$TMP/backup-list.txt"
+! grep -q 'node_modules' "$TMP/backup-list.txt"
 grep -qx 'data/apps.json' "$TMP/backup-list.txt"
 grep -qx 'data/settings.json' "$TMP/backup-list.txt"
 grep -q "^uploads/apk/$APP_ID.zip$" "$TMP/backup-list.txt"
 ! grep -q 'sessions.json\|uploads/partial\|uploads/media-tmp' "$TMP/backup-list.txt"
+ENV_BEFORE="$(sha256sum "$TMP/.env" | cut -d" " -f1)"
 
 # A malformed archive must not change current state.
 printf 'not a tar archive' >"$TMP/invalid-backup.tar.gz"
