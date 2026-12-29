@@ -70,9 +70,9 @@ test('creates verified local backups without secrets and retains timestamped his
     await fs.writeFile(path.join(root, 'uploads', 'app.apk'), 'apk');
     await fs.writeFile(path.join(root, '.env'), 'SESSION_SECRET=do-not-export');
     await fs.writeFile(path.join(root, 'node_modules', 'huge.js'), 'not-in-backup');
-    let config = normalizeConfig({ enabled: false, localEnabled: true, siteContent: { code: true, data: true, uploads: true } }, {}).data;
+    let config = normalizeConfig({ enabled: false, localEnabled: false, siteContent: { code: true, data: true, uploads: true } }, {}).data;
     const automation = createBackupAutomation({ root, maxBytes: 1024 * 1024, getConfig: () => config, setConfig: async next => { config = next; } });
-    await automation.run();
+    await automation.run({ localOnly: true });
     const backupPath = automation.getLocalPath('latest-backup.tar.gz');
     const { execFile } = require('child_process');
     const { promisify } = require('util');
@@ -83,6 +83,7 @@ test('creates verified local backups without secrets and retains timestamped his
     assert.match(listed.stdout, /data\/settings\.json/);
     assert.match(listed.stdout, /uploads\/app\.apk/);
     assert.doesNotMatch(listed.stdout, /\.env|node_modules/);
+    config = Object.assign({}, config, { localEnabled: true });
     await automation.run();
     const files = await automation.listLocal();
     assert.equal(files.length, 2);
