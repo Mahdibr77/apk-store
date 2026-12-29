@@ -101,7 +101,7 @@ def main():
     root = pathlib.Path(sys.argv[1]).resolve()
     archive = pathlib.Path(sys.argv[2])
     status_path = pathlib.Path(sys.argv[3])
-    selection = {"code": True, "data": True, "uploads": True, "env": True}
+    selection = {"code": True, "data": True, "uploads": False, "env": False}
     if len(sys.argv) == 5:
         try:
             requested = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
