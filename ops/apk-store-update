@@ -48,7 +48,7 @@ restore_old_code(){
 run_update(){
   mkdir -p "$STATE"
   exec 9>"$STATE/update.lock"
-  flock -n 9 || { exit 0; }
+  if ! flock -n 9; then PHASE=failed; write_status failed "یک به‌روزرسانی دیگر در حال اجراست؛ درخواست جدید اجرا نشد." "$TARGET_VERSION" || true; exit 1; fi
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
   for cmd in curl python3 sha256sum tar systemctl systemd-run flock npm awk sed tail tr seq sleep find install chown chmod; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   TMP="$(mktemp -d "$STATE/work.XXXXXX")"
@@ -164,17 +164,22 @@ PY
     sleep 2
   done
   if [ "$OK" -ne 1 ]; then restore_old_code; fail "بررسی سلامت ناموفق بود؛ نسخه قبلی بازیابی شد. بکاپ: $BACKUP"; fi
-  VERIFIED_VERSION="$(python3 - "$DIR/package.json" <<'PY'
+  VERIFIED_VERSION="$(python3 - "$DIR/package.json" "$DIR/apkstore-custom-build.json" <<'PY'
 import json,sys
 try:
-    print(str(json.load(open(sys.argv[1],encoding="utf-8")).get("version","")).strip())
+    package=json.load(open(sys.argv[1],encoding="utf-8"))
+    manifest=json.load(open(sys.argv[2],encoding="utf-8"))
+    version=str(package.get("version","")).strip()
+    if manifest.get("channelId") != "apk-store-custom-site-v1" or str(manifest.get("version","")).strip() != version:
+        raise ValueError("installed manifest/package mismatch")
+    print(version)
 except Exception:
     print("")
 PY
 )"
   if [ "$VERIFIED_VERSION" != "$TARGET_VERSION" ]; then
     restore_old_code
-    fail "نسخه نصب‌شده با نسخه مقصد تطابق ندارد؛ نسخه قبلی بازیابی شد."
+    fail "نسخه واقعی package و manifest با نسخه مقصد تطابق ندارد؛ نسخه قبلی بازیابی شد."
   fi
   PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد." "$VERIFIED_VERSION"
 }
