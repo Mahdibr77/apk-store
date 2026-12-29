@@ -97,6 +97,63 @@ test('creates verified local backups without secrets and retains timestamped his
   }
 });
 
+test('saving backup settings only persists configuration and never starts a backup', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-settings-only-'));
+  try {
+    await fs.mkdir(path.join(root, 'data'), { recursive: true });
+    await fs.writeFile(path.join(root, 'server.js'), 'source');
+    let config = normalizeConfig({ enabled: false }, {}).data;
+    const automation = createBackupAutomation({
+      root, maxBytes: 1024 * 1024,
+      getConfig: () => config,
+      setConfig: async next => { config = next; }
+    });
+    const result = await automation.update({ enabled: false, hour: 4, minute: 15, second: 0 });
+    assert.equal(result.error, undefined);
+    assert.equal(config.hour, 4);
+    assert.equal(automation.isRunning(), false);
+    assert.equal(automation.getStatus().state, 'idle');
+    const backupDir = path.join(root, 'data', 'backups');
+    await assert.rejects(fs.access(backupDir), { code: 'ENOENT' });
+    automation.stop();
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('deletes a selected local backup and refreshes the latest-backup alias safely', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-delete-'));
+  try {
+    await fs.mkdir(path.join(root, 'public'), { recursive: true });
+    await fs.mkdir(path.join(root, 'data'), { recursive: true });
+    await fs.writeFile(path.join(root, 'server.js'), 'source');
+    let config = normalizeConfig({ enabled: false }, {}).data;
+    const automation = createBackupAutomation({
+      root, maxBytes: 1024 * 1024,
+      getConfig: () => config,
+      setConfig: async next => { config = next; }
+    });
+    await automation.run({ localOnly: true });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    await fs.writeFile(path.join(root, 'server.js'), 'new source');
+    await automation.run({ localOnly: true });
+    const versions = await automation.listLocal();
+    assert.equal(versions.length, 2);
+    await automation.deleteLocal(versions[0].filename);
+    const remaining = await automation.listLocal();
+    assert.equal(remaining.length, 1);
+    const { execFile } = require('child_process');
+    const { promisify } = require('util');
+    const exec = promisify(execFile);
+    const aliasList = await exec('tar', ['-tzf', automation.getLocalPath('latest-backup.tar.gz')]);
+    assert.match(aliasList.stdout, /server\\.js/);
+    await assert.rejects(automation.deleteLocal('../' + remaining[0].filename), /نام فایل بکاپ معتبر نیست/);
+    automation.stop();
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('creates portable tar paths accepted by transfer and restore; always excludes env and symlinks', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-portable-'));
   const out = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-portable-out-'));
