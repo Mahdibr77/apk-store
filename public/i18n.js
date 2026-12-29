@@ -158,17 +158,30 @@
     document.body.classList.toggle('apk-lang-en', en);
     try { localStorage.setItem(KEY, en ? 'en' : 'fa'); } catch (_) {}
     visit(document.body);
-    var b = document.getElementById('apkLanguageToggle');
-    if (b) { b.textContent = en ? '🇮🇷 فارسی' : '🇬🇧 English'; b.setAttribute('aria-label', en ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی'); }
+    Array.prototype.forEach.call(document.querySelectorAll('.apk-language-toggle'), function (b) {
+      b.textContent = en ? '🇮🇷 فارسی' : '🇬🇧 English';
+      b.setAttribute('aria-label', en ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
+    });
     if (observer) observer.observe(document.body, { childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:['placeholder','title','aria-label','alt'] });
   }
   function init() {
-    var btn = document.createElement('button');
-    btn.type = 'button'; btn.id = 'apkLanguageToggle'; btn.className = 'apk-language-toggle';
-    btn.addEventListener('click', function () { apply(document.documentElement.lang === 'en' ? 'fa' : 'en'); });
-    var host = document.querySelector('.header-actions, .admin-top-actions, .login-brand');
-    if (host) { btn.classList.add('in-header'); host.appendChild(btn); }
-    else document.body.appendChild(btn);
+    var hosts = [];
+    ['.login-brand', '.admin-top-actions'].forEach(function (sel) {
+      var host = document.querySelector(sel);
+      if (host) hosts.push(host);
+    });
+    if (!hosts.length) {
+      var publicHeader = document.querySelector('.header-actions');
+      if (publicHeader) hosts.push(publicHeader);
+    }
+    if (!hosts.length) hosts.push(document.body);
+    hosts.forEach(function (host) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'apk-language-toggle in-header';
+      btn.addEventListener('click', function () { apply(document.documentElement.lang === 'en' ? 'fa' : 'en'); });
+      host.appendChild(btn);
+    });
     observer = new MutationObserver(function (records) {
       if (busy) return;
       records.forEach(function (r) {
