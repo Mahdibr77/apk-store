@@ -68,7 +68,8 @@ function normalizeConfig(input, previous) {
   if (src.telegramEnabled === true && (!token || !chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID الزامی است.' };
 
   const defaultSelection = { code: true, data: src.includeSite === undefined ? old.includeSite !== false : src.includeSite === true, uploads: src.includeUploads === undefined ? old.includeUploads !== false : src.includeUploads === true };
-  const siteFallback = (src.includeSite !== undefined || src.includeUploads !== undefined) ? defaultSelection : (old.siteContent || defaultSelection);\n  const siteContent = cleanSelection(src.siteContent, siteFallback);
+  const siteFallback = (src.includeSite !== undefined || src.includeUploads !== undefined) ? defaultSelection : (old.siteContent || defaultSelection);
+  const siteContent = cleanSelection(src.siteContent, siteFallback);
   const telegramContent = cleanSelection(src.telegramContent, old.telegramContent || defaultSelection);
   const remoteContent = cleanSelection(src.remoteContent, old.remoteContent || defaultSelection);
   const any = selection => selection.code || selection.data || selection.uploads;
