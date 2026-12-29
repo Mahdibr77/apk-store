@@ -1,0 +1,35 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'i18n.js'), 'utf8');
+
+test('language translation uses exact phrases instead of unsafe partial word replacement', () => {
+  assert.match(source, /Object\.prototype\.hasOwnProperty\.call\(fa, trimmed\)/);
+  assert.doesNotMatch(source, /words\.forEach\s*\(/);
+  assert.doesNotMatch(source, /out\.split\(/);
+});
+
+test('translation observer watches added nodes only and avoids character-data feedback loops', () => {
+  assert.match(source, /observer\.observe\(document\.body, \{ childList: true, subtree: true \}\)/);
+  assert.doesNotMatch(source, /characterData\s*:\s*true/);
+  assert.match(source, /window\.requestAnimationFrame\(/);
+});
+
+test('translation skips executable code, editable fields, and user-entered content', () => {
+  assert.match(source, /script,style,pre,code,textarea,input,\[contenteditable="true"\],\[data-no-translate\]/);
+  assert.match(source, /function isSkipped\(node\)/);
+});
+
+test('language preference remains per-browser and direction follows selected language', () => {
+  assert.match(source, /localStorage\.setItem\(KEY/);
+  assert.match(source, /document\.documentElement\.dir = english \? 'ltr' : 'rtl'/);
+  assert.match(source, /document\.documentElement\.lang = english \? 'en' : 'fa'/);
+});
+
+test('dynamic translations are batched and do not process nodes in Persian mode', () => {
+  assert.match(source, /pending\.add\(node\)/);
+  assert.match(source, /if \(document\.documentElement\.lang !== 'en'\) return/);
+});
