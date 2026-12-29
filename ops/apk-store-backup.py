@@ -12,7 +12,7 @@ import time
 
 CHUNK = 1024 * 1024
 EXCLUDED_DIRS = {"node_modules", ".git", "backup-store"}
-EXCLUDED_RELATIVE_PATHS = {"data/backups", "data/sessions.json"}
+EXCLUDED_RELATIVE_PATHS = {"data/backups", "data/sessions.json", "uploads/partial", "uploads/media-tmp"}
 
 
 def excluded(rel: pathlib.PurePath, selection: dict) -> bool:
