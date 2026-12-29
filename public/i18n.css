@@ -1,1 +1,17 @@
 .apk-language-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:7px 13px;border:1px solid rgba(124,92,255,.32);border-radius:999px;background:linear-gradient(135deg,rgba(124,92,255,.16),rgba(25,183,165,.12));color:var(--text,#f3f5fb);font:600 12px/1.2 system-ui,sans-serif;letter-spacing:.1px;cursor:pointer;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.08);transition:transform .18s,border-color .18s,background .18s}.apk-language-toggle:hover{transform:translateY(-1px);border-color:var(--primary,#7c5cff);background:linear-gradient(135deg,rgba(124,92,255,.24),rgba(25,183,165,.18))}.apk-language-toggle:focus-visible{outline:2px solid var(--primary,#7c5cff);outline-offset:3px}.apk-language-toggle.in-header{margin-inline-start:8px;align-self:center}.login-brand .apk-language-toggle{margin-inline-start:auto}html[lang=en],html[lang=en] body{direction:ltr}html[lang=en] body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}html[lang=en] input,html[lang=en] textarea,html[lang=en] select{font-family:inherit}html[lang=en] .admin-caption{letter-spacing:1.2px}html[lang=en] .backup-kicker{letter-spacing:1px}html[lang=en] .eyebrow{letter-spacing:.8px}@media(max-width:600px){.apk-language-toggle{min-height:34px;padding:6px 10px;font-size:11px}.apk-language-toggle.in-header{margin-inline-start:4px}.admin-top-actions .apk-language-toggle{order:-1}}
+
+.update-backup-options{margin:22px 0;padding:clamp(16px,3vw,24px);border:1px solid rgba(124,92,255,.24);border-radius:24px;background:linear-gradient(145deg,rgba(124,92,255,.075),rgba(22,184,164,.045));box-shadow:0 16px 42px rgba(20,18,45,.07)}
+.update-backup-options-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}
+.update-backup-options-head h3{margin:6px 0;font-size:clamp(17px,2.4vw,21px)}
+.update-backup-options-head p,.update-backup-warning{margin:5px 0;color:var(--muted,#777);font-size:13px;line-height:1.8}
+.update-backup-shield{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:15px;background:rgba(124,92,255,.13);font-size:23px}
+.update-backup-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.update-backup-choice-grid label{display:flex;align-items:flex-start;gap:11px;min-width:0;padding:14px;border:1px solid var(--border,rgba(120,120,140,.18));border-radius:16px;background:var(--card,rgba(255,255,255,.65));cursor:pointer}
+.update-backup-choice-grid input{width:18px;height:18px;flex:0 0 18px;margin:2px 0 0;accent-color:var(--primary,#7957e8)}
+.update-backup-choice-grid span{display:grid;gap:4px;min-width:0}
+.update-backup-choice-grid strong{font-size:13px;line-height:1.5}
+.update-backup-choice-grid small{font-size:11px;line-height:1.6;color:var(--muted,#777)}
+.update-backup-warning{padding:10px 12px;border-radius:12px;background:rgba(220,160,40,.09);margin:14px 0}
+#updateStart{width:100%;margin-top:5px}
+html[lang=en] .update-backup-options{direction:ltr}
+@media(max-width:600px){.update-backup-choice-grid{grid-template-columns:1fr}}
