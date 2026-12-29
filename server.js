@@ -759,6 +759,17 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
     }
 
+    // Save a verified pre-restore snapshot before replacing any current files.
+    const preRestoreArchive = path.join(temp, 'pre-restore.tar.gz');
+    await makeBackupArchive(preRestoreArchive);
+    const backupStore = path.join(DATA_DIR, 'backups');
+    await fsp.mkdir(backupStore, { recursive: true, mode: 0o700 });
+    const preRestoreTarget = path.join(backupStore, 'latest-backup.tar.gz');
+    const preRestorePending = preRestoreTarget + '.part';
+    await fsp.copyFile(preRestoreArchive, preRestorePending);
+    await fsp.chmod(preRestorePending, 0o600);
+    await fsp.rename(preRestorePending, preRestoreTarget);
+
     await fsp.mkdir(oldDir);
     for (const name of roots) {
       const current = path.join(ROOT, name), replacement = path.join(extractDir, name), previous = path.join(oldDir, name);
@@ -818,6 +829,33 @@ app.put('/api/admin/backup/automation', auth, managerOnly, async (req, res) => {
 app.get('/api/admin/backup/versions', auth, managerOnly, async (_req, res) => {
   try { res.setHeader('Cache-Control', 'no-store'); res.json({ backups: await backupAutomation.listLocal() }); }
   catch (_) { res.status(500).json({ error: 'فهرست نسخه‌های بکاپ خوانده نشد.' }); }
+});
+app.get('/api/admin/backup/received', auth, managerOnly, async (_req, res) => {
+  const dir = path.join(DATA_DIR, 'backups', 'received');
+  try {
+    await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    const backups = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.tar.gz')) continue;
+      const full = path.join(dir, entry.name), stat = await fsp.stat(full);
+      backups.push({ filename: entry.name, size: stat.size, modifiedAt: stat.mtimeMs });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ backups: backups.sort((a, b) => b.modifiedAt - a.modifiedAt) });
+  } catch (_) { res.status(500).json({ error: 'فهرست بکاپ‌های دریافتی خوانده نشد.' }); }
+});
+app.get('/api/admin/backup/received/:filename', auth, managerOnly, async (req, res) => {
+  const filename = path.basename(String(req.params.filename || ''));
+  if (!filename.endsWith('.tar.gz')) return res.sendStatus(404);
+  const file = path.join(DATA_DIR, 'backups', 'received', filename);
+  try {
+    const stat = await fsp.stat(file);
+    if (!stat.isFile()) return res.sendStatus(404);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Content-Type', 'application/gzip');
+    res.download(file, filename);
+  } catch (_) { res.sendStatus(404); }
 });
 app.get('/api/admin/backup/versions/:filename', auth, managerOnly, async (req, res) => {
   const filename = path.basename(String(req.params.filename || ''));
