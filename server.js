@@ -599,12 +599,12 @@ app.post('/api/backup/receive', async (req, res) => {
     const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
     const roots = new Set();
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
     for (const entry of entries) {
-      if (entry.startsWith('/') || entry.includes('\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
-      const cleanEntry = entry.replace(/\/+$/, '');
+      if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\\0')) throw new Error('unsafe-archive-path');
+      const cleanEntry = entry.replace(/\\/+$/, '');
       const parts = cleanEntry.split('/');
-      if (parts.some(part => !part || part === '.' || part === '..') || !['data', 'uploads', '.env'].includes(parts[0])) throw new Error('unsafe-archive-path');
-      if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-archive-path');
+      if (parts.some(part => !part || part === '.' || part === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules')) throw new Error('unsafe-archive-path');
       roots.add(parts[0]);
     }
     if (!roots.size) throw new Error('invalid-archive-content');
@@ -724,18 +724,16 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     const entries = listed.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('bad-entry-count');
     const roots = new Set();
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
     for (const entry of entries) {
-      if (entry.includes('\0') || entry.includes('\n') || entry.startsWith('/') || entry.includes('\\')) throw new Error('unsafe-path');
-      const cleanEntry = entry.replace(/\/+$/, '');
+      if (entry.includes('\\0') || entry.includes('\\n') || entry.startsWith('/') || entry.includes('\\\\')) throw new Error('unsafe-path');
+      const cleanEntry = entry.replace(/\\/+$/, '');
       const parts = cleanEntry.split('/');
-      if (parts.some(p => !p || p === '.' || p === '..')) throw new Error('unsafe-path');
-      if (!['data', 'uploads', '.env'].includes(parts[0])) throw new Error('unexpected-root');
-      if (parts[0] === '.env' && parts.length !== 1) throw new Error('unsafe-env-path');
+      if (parts.some(p => !p || p === '.' || p === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules')) throw new Error('unexpected-root');
       if (parts[0] === 'uploads' && (parts[1] === 'partial' || parts[1] === 'media-tmp')) throw new Error('unexpected-temporary-upload');
       roots.add(parts[0]);
     }
-    const hasSite = roots.has('data') || roots.has('.env');
-    if ((hasSite && !(roots.has('data') && roots.has('.env'))) || (!hasSite && !roots.has('uploads'))) throw new Error('missing-required-content');
+    if (!roots.size) throw new Error('missing-backup-content');
 
     const verbose = await execFileAsync('tar', ['-tvzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
     let totalExpanded = 0;
@@ -751,14 +749,8 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     await execFileAsync('tar', ['-xzf', archive, '-C', extractDir, '--no-same-owner', '--no-same-permissions'], { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
     if (roots.has('data')) {
       const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
-      const envStat = await fsp.lstat(path.join(extractDir, '.env'));
-      if (!dataStat.isDirectory() || dataStat.isSymbolicLink() || !envStat.isFile() || envStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
-      const envText = await fsp.readFile(path.join(extractDir, '.env'), 'utf8');
-      const secretLine = envText.split('\n').find(line => line.trim().startsWith('SESSION_SECRET='));
-      let secretValue = secretLine ? secretLine.slice(secretLine.indexOf('=') + 1).trim() : '';
-      if ((secretValue.startsWith('"') && secretValue.endsWith('"')) || (secretValue.startsWith("'") && secretValue.endsWith("'"))) secretValue = secretValue.slice(1, -1);
-      if (secretValue.length < 24) throw new Error('invalid-backup-env');
-      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
+      if (!dataStat.isDirectory() || dataStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
+      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\\n', { mode: 0o600 });
     }
     if (roots.has('uploads')) {
       const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
@@ -809,9 +801,12 @@ const backupAutomation = createBackupAutomation({
 });
 function publicBackupAutomationConfig() {
   const c = backupAutoConfig;
-  return { enabled: !!c.enabled, intervalSeconds: c.intervalSeconds, includeSite: c.includeSite !== false,
-    includeUploads: c.includeUploads !== false, telegramEnabled: !!c.telegramEnabled,
-    remoteEnabled: !!c.remoteEnabled, remoteUrl: c.remoteUrl || '',
+  return { enabled: !!c.enabled, hour: Number(c.hour) || 0, minute: Number(c.minute) || 0, second: Number(c.second) || 0,
+    localEnabled: c.localEnabled !== false,
+    siteContent: c.siteContent || { code: true, data: true, uploads: true },
+    telegramContent: c.telegramContent || { code: true, data: true, uploads: true },
+    remoteContent: c.remoteContent || { code: true, data: true, uploads: true },
+    telegramEnabled: !!c.telegramEnabled, remoteEnabled: !!c.remoteEnabled, remoteUrl: c.remoteUrl || '',
     telegramConfigured: !!(c.telegramToken && c.telegramChatId), remoteConfigured: !!c.remoteToken };
 }
 app.get('/api/admin/backup/automation', auth, managerOnly, (_req, res) => res.json(publicBackupAutomationConfig()));
