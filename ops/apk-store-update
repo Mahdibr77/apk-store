@@ -59,17 +59,19 @@ import json,re,sys
 r=json.load(open(sys.argv[1],encoding="utf-8")); tag=r.get("tag_name","")
 if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.-]+)?",tag) or r.get("draft") or r.get("prerelease"):
     raise SystemExit("Invalid stable release")
-assets={a["name"]:a["browser_download_url"] for a in r.get("assets",[])}
+assets={a["name"]:a for a in r.get("assets",[])}
 name="APK-Store-"+tag[1:]+".zip"; sha=name.replace(".zip",".sha256")
 if name not in assets or sha not in assets: raise SystemExit("Missing release assets")
-urls=[assets[name],assets[sha]]
-if any(not u.startswith("https://github.com/Mahdibr77/apk-store/releases/download/") or any(c in u for c in "\r\n\x00") for u in urls):
+zip_url=assets[name]["browser_download_url"]; sha_url=assets[sha]["browser_download_url"]
+sha_id=assets[sha]["id"]
+urls=[zip_url,sha_url,f"https://api.github.com/repos/Mahdibr77/apk-store/releases/assets/{sha_id}"]
+if any(not u.startswith("https://github.com/Mahdibr77/apk-store/releases/download/") for u in urls[:2]) or not isinstance(sha_id,int):
     raise SystemExit("Untrusted asset URL")
 with open(sys.argv[2],"w",encoding="utf-8") as f: f.write("\n".join([tag[1:]]+urls)+"\n")
 PY
   then fail "اطلاعات نسخه یا فایل‌های انتشار معتبر نیستند."; fi
   mapfile -t A < "$TMP/assets.txt"
-  TARGET_VERSION="${A[0]}"; ZIP_URL="${A[1]}"; SHA_URL="${A[2]}"
+  TARGET_VERSION="${A[0]}"; ZIP_URL="${A[1]}"; SHA_URL="${A[2]}"; SHA_API_URL="${A[3]}"
   CURRENT_VERSION="$(python3 - "$DIR" <<'PY'
 import json, pathlib, re, sys
 root=pathlib.Path(sys.argv[1])
@@ -101,8 +103,12 @@ PY
     fi
   fi
   PHASE=downloading; write_status running "نسخه جدید $TARGET_VERSION پیدا شد؛ در حال دریافت..." "$TARGET_VERSION"
-  curl --fail --silent --show-error --location --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود بسته ناموفق بود."
-  curl --fail --silent --show-error --location --max-time 60 "$SHA_URL" -o "$TMP/release.sha256" || fail "دریافت امضای هش ناموفق بود."
+  CURL_COMMON=(--fail --silent --show-error --location --retry 4 --retry-all-errors --retry-delay 2 --connect-timeout 15 --user-agent "APK-Store-Updater/1.0")
+  curl "${CURL_COMMON[@]}" --max-time 900 "$ZIP_URL" -o "$TMP/release.zip" || fail "دانلود بسته نسخه $TARGET_VERSION ناموفق بود؛ اتصال سرور به GitHub را بررسی کنید."
+  if ! curl "${CURL_COMMON[@]}" --max-time 90 "$SHA_URL" -o "$TMP/release.sha256"; then
+    rm -f "$TMP/release.sha256"
+    curl "${CURL_COMMON[@]}" --header "Accept: application/octet-stream" --max-time 90 "$SHA_API_URL" -o "$TMP/release.sha256" || fail "دریافت فایل SHA256 از لینک انتشار و API گیت‌هاب ناموفق بود؛ دسترسی سرور به api.github.com و github.com را بررسی کنید."
+  fi
   EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/release.sha256")"
   [[ "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]] || fail "فایل SHA256 معتبر نیست."
   printf '%s  %s\n' "$EXPECTED" "$TMP/release.zip" | sha256sum -c - >/dev/null 2>&1 || fail "اعتبارسنجی SHA256 ناموفق بود."
