@@ -455,10 +455,16 @@
 
     observer = new MutationObserver(function (records) {
       records.forEach(function (record) {
-        Array.prototype.forEach.call(record.addedNodes, scheduleVisit);
+        if (record.type === 'attributes') scheduleVisit(record.target);
+        else Array.prototype.forEach.call(record.addedNodes, scheduleVisit);
       });
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['placeholder', 'title', 'aria-label', 'alt']
+    });
 
     var saved = 'fa';
     try { saved = localStorage.getItem(KEY) || 'fa'; } catch (_) {}
