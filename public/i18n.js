@@ -606,7 +606,13 @@
       button.textContent = english ? '🇮🇷 فارسی' : '🇬🇧 English';
       button.setAttribute('aria-label', english ? 'Switch language to Persian' : 'تغییر زبان به انگلیسی');
     });
-    if (observer) observer.observe(document.body, { childList: true, subtree: true });
+    if (observer) observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['placeholder', 'title', 'aria-label', 'alt']
+    });
     document.dispatchEvent(new CustomEvent('apk-store:languagechange', { detail: { language: english ? 'en' : 'fa' } }));
   }
 
@@ -619,7 +625,6 @@
       scheduled = false;
       var batch = Array.from(pending);
       pending.clear();
-      if (document.documentElement.lang !== 'en') return;
       batch.forEach(visit);
     });
   }
