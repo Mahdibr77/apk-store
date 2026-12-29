@@ -11,14 +11,24 @@ import tempfile
 import time
 
 CHUNK = 1024 * 1024
-EXCLUDED_DIRS = {"node_modules", "uploads"}
+EXCLUDED_DIRS = {"node_modules", ".git", "uploads", "backup-store"}
+EXCLUDED_RELATIVE_PATHS = {"data/backups", "data/sessions.json"}
 
 
 def excluded(rel: pathlib.PurePath) -> bool:
     parts = rel.parts
     if not parts:
         return False
-    return parts[0] in EXCLUDED_DIRS
+    if any(part in EXCLUDED_DIRS for part in parts):
+        return True
+    if any(part == ".env" or part.startswith(".env.") for part in parts):
+        return True
+    normalized = pathlib.PurePosixPath(*parts).as_posix()
+    if normalized in EXCLUDED_RELATIVE_PATHS:
+        return True
+    if len(parts) > 2 and pathlib.PurePosixPath(*parts[:2]).as_posix() == "data/backups":
+        return True
+    return False
 
 
 def iter_paths(root: pathlib.Path):
