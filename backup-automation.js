@@ -75,7 +75,8 @@ function normalizeConfig(input, previous) {
   const any = selection => selection.code || selection.data || selection.uploads;
   if ((src.localEnabled === true || old.localEnabled === true) && !any(siteContent)) return { error: 'برای بکاپ روی سایت حداقل یک نوع محتوا انتخاب کن.' };
   if (src.telegramEnabled === true && !any(telegramContent)) return { error: 'برای تلگرام حداقل یک نوع محتوا انتخاب کن.' };
-  if (src.remoteEnabled === true && !remoteServers.length && !any(remoteContent)) return { error: 'برای سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };\n  if (remoteServers.some(server => !any(server.content))) return { error: 'برای هر سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };
+  if (src.remoteEnabled === true && !remoteServers.length && !any(remoteContent)) return { error: 'برای سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };
+  if (remoteServers.some(server => !any(server.content))) return { error: 'برای هر سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };
 
   return {
     data: {
