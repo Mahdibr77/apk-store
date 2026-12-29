@@ -331,7 +331,7 @@ function createBackupAutomation(options) {
     getLocalPath: filename => path.join(backupDir, path.basename(String(filename || 'latest-backup.tar.gz'))),
     deleteLocal: async filename => {
       const name = String(filename || '');
-      if (name !== path.basename(name) || !/^apk-store-[0-9T_-]+Z?\\.tar\\.gz$/.test(name)) {
+      if (name !== path.basename(name) || !/^apk-store-[0-9T_-]+Z?\.tar\.gz$/.test(name)) {
         throw new Error('نام فایل بکاپ معتبر نیست.');
       }
       if (running) throw new Error('هنگام اجرای بکاپ، حذف نسخه‌ها مجاز نیست.');
@@ -346,7 +346,7 @@ function createBackupAutomation(options) {
         const entries = await fsp.readdir(backupDir, { withFileTypes: true });
         const versions = [];
         for (const entry of entries) {
-          if (!entry.isFile() || !/^apk-store-[0-9T_-]+Z?\\.tar\\.gz$/.test(entry.name)) continue;
+          if (!entry.isFile() || !/^apk-store-[0-9T_-]+Z?\.tar\.gz$/.test(entry.name)) continue;
           const full = path.join(backupDir, entry.name);
           const info = await fsp.lstat(full);
           if (info.isFile() && !info.isSymbolicLink()) versions.push({ filename: entry.name, modifiedAt: info.mtimeMs });
