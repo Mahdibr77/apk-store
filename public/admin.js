@@ -413,7 +413,7 @@
       paintBackupRemoteServers();
       $('backupTelegramToken').placeholder = c.telegramConfigured ? 'توکن ثبت شده است؛ برای حفظ آن خالی بگذار' : 'توکن ربات تلگرام';
       $('backupRemoteToken').placeholder = c.remoteConfigured ? 'کلید ثبت شده است؛ برای حفظ آن خالی بگذار' : 'کلید مشترک حداقل ۲۴ کاراکتر';
-      $('backupAutoMsg').textContent = '';
+      if (!skipListRefresh) $('backupAutoMsg').textContent = '';
       pollBackupStatus(); if (!skipListRefresh) loadBackupVersions();
       if (!backupStatusTimer) backupStatusTimer = setInterval(pollBackupStatus, 1500);
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; saveToast('ذخیره تنظیمات بکاپ انجام نشد: ' + e.message, false); });
