@@ -801,7 +801,7 @@ const backupAutomation = createBackupAutomation({
 });
 function publicBackupAutomationConfig() {
   const c = backupAutoConfig;
-  return { enabled: !!c.enabled, hour: Number(c.hour) || 0, minute: Number(c.minute) || 0, second: Number(c.second) || 0,
+  return { enabled: !!c.enabled, hour: Number(c.hour) || 0, minute: Number(c.minute) || 0, second: Number(c.second) || 0, intervalSeconds: Number(c.intervalSeconds) || 86400, includeSite: (c.siteContent || {}).data !== false, includeUploads: (c.siteContent || {}).uploads !== false,
     localEnabled: c.localEnabled !== false,
     siteContent: c.siteContent || { code: true, data: true, uploads: true },
     telegramContent: c.telegramContent || { code: true, data: true, uploads: true },
