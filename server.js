@@ -1427,17 +1427,17 @@ async function getInstalledAppVersion() {
   const manifestPath = path.join(ROOT, 'apkstore-custom-build.json');
   try {
     const manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
-    if (manifest && manifest.channelId === 'apk-store-custom-site-v1' && /^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(manifest.version || ''))) return String(manifest.version);
+    if (manifest && manifest.channelId === 'apk-store-custom-site-v1' && /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(manifest.version || ''))) return String(manifest.version);
   } catch (_) {}
   try {
     const pkg = JSON.parse(await fsp.readFile(path.join(ROOT, 'package.json'), 'utf8'));
-    if (/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(pkg.version || ''))) return String(pkg.version);
+    if (/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(pkg.version || ''))) return String(pkg.version);
   } catch (_) {}
   return 'نامشخص';
 }
 function compareAppVersions(current, latest) {
   const parse = value => {
-    const match = String(value).replace(/^v/, '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?/);
+    const match = String(value).replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
     if (!match) return null;
     return { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : null };
   };
@@ -1449,7 +1449,7 @@ function compareAppVersions(current, latest) {
   if (!b.pre) return -1;
   for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
     if (a.pre[i] === b.pre[i]) continue;
-    const an = /^\\d+$/.test(a.pre[i]), bn = /^\\d+$/.test(b.pre[i]);
+    const an = /^\d+$/.test(a.pre[i]), bn = /^\d+$/.test(b.pre[i]);
     if (an && bn) return Number(a.pre[i]) < Number(b.pre[i]) ? -1 : 1;
     if (an !== bn) return an ? -1 : 1;
     return a.pre[i] < b.pre[i] ? -1 : 1;
