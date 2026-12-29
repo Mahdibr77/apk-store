@@ -146,7 +146,7 @@ test('deletes a selected local backup and refreshes the latest-backup alias safe
     const { promisify } = require('util');
     const exec = promisify(execFile);
     const aliasList = await exec('tar', ['-tzf', automation.getLocalPath('latest-backup.tar.gz')]);
-    assert.match(aliasList.stdout, /server\\.js/);
+    assert.match(aliasList.stdout, /server\.js/);
     await assert.rejects(automation.deleteLocal('../' + remaining[0].filename), /نام فایل بکاپ معتبر نیست/);
     automation.stop();
   } finally {
@@ -180,7 +180,7 @@ test('creates portable tar paths accepted by transfer and restore; always exclud
     assert.ok(names.includes('data/settings.json'));
     assert.ok(names.includes('uploads/file.bin'));
     assert.ok(names.every(name => !name.startsWith('./')));
-    assert.doesNotMatch(listed.stdout, /\\.env|node_modules|linked\\.js/);
+    assert.doesNotMatch(listed.stdout, /\.env|node_modules|linked\.js/);
     await exec('tar', ['-xzf', archive, '-C', out]);
     assert.equal(await fs.readFile(path.join(out, 'server.js'), 'utf8'), 'ok');
   } finally {
