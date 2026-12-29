@@ -129,7 +129,7 @@ const settings = Object.assign({}, DEFAULT_SETTINGS, settingsDB.arr[0] || {});
 const backupAutoDB = store(path.join(DATA_DIR, 'backup-automation.json'));
 let backupAutoConfig = Object.assign({ enabled: false, hour: 3, minute: 0, second: 0, localEnabled: true, siteContent: { code: true, data: true, uploads: true }, telegramContent: { code: true, data: true, uploads: true }, remoteContent: { code: true, data: true, uploads: true }, remoteServers: [], telegramEnabled: false, remoteEnabled: false, remoteUrl: '', telegramToken: '', telegramChatId: '', remoteToken: '' }, backupAutoDB.arr[0] || {});
 
-const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\\.(?:png|jpe?g|webp|gif)$', 'i');
+const localImgRegex = dir => new RegExp('^/' + dir + '/[a-f0-9]{24}\.(?:png|jpe?g|webp|gif)$', 'i');
 const clean = (v, max) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const cleanMultiline = (v, max) => String(v || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -880,7 +880,7 @@ app.get('/api/admin/backup/received', auth, managerOnly, async (_req, res) => {
 app.delete('/api/admin/backup/received/:filename', auth, managerOnly, async (req, res) => {
   if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
   const name = String(req.params.filename || '');
-  if (name !== path.basename(name) || !/^\\d+-[a-zA-Z0-9._-]+\\.tar\\.gz$/.test(name)) return res.sendStatus(404);
+  if (name !== path.basename(name) || !/^\d+-[a-zA-Z0-9._-]+\.tar\.gz$/.test(name)) return res.sendStatus(404);
   const file = path.join(DATA_DIR, 'backups', 'received', name);
   try {
     const stat = await fsp.lstat(file);
@@ -994,7 +994,7 @@ function uiStrings() {
   const files = ['server.js', ...fs.readdirSync(path.join(ROOT, 'public')).filter(f => /\.(js|html)$/.test(f) && !/^texts?\./.test(f)).map(f => 'public/' + f)];
   for (const f of files) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|"([^"\n<>]*)"|>([^<>'"\n]+)</g)) {
+    for (const m of src.matchAll(/'((?:[^'\\\n]|\.)*)'|"([^"\n<>]*)"|>([^<>'"\n]+)</g)) {
       const s = (m[1] || m[2] || m[3] || '').trim();
       if (/[\u0600-\u06ff]/.test(s) && !/[<>{}\\]/.test(s) && s.length <= 500) out.add(s);
     }
