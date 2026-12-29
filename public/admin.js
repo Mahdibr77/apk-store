@@ -182,6 +182,26 @@
       .catch(function (e) { $('backupMsg').className = 'msg err'; $('backupMsg').textContent = e.message; b.disabled = false; });
   };
 
+  function loadBackupVersions() {
+    api('GET', '/api/admin/backup/versions').then(function (result) {
+      var rows = result.backups || [];
+      $('backupVersions').textContent = rows.length ? rows.map(function (item) {
+        return item.filename + ' · ' + fmt(item.size) + ' · ' + new Date(item.modifiedAt).toLocaleString();
+      }).join('\\n') : 'هنوز نسخه‌ای روی این سرور ذخیره نشده است.';
+      $('backupVersions').style.whiteSpace = 'pre-line';
+    }).catch(function () { $('backupVersions').textContent = 'فهرست نسخه‌های ذخیره‌شده دریافت نشد.'; });
+  }
+  $('backupReceiverKey').onclick = function () {
+    var button = this; button.disabled = true;
+    api('POST', '/api/admin/backup/receiver-key', {}).then(function (result) {
+      $('backupReceiverKeyValue').className = 'msg ok';
+      $('backupReceiverKeyValue').textContent = result.key + ' · ' + result.message;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(result.key).catch(function () {});
+    }).catch(function (e) {
+      $('backupReceiverKeyValue').className = 'msg err'; $('backupReceiverKeyValue').textContent = e.message;
+    }).finally(function () { button.disabled = false; });
+  };
+
   // ---------- بکاپ زمان‌بندی‌شده و انتقال ----------
   var backupStatusTimer = null;
   function paintBackupStatus(st) {
@@ -217,7 +237,7 @@
       $('backupTelegramToken').placeholder = c.telegramConfigured ? 'توکن ثبت شده است؛ برای حفظ آن خالی بگذار' : 'توکن ربات تلگرام';
       $('backupRemoteToken').placeholder = c.remoteConfigured ? 'کلید ثبت شده است؛ برای حفظ آن خالی بگذار' : 'کلید مشترک حداقل ۲۴ کاراکتر';
       $('backupAutoMsg').textContent = '';
-      pollBackupStatus();
+      pollBackupStatus(); loadBackupVersions();
       if (!backupStatusTimer) backupStatusTimer = setInterval(pollBackupStatus, 1500);
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; saveToast('ذخیره تنظیمات بکاپ انجام نشد: ' + e.message, false); });
   }
