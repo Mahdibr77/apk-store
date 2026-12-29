@@ -22,7 +22,7 @@ def excluded(rel: pathlib.PurePath, selection: dict) -> bool:
     if any(part in EXCLUDED_DIRS for part in parts):
         return True
     if any(part == ".env" or part.startswith(".env.") for part in parts):
-        return not selection.get("env", True)
+        return True
     if parts[0] == "uploads" and not selection.get("uploads", True):
         return True
     if parts[0] == "data" and not selection.get("data", True):
@@ -38,14 +38,13 @@ def excluded(rel: pathlib.PurePath, selection: dict) -> bool:
 
 
 def iter_paths(root: pathlib.Path, selection: dict):
-    yield root
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         base = pathlib.Path(current)
-        dirs[:] = sorted(d for d in dirs if not excluded((base / d).relative_to(root), selection))
+        dirs[:] = sorted(d for d in dirs if not excluded((base / d).relative_to(root), selection) and not (base / d).is_symlink())
         for name in sorted(dirs + files):
             path = base / name
             rel = path.relative_to(root)
-            if excluded(rel, selection):
+            if excluded(rel, selection) or path.is_symlink():
                 continue
             yield path
 
@@ -141,7 +140,7 @@ def main():
         with tarfile.open(temp_name, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
             for path in paths:
                 rel = path.relative_to(root)
-                arcname = "." if not rel.parts else "./" + rel.as_posix()
+                arcname = rel.as_posix()
                 info = tar.gettarinfo(str(path), arcname=arcname)
                 if info.isreg():
                     with path.open("rb") as source:
