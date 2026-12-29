@@ -201,7 +201,7 @@
     'راه‌اندازی مجدد ناموفق بود؛ نسخه قبلی بازیابی شد.':'Service restart failed. The previous version was restored.',
     'بررسی سلامت ناموفق بود؛ نسخه قبلی بازیابی شد. بکاپ: ':'Health check failed. The previous version was restored. Backup: ',
     'نسخه نصب‌شده با نسخه مقصد تطابق ندارد؛ نسخه قبلی بازیابی شد.':'The installed version does not match the target version. The previous version was restored.',
-    'به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد.':'The update was installed successfully and the final version was verified.'
+    'به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد.':'The update was installed successfully and the final version was verified.',
 
     'آپلود فایل':'Upload file','ویرایش فایل':'Edit file','حذف فایل':'Delete file','رمز دانلود':'Download password',
     'قالب سایت':'Site theme','ظاهر، لوگو و فونت':'Appearance, logo, and fonts','تبلیغات و بنر':'Ads and banners',
