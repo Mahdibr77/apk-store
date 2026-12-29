@@ -115,37 +115,54 @@ function createBackupAutomation(options) {
     onStatus(Object.assign({}, status));
   }
 
-  async function makeArchive(selection) {
+  async function makeArchive(selection, onProgress) {
     const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-auto-backup-'));
     const archive = path.join(temp, 'apk-store-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
-    const entries = await fsp.readdir(root, { withFileTypes: true });
-    const roots = [];
-    if (selection.code) {
-      for (const entry of entries) {
-        if (EXCLUDED_ROOTS.has(entry.name) || entry.name.startsWith('.env') || entry.name === 'npm-debug.log') continue;
-        roots.push(entry.name);
-      }
-    }
-    if (selection.data) roots.push('data');
-    if (selection.uploads) roots.push('uploads');
-    if (!roots.length) {
-      await fsp.rm(temp, { recursive: true, force: true });
-      throw new Error('حداقل یکی از بخش‌های کد برنامه، اطلاعات یا فایل‌های آپلودی باید انتخاب شود.');
-    }
-    const args = ['-czf', archive, '--exclude=./node_modules', '--exclude=node_modules', '--exclude=./.env', '--exclude=.env',
-      '--exclude=./data/backups', '--exclude=data/backups',
-      '--exclude=./data/sessions.json', '--exclude=data/sessions.json',
-      '--exclude=./uploads/partial', '--exclude=uploads/partial',
-      '--exclude=./uploads/media-tmp', '--exclude=uploads/media-tmp',
-      '-C', root, ...roots];
+    const helper = path.join(__dirname, 'ops', 'apk-store-backup.py');
+    const statusFile = path.join(temp, 'progress.json');
+    const selectionFile = path.join(temp, 'selection.json');
+    const selected = {
+      code: selection.code !== false,
+      data: selection.data !== false,
+      uploads: selection.uploads !== false,
+      env: false
+    };
     try {
-      await execFileAsync('tar', args, { timeout: 30 * 60 * 1000, maxBuffer: 1024 * 1024 });
+      await fsp.access(helper);
+      await fsp.writeFile(selectionFile, JSON.stringify(selected), { mode: 0o600 });
+      await fsp.writeFile(statusFile, JSON.stringify({ state: 'running', phase: 'backup' }), { mode: 0o600 });
+      let polling = false;
+      const poll = async () => {
+        if (polling) return;
+        polling = true;
+        try {
+          const current = JSON.parse(await fsp.readFile(statusFile, 'utf8'));
+          if (current.state === 'running' && typeof onProgress === 'function') {
+            onProgress({
+              percent: Math.max(0, Math.min(100, Number(current.backupPercent) || 0)),
+              bytes: Math.max(0, Number(current.backupBytes) || 0),
+              totalBytes: Math.max(0, Number(current.backupTotalBytes) || 0)
+            });
+          }
+        } catch (_) {
+          // The helper atomically replaces this file; a brief read race is harmless.
+        } finally { polling = false; }
+      };
+      const timer = setInterval(poll, 350);
+      try {
+        await execFileAsync('python3', [helper, root, archive, statusFile, selectionFile], {
+          timeout: 30 * 60 * 1000, maxBuffer: 1024 * 1024
+        });
+        await poll();
+      } finally { clearInterval(timer); }
       const stat = await fsp.stat(archive);
       if (!stat.size || stat.size > maxBytes) throw new Error('حجم بکاپ از سقف مجاز بیشتر است.');
       const listing = await execFileAsync('tar', ['-tzf', archive], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
       const names = listing.stdout.split('\n').filter(Boolean);
       if (!names.length || names.length > MAX_ARCHIVE_ENTRIES) throw new Error('ساختار آرشیو بکاپ معتبر نیست.');
-      if (names.some(name => name === '.env' || name.startsWith('.env/') || name.split('/').includes('node_modules'))) throw new Error('فایل محرمانه یا وابستگی حجیم به‌اشتباه وارد بکاپ شده است.');
+      if (names.some(name => name === '.env' || name.startsWith('.env/') || name.split('/').includes('node_modules') || name === 'uploads/partial' || name.startsWith('uploads/partial/') || name === 'uploads/media-tmp' || name.startsWith('uploads/media-tmp/'))) {
+        throw new Error('فایل محرمانه، موقت یا وابستگی حجیم به‌اشتباه وارد بکاپ شده است.');
+      }
       return { temp, archive, size: stat.size };
     } catch (error) {
       await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
@@ -153,15 +170,45 @@ function createBackupAutomation(options) {
     }
   }
 
+  async function copyAtomically(source, target) {
+    const pending = target + '.' + process.pid + '.' + require('crypto').randomBytes(6).toString('hex') + '.part';
+    try {
+      await fsp.copyFile(source, pending);
+      await fsp.chmod(pending, 0o600);
+      const handle = await fsp.open(pending, 'r+');
+      try { await handle.sync(); } finally { await handle.close(); }
+      await fsp.rename(pending, target);
+    } catch (error) {
+      await fsp.rm(pending, { force: true }).catch(() => {});
+      throw error;
+    }
+  }
+
   async function storeLocal(archive) {
     await fsp.mkdir(backupDir, { recursive: true, mode: 0o700 });
-    const target = path.join(backupDir, 'latest-backup.tar.gz');
-    const pending = target + '.part';
-    await fsp.copyFile(archive, pending);
-    await fsp.chmod(pending, 0o600);
-    await fsp.rename(pending, target);
-    const stat = await fsp.stat(target);
-    return { filename: path.basename(target), size: stat.size };
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const versionedName = 'apk-store-' + stamp + '.tar.gz';
+    const versionedPath = path.join(backupDir, versionedName);
+    const latestPath = path.join(backupDir, 'latest-backup.tar.gz');
+    await copyAtomically(archive, versionedPath);
+    try {
+      await copyAtomically(archive, latestPath);
+    } catch (error) {
+      await fsp.rm(versionedPath, { force: true }).catch(() => {});
+      throw error;
+    }
+    const entries = await fsp.readdir(backupDir, { withFileTypes: true });
+    const versions = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !/^apk-store-.*\.tar\.gz$/.test(entry.name)) continue;
+      const full = path.join(backupDir, entry.name);
+      const stat = await fsp.stat(full);
+      versions.push({ full, modifiedAt: stat.mtimeMs });
+    }
+    versions.sort((a, b) => b.modifiedAt - a.modifiedAt);
+    await Promise.all(versions.slice(10).map(item => fsp.rm(item.full, { force: true })));
+    const stat = await fsp.stat(versionedPath);
+    return { filename: versionedName, size: stat.size };
   }
 
   async function sendTelegram(archive, config) {
@@ -209,18 +256,21 @@ function createBackupAutomation(options) {
       for (const [label, selection, destination, remoteServer] of jobs) {
         let result;
         try {
-          result = await makeArchive(selection);
-          publish({ progress: Math.round(completed / jobs.length * 90) + 5, message: 'نسخه مستقل ' + label + ' آماده شد.' });
+          result = await makeArchive(selection, function (detail) {
+            const progress = Math.round(5 + (completed + detail.percent / 100) * 80 / jobs.length);
+            publish({ phase: 'backup', progress, backupPercent: detail.percent, backupBytes: detail.bytes, backupTotalBytes: detail.totalBytes, message: 'در حال تهیه بکاپ ' + label + '؛ ' + detail.percent + '٪ تکمیل شده است.' });
+          });
+          publish({ phase: 'delivery', progress: Math.round((completed + 0.9) / jobs.length * 80) + 5, backupPercent: 100, backupBytes: result.size, backupTotalBytes: result.size, message: 'اعتبارسنجی آرشیو ' + label + ' کامل شد؛ در حال ذخیره‌سازی.' });
           if (destination === 'local') results.push(await storeLocal(result.archive));
           else if (destination === 'telegram') await sendTelegram(result.archive, config);
           else await sendRemote(result.archive, remoteServer);
           completed++;
-          publish({ progress: Math.round(completed / jobs.length * 90) + 5, message: 'ذخیره‌سازی ' + label + ' با موفقیت انجام شد.' });
+          publish({ phase: 'delivery', progress: Math.round(completed / jobs.length * 80) + 5, message: 'ذخیره‌سازی ' + label + ' با موفقیت انجام شد.' });
         } catch (error) { errors.push(label + ': ' + (error.message || 'خطا')); }
         finally { if (result) await fsp.rm(result.temp, { recursive: true, force: true }).catch(() => {}); }
       }
       if (errors.length) throw new Error(errors.join(' | '));
-      publish({ state: 'success', progress: 100, message: 'بکاپ در تمام مقصدهای انتخاب‌شده ذخیره شد.', finishedAt: Date.now() });
+      publish({ state: 'success', phase: 'complete', progress: 100, backupPercent: 100, message: 'بکاپ در تمام مقصدهای انتخاب‌شده ذخیره و اعتبارسنجی شد.', finishedAt: Date.now() });
       return { ok: true, results };
     } catch (error) {
       publish({ state: 'error', progress: 0, message: error.message || 'عملیات بکاپ ناموفق بود.', finishedAt: Date.now() });
@@ -263,7 +313,7 @@ function createBackupAutomation(options) {
       const names = await fsp.readdir(backupDir, { withFileTypes: true });
       const files = [];
       for (const entry of names) {
-        if (!entry.isFile() || entry.name.endsWith('.part') || !entry.name.endsWith('.tar.gz')) continue;
+        if (!entry.isFile() || entry.name.endsWith('.part') || entry.name === 'latest-backup.tar.gz' || !entry.name.endsWith('.tar.gz')) continue;
         const full = path.join(backupDir, entry.name);
         const stat = await fsp.stat(full);
         files.push({ filename: entry.name, size: stat.size, modifiedAt: stat.mtimeMs });
