@@ -458,6 +458,15 @@
     'بنر تصویری':'Image banner',' کلیک':' clicks',
     'رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.':'Remove this file password? Afterward, anyone will be able to download it.'
 
+    'در حال انجام بروزرسانی…':'Updating…',
+    'بررسی نسخه جدید':'Check for updates',
+    'در حال بررسی نسخه رسمی…':'Checking official release…',
+    'بررسی و نصب بروزرسانی':'Check for updates',
+    'معاون «':'Deputy “','» حذف شود؟':'” will be deleted?',
+    'قالب «':'Theme “','» انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.':'” selected. Select Save Settings to apply it to the website.',
+    '» آپلود و انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.':'” uploaded and selected. Select Save Settings to apply it to the website.',
+    'فایل فعلی: ':'Current file: ',' · از ':' · From ',' · تا ':' · Until '
+
   };
   var originalText = new WeakMap();
   var originalAttr = new WeakMap();
