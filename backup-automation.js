@@ -175,7 +175,7 @@ function createBackupAutomation(options) {
     try {
       await fsp.copyFile(source, pending);
       await fsp.chmod(pending, 0o600);
-      const handle = await fsp.open(pending, 'r');
+      const handle = await fsp.open(pending, 'r+');
       try { await handle.sync(); } finally { await handle.close(); }
       await fsp.rename(pending, target);
     } catch (error) {
