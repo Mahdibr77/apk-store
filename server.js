@@ -886,6 +886,19 @@ app.post('/api/admin/backup/automation/run', auth, managerOnly, (_req, res) => {
   backupAutomation.run().catch(error => console.error('manual backup failed:', error.message));
   res.status(202).json({ ok: true, started: true });
 });
+app.post('/api/admin/backup/download', auth, managerOnly, async (_req, res) => {
+  if (backupAutomation.isRunning() || backupRestoreInProgress || busy.size) return res.status(409).json({ error: 'ابتدا عملیات فعال بکاپ، بازیابی یا آپلود را تمام کن.' });
+  try {
+    const result = await backupAutomation.run({ localOnly: true });
+    const saved = result.results && result.results[0];
+    if (!saved || !saved.filename) throw new Error('فایل بکاپ محلی ساخته نشد.');
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ ok: true, filename: saved.filename, url: '/api/admin/backup/versions/' + encodeURIComponent(saved.filename), size: saved.size });
+  } catch (error) {
+    console.error('manual downloadable backup failed:', error.message);
+    if (!res.headersSent) res.status(500).json({ error: error.message || 'ساخت بکاپ برای دانلود ناموفق بود.' });
+  }
+});
 app.use('/wallpapers', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(WALLPAPER_DIR, { maxAge: '7d', immutable: true, dotfiles: 'deny', index: false }));
 app.use('/fonts', (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); }, express.static(FONTS_DIR, { maxAge: '30d', immutable: true, dotfiles: 'deny', index: false }));
 app.get('/fonts.css', (_req, res) => {

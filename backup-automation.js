@@ -236,9 +236,17 @@ function createBackupAutomation(options) {
     return true;
   }
 
-  async function run() {
+  async function run(runOptions) {
     if (running) throw new Error('یک عملیات بکاپ هم‌اکنون در حال اجراست.');
-    const config = getConfig();
+    const config = Object.assign({}, getConfig());
+    const localOnly = !!(runOptions && runOptions.localOnly);
+    if (localOnly) {
+      config.localEnabled = true;
+      config.siteContent = { code: true, data: true, uploads: true };
+      config.telegramEnabled = false;
+      config.remoteEnabled = false;
+      config.remoteServers = [];
+    }
     running = true;
     publish({ state: 'running', progress: 2, message: 'در حال ساخت نسخه‌های پشتیبان مستقل…', startedAt: Date.now(), finishedAt: null });
     const results = [];

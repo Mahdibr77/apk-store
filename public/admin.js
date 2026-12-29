@@ -260,6 +260,28 @@
   };
 
   // ---------- بکاپ کامل و بازیابی (فقط مدیر اصلی) ----------
+  $('backupDownload').onclick = function (event) {
+    event.preventDefault();
+    var button = this;
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    $('backupMsg').className = 'msg';
+    $('backupMsg').textContent = 'در حال تهیه و اعتبارسنجی بکاپ کامل؛ پیشرفت زنده در بخش وضعیت بکاپ نمایش داده می‌شود...';
+    api('POST', '/api/admin/backup/download', {}).then(function (result) {
+      $('backupMsg').className = 'msg ok';
+      $('backupMsg').textContent = 'بکاپ با موفقیت ساخته و بررسی شد؛ دانلود آغاز می‌شود.';
+      var link = document.createElement('a');
+      link.href = result.url;
+      link.download = result.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      loadBackupVersions();
+    }).catch(function (error) {
+      $('backupMsg').className = 'msg err';
+      $('backupMsg').textContent = error.message || 'ساخت بکاپ ناموفق بود.';
+    }).finally(function () { button.removeAttribute('aria-busy'); });
+  };
   $('backupFile').addEventListener('change', function () {
     var f = this.files && this.files[0];
     $('backupRestore').disabled = !f;
