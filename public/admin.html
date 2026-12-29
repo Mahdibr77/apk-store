@@ -141,10 +141,17 @@
       <h3>انتقال امن بین سرورها</h3>
       <p class="muted">انتقال مستقیم HTTPS به سرور مقصد در تنظیمات پیشرفته موجود است. ثبت کلید یک‌بارمصرف مقصد و فهرست چند سرور در مرحله بعدی این ماژول تکمیل می‌شود.</p>
       <div class="settings-grid">
-        <label class="setting-field"><span><input id="backupRemoteEnabled" type="checkbox"> انتقال به سرور مقصد</span></label>
-        <label class="setting-field"><span>آدرس HTTPS دریافت بکاپ</span><input id="backupRemoteUrl" type="url" placeholder="https://destination.example/api/backup/receive"></label>
-        <label class="setting-field"><span>کلید دریافت مقصد (حداقل ۲۴ کاراکتر)</span><input id="backupRemoteToken" type="password" autocomplete="new-password" placeholder="برای حفظ کلید فعلی خالی بگذار"></label>
+        <label class="setting-field"><span>نام دلخواه سرور مقصد</span><input id="backupRemoteName" type="text" maxlength="80" placeholder="مثلاً سرور دوم"></label>
+        <label class="setting-field"><span>آدرس دامنه مقصد (HTTPS)</span><input id="backupRemoteUrl" type="url" placeholder="https://destination.example/api/backup/receive"></label>
+        <label class="setting-field"><span>کلید دریافت ساخته‌شده در مقصد</span><input id="backupRemoteToken" type="password" autocomplete="new-password" placeholder="کلید یک‌بارنمایش مقصد"></label>
       </div>
+      <div class="settings-grid">
+        <label class="setting-field"><span><input id="backupRemoteCode" type="checkbox" checked> کد برنامه و پنل</span></label>
+        <label class="setting-field"><span><input id="backupRemoteData" type="checkbox" checked> اطلاعات و تنظیمات</span></label>
+        <label class="setting-field"><span><input id="backupRemoteUploads" type="checkbox" checked> فایل‌های آپلودی</span></label>
+      </div>
+      <div class="acts wrap2 mt"><button id="backupRemoteAdd" class="btn sec" type="button">ثبت این سرور مقصد</button></div>
+      <div id="backupRemoteServers" class="meta mt">هنوز سروری ثبت نشده است.</div>
       <div class="acts wrap2 mt">
         <button id="backupAutoSave" class="btn" type="button">ذخیره تنظیمات بکاپ</button>
         <button id="backupAutoRun" class="btn sec" type="button">اجرای بکاپ همین الان</button>
