@@ -63,7 +63,7 @@ function normalizeConfig(input, previous) {
       content: cleanSelection(item.content, { code: true, data: true, uploads: true }) });
   }
   if ((token && !chatId) || (!token && chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID را هر دو وارد کن.' };
-  if (src.remoteEnabled === true && (!remoteUrl || remoteToken.length < 24)) return { error: 'برای انتقال مستقیم، آدرس HTTPS و کلید دسترسی مقصد (حداقل ۲۴ کاراکتر) الزامی است.' };
+  if (src.remoteEnabled === true && !remoteServers.length && (!remoteUrl || remoteToken.length < 24)) return { error: 'برای انتقال مستقیم، آدرس HTTPS و کلید دسترسی مقصد (حداقل ۲۴ کاراکتر) الزامی است.' };
   if (src.telegramEnabled === true && (!token || !chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID الزامی است.' };
 
   const defaultSelection = { code: true, data: src.includeSite === undefined ? old.includeSite !== false : src.includeSite === true, uploads: src.includeUploads === undefined ? old.includeUploads !== false : src.includeUploads === true };
@@ -83,7 +83,7 @@ function normalizeConfig(input, previous) {
       localEnabled: src.localEnabled === undefined ? old.localEnabled !== false : src.localEnabled === true,
       siteContent, telegramContent, remoteContent,
       telegramEnabled: src.telegramEnabled === undefined ? !!old.telegramEnabled : src.telegramEnabled === true,
-      remoteEnabled: src.remoteEnabled === undefined ? !!old.remoteEnabled : src.remoteEnabled === true,
+      remoteEnabled: remoteServers.length > 0 || (src.remoteEnabled === undefined ? !!old.remoteEnabled : src.remoteEnabled === true),
       remoteUrl, telegramToken: token, telegramChatId: chatId, remoteToken
     }
   };
