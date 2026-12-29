@@ -92,6 +92,21 @@
         <a id="updateReleaseLink" class="updater-release-link" href="https://github.com/Mahdibr77/apk-store/releases/latest" target="_blank" rel="noopener noreferrer">مشاهده انتشار رسمی در GitHub ↗</a>
       </div>
 
+      <section id="updateBackupChoices" class="update-backup-options" hidden aria-labelledby="updateBackupChoicesTitle">
+        <div class="update-backup-options-head">
+          <div><span class="eyebrow">BACKUP BEFORE UPDATE</span><h3 id="updateBackupChoicesTitle">انتخاب محتوای نسخه پشتیبان</h3><p>پیش از نصب نسخه جدید، مشخص کن کدام بخش‌ها در فایل بکاپ قرار بگیرند.</p></div>
+          <span class="update-backup-shield" aria-hidden="true">🛡</span>
+        </div>
+        <div class="update-backup-choice-grid">
+          <label><input id="updateBackupCode" type="checkbox" checked><span><strong>کد برنامه و پنل</strong><small>فایل‌های برنامه، رابط کاربری و اسکریپت‌ها</small></span></label>
+          <label><input id="updateBackupData" type="checkbox" checked><span><strong>اطلاعات و تنظیمات</strong><small>حساب‌ها، داده‌ها و تنظیمات ذخیره‌شده</small></span></label>
+          <label><input id="updateBackupUploads" type="checkbox" checked><span><strong>فایل‌های آپلودشده</strong><small>APKها، تصاویر، فونت‌ها و فایل‌های کاربران</small></span></label>
+          <label><input id="updateBackupEnv" type="checkbox" checked><span><strong>تنظیمات محرمانه سرور (.env)</strong><small>شامل کلیدها و رمزهای سرور؛ آرشیو فقط با دسترسی محدود نگهداری می‌شود.</small></span></label>
+        </div>
+        <p class="update-backup-warning">برای امکان بازیابی کامل، پیشنهاد می‌شود همه موارد انتخاب‌شده باقی بمانند. فایل بکاپ حاوی اطلاعات محرمانه است.</p>
+        <button id="updateStart" class="btn updater-check-btn" type="button">تهیه بکاپ انتخابی و نصب نسخه جدید</button>
+      </section>
+
       <div class="updater-actions">
         
         <span id="updateCheckTime" class="meta"></span>
