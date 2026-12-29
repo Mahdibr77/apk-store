@@ -141,6 +141,7 @@
     $('updateBackupDetails').textContent = prettyBytes(doneBytes) + ' از ' + prettyBytes(totalBytes);
     $('updateInstall').disabled = st.state === 'running' || st.state === 'busy' || !updateAvailable;
     $('updateCheck').disabled = st.state === 'running' || st.state === 'busy';
+    $('updateRefresh').disabled = st.state === 'running' || st.state === 'busy';
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
     if (st.state === 'success') {
       var installed = st.toVersion || st.version || checkedLatestVersion;
@@ -175,6 +176,8 @@
   $('updateCheck').onclick = function () {
     var button = this;
     button.disabled = true;
+    $('updateRefresh').disabled = true;
+    $('updateRefresh').classList.add('is-loading');
     button.textContent = 'در حال بررسی مخزن رسمی…';
     $('updateStatus').textContent = 'در حال دریافت آخرین انتشار پایدار از GitHub…';
     $('updateLatestCard').hidden = true;
@@ -190,6 +193,8 @@
       $('updateStatus').textContent = 'بررسی نسخه جدید ناموفق بود.';
     }).finally(function () {
       button.disabled = false;
+      $('updateRefresh').disabled = false;
+      $('updateRefresh').classList.remove('is-loading');
       button.innerHTML = '<span aria-hidden="true">⌕</span> بررسی نسخه جدید';
     });
   };
@@ -199,6 +204,7 @@
     if (!confirm('نسخه ' + checkedLatestVersion + ' پیدا شده است. پیش از نصب بکاپ گرفته می‌شود. نصب نسخه جدید را شروع می‌کنی؟')) return;
     $('updateInstall').disabled = true;
     $('updateCheck').disabled = true;
+    $('updateRefresh').disabled = true;
     $('updateStatus').textContent = 'در حال ثبت درخواست نصب نسخه ' + checkedLatestVersion + '…';
     api('POST', '/api/admin/update').then(function (result) {
       $('updateStatus').textContent = result.message || 'درخواست نصب ثبت شد.';
