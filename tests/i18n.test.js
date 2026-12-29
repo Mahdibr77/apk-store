@@ -12,13 +12,18 @@ test('language translation uses exact phrases instead of unsafe partial word rep
   assert.doesNotMatch(source, /out\.split\(/);
 });
 
-test('translation observer watches added nodes only and avoids character-data feedback loops', () => {
+test('translation observer watches dynamic text, attributes, and added nodes', () => {
   assert.ok(source.includes('observer.observe(document.body, {'));
   assert.ok(source.includes('childList: true'));
   assert.ok(source.includes('subtree: true'));
   assert.ok(source.includes('attributes: true'));
-  assert.doesNotMatch(source, /characterData\s*:\s*true/);
+  assert.match(source, /characterData:\s*true/);
+  assert.match(source, /record.type === 'attributes' \|\| record.type === 'characterData'/);
   assert.match(source, /window\.requestAnimationFrame\(/);
+  assert.match(source, /lastAppliedText/);
+  assert.match(source, /lastAppliedAttr/);
+  assert.match(source, /function exactPersian\(/);
+  assert.match(source, /var enToFa = Object.create\(null\)/);
 });
 
 test('translation skips executable code, editable fields, and user-entered content', () => {
