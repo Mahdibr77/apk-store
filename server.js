@@ -764,13 +764,11 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     // Save a verified pre-restore snapshot before replacing any current files.
     const preRestoreArchive = path.join(temp, 'pre-restore.tar.gz');
     await makeBackupArchive(preRestoreArchive);
-    const backupStore = path.join(DATA_DIR, 'backups');
-    await fsp.mkdir(backupStore, { recursive: true, mode: 0o700 });
-    const preRestoreTarget = path.join(backupStore, 'latest-backup.tar.gz');
-    const preRestorePending = preRestoreTarget + '.part';
-    await fsp.copyFile(preRestoreArchive, preRestorePending);
-    await fsp.chmod(preRestorePending, 0o600);
-    await fsp.rename(preRestorePending, preRestoreTarget);
+    const snapshotStaging = path.join(ROOT, 'backup-store');
+    await fsp.mkdir(snapshotStaging, { recursive: true, mode: 0o700 });
+    const stagedSnapshot = path.join(snapshotStaging, 'pre-restore.tar.gz');
+    await fsp.copyFile(preRestoreArchive, stagedSnapshot);
+    await fsp.chmod(stagedSnapshot, 0o600);
 
     await fsp.mkdir(oldDir);
     for (const name of roots) {
@@ -781,6 +779,10 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
     }
     await fsp.rm(oldDir, { recursive: true, force: true });
+    const backupStore = path.join(ROOT, 'data', 'backups');
+    await fsp.mkdir(backupStore, { recursive: true, mode: 0o700 });
+    await fsp.rename(stagedSnapshot, path.join(backupStore, 'latest-backup.tar.gz'));
+    await fsp.rm(snapshotStaging, { recursive: true, force: true });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, restarting: true, message: 'بازیابی انجام شد؛ برنامه برای بارگذاری اطلاعات جدید راه‌اندازی مجدد می‌شود.' });
     if (process.env.BACKUP_TEST_MODE !== '1') setTimeout(() => process.exit(0), 900);
