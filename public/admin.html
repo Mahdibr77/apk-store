@@ -65,7 +65,7 @@
 
     <section class="panel updater-panel" id="updaterPanel" hidden>
       <div class="updater-heading">
-        <div><span class="eyebrow">نگهداری و امنیت سیستم</span><h2>مرکز به‌روزرسانی APK STORE</h2><p class="muted">نسخه نصب‌شده را ببین؛ با یک دکمه نسخه رسمی را بررسی کن و در صورت وجود نسخه جدید، پس از تأیید، نصب و بکاپ را آغاز کن.</p></div>
+        <div><span class="eyebrow">نگهداری و امنیت سیستم</span><h2>مرکز به‌روزرسانی APK STORE</h2><p class="muted">ابتدا بخش‌های بکاپ را انتخاب و ذخیره کن؛ سپس با بررسی و بروزرسانی، نسخه رسمی بررسی و در صورت تأیید نصب می‌شود.</p></div>
         <button class="updater-orbit" id="updateRefresh" type="button" aria-label="بررسی دوباره نسخه جدید" title="بررسی دوباره نسخه جدید">↻</button>
       </div>
 
@@ -77,7 +77,7 @@
 
       <div class="updater-check-row">
         <div><strong>بررسی انتشار رسمی</strong><p class="meta">آخرین نسخه پایدار از GitHub بررسی می‌شود؛ در صورت وجود نسخه جدید، پس از تأیید نصب خواهد شد.</p></div>
-        <button class="btn updater-check-btn" id="updateCheck" type="button"><span aria-hidden="true">↻</span> بررسی نسخه جدید</button>
+        <button class="btn updater-check-btn" id="updateCheck" type="button"><span aria-hidden="true">↻</span> بررسی و بروزرسانی</button>
       </div>
 
       <div id="updateLatestCard" class="updater-latest-card" hidden data-state="idle">
@@ -92,9 +92,9 @@
         <a id="updateReleaseLink" class="updater-release-link" href="https://github.com/Mahdibr77/apk-store/releases/latest" target="_blank" rel="noopener noreferrer">مشاهده انتشار رسمی در GitHub ↗</a>
       </div>
 
-      <section id="updateBackupChoices" class="update-backup-options" hidden aria-labelledby="updateBackupChoicesTitle">
+      <section id="updateBackupChoices" class="update-backup-options" aria-labelledby="updateBackupChoicesTitle">
         <div class="update-backup-options-head">
-          <div><span class="eyebrow">BACKUP BEFORE UPDATE</span><h3 id="updateBackupChoicesTitle">انتخاب محتوای نسخه پشتیبان</h3><p>پیش از نصب نسخه جدید، مشخص کن کدام بخش‌ها در فایل بکاپ قرار بگیرند.</p></div>
+          <div><span class="eyebrow">BACKUP BEFORE UPDATE</span><h3 id="updateBackupChoicesTitle">انتخاب محتوای نسخه پشتیبان</h3><p>این انتخاب‌ها جداگانه ذخیره می‌شوند و فقط پس از ذخیره، دکمه بررسی و بروزرسانی فعال خواهد بود.</p></div>
           <span class="update-backup-shield" aria-hidden="true">🛡</span>
         </div>
         <div class="update-backup-choice-grid">
@@ -104,7 +104,7 @@
           <label><input id="updateBackupEnv" type="checkbox" checked><span><strong>تنظیمات محرمانه سرور (.env)</strong><small>شامل کلیدها و رمزهای سرور؛ آرشیو فقط با دسترسی محدود نگهداری می‌شود.</small></span></label>
         </div>
         <p class="update-backup-warning">برای امکان بازیابی کامل، پیشنهاد می‌شود همه موارد انتخاب‌شده باقی بمانند. فایل بکاپ حاوی اطلاعات محرمانه است.</p>
-        <button id="updateStart" class="btn updater-check-btn" type="button">تهیه بکاپ انتخابی و نصب نسخه جدید</button>
+        <div class="acts wrap2"><button id="updateBackupSave" class="btn sec" type="button">ذخیره انتخاب‌های بکاپ</button><span id="updateBackupSaveStatus" class="meta" role="status">انتخاب‌ها هنوز ذخیره نشده‌اند.</span></div>
       </section>
 
       <div class="updater-actions">
