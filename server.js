@@ -602,7 +602,7 @@ app.post('/api/backup/receive', async (req, res) => {
     const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
     for (const entry of entries) {
       if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
-      const cleanEntry = entry.replace(/\\/+$/, '');
+      const cleanEntry = entry.replace(/\/+$/, '');
       const parts = cleanEntry.split('/');
       if (parts.some(part => !part || part === '.' || part === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules')) throw new Error('unsafe-archive-path');
       roots.add(parts[0]);
@@ -727,7 +727,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
     for (const entry of entries) {
       if (entry.includes('\0') || entry.includes('\n') || entry.startsWith('/') || entry.includes('\\\\')) throw new Error('unsafe-path');
-      const cleanEntry = entry.replace(/\\/+$/, '');
+      const cleanEntry = entry.replace(/\/+$/, '');
       const parts = cleanEntry.split('/');
       if (parts.some(p => !p || p === '.' || p === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules')) throw new Error('unexpected-root');
       if (parts[0] === 'uploads' && (parts[1] === 'partial' || parts[1] === 'media-tmp')) throw new Error('unexpected-temporary-upload');
