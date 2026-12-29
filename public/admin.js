@@ -273,10 +273,10 @@
     ]).then(function (results) {
       var host = $('backupVersions'); host.innerHTML = '';
       var local = results[0].backups || [], received = results[1].backups || [];
-      function addHeading(label) { var h = document.createElement('strong'); h.textContent = label; host.appendChild(h); }
-      function addRow(item, isReceived) {
-        var row = document.createElement('div'); row.className = 'setting-field';
-        var info = document.createElement('span');
+      function addHeading(label) { var group = document.createElement('div'); group.className = 'backup-version-group'; var h = document.createElement('strong'); h.className = 'backup-version-heading'; h.textContent = label; group.appendChild(h); host.appendChild(group); return group; }
+      function addRow(item, isReceived, group) {
+        var row = document.createElement('div'); row.className = 'backup-version-row';
+        var info = document.createElement('span'); info.className = 'backup-version-info';
         info.textContent = item.filename + ' · ' + fmt(item.size) + ' · ' + new Date(item.modifiedAt).toLocaleString();
         var download = document.createElement('a'); download.className = 'btn sec sm';
         download.href = '/api/admin/backup/' + (isReceived ? 'received/' : 'versions/') + encodeURIComponent(item.filename);
@@ -297,14 +297,14 @@
           };
           row.appendChild(restore);
         }
-        host.appendChild(row);
+        (group || host).appendChild(row);
       }
-      addHeading('بکاپ‌های محلی');
-      if (local.length) local.forEach(function (item) { addRow(item, false); });
-      else { var empty = document.createElement('p'); empty.textContent = 'هنوز بکاپ محلی ذخیره نشده است.'; host.appendChild(empty); }
-      addHeading('بکاپ‌های دریافت‌شده از سرور مبدأ');
-      if (received.length) received.forEach(function (item) { addRow(item, true); });
-      else { var noReceived = document.createElement('p'); noReceived.textContent = 'هنوز بکاپی از سرور دیگری دریافت نشده است.'; host.appendChild(noReceived); }
+      var localGroup = addHeading('بکاپ‌های محلی');
+      if (local.length) local.forEach(function (item) { addRow(item, false, localGroup); });
+      else { var empty = document.createElement('p'); empty.className = 'backup-empty'; empty.textContent = 'هنوز بکاپ محلی ذخیره نشده است.'; localGroup.appendChild(empty); }
+      var receivedGroup = addHeading('بکاپ‌های دریافت‌شده از سرور مبدأ');
+      if (received.length) received.forEach(function (item) { addRow(item, true, receivedGroup); });
+      else { var noReceived = document.createElement('p'); noReceived.className = 'backup-empty'; noReceived.textContent = 'هنوز بکاپی از سرور دیگری دریافت نشده است.'; receivedGroup.appendChild(noReceived); }
     }).catch(function () { $('backupVersions').textContent = 'فهرست نسخه‌های ذخیره‌شده دریافت نشد.'; });
   }
   $('backupReceiverKey').onclick = function () {
@@ -325,7 +325,7 @@
     host.innerHTML = '';
     if (!backupRemoteServers.length) { host.textContent = 'هنوز سروری ثبت نشده است.'; return; }
     backupRemoteServers.forEach(function (server, index) {
-      var row = document.createElement('div'); row.className = 'setting-field';
+      var row = document.createElement('div'); row.className = 'backup-remote-row';
       var label = document.createElement('span');
       label.textContent = server.name + ' · ' + server.url + (server.keyConfigured || server.token ? ' · کلید ثبت شده' : ' · کلید ثبت نشده');
       var remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn danger sm'; remove.textContent = 'حذف';
