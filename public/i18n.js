@@ -95,7 +95,7 @@
     'برگشت به پیش‌فرض':'Reset to default','✔ اعمال روی سایت':'✔ Apply to site','برگشت پنل به حالت اصلی':'Reset panel to original',
     'روی یک جزء بزن، بعد آن را بکش.':'Select an element, then drag it.','🎨 رنگ کل صفحه':'🎨 Page background color',
     'پیش‌فرض قالب':'Theme default','افزودن معاون':'Add Deputy','ویرایش فایل':'Edit file',
-    'نام فایل را وارد کنید':'Enter a file name','لطفاً صبر کنید...':'Please wait...'
+    'نام فایل را وارد کنید':'Enter a file name','لطفاً صبر کنید...':'Please wait...',
     'وضعیت راه‌اندازی دریافت نشد.':'Setup status could not be loaded.',
     'نام کاربری باید ۳ تا ۳۲ کاراکتر انگلیسی، عدد یا . _ - باشد.':'Username must be 3–32 characters and contain only English letters, numbers, dots, underscores, or hyphens.',
     'رمز باید حداقل ۸ کاراکتر و حداکثر ۷۲ بایت باشد.':'Password must be at least 8 characters and no more than 72 bytes.',
