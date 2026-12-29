@@ -11,17 +11,23 @@ import tempfile
 import time
 
 CHUNK = 1024 * 1024
-EXCLUDED_DIRS = {"node_modules", ".git", "uploads", "backup-store"}
+EXCLUDED_DIRS = {"node_modules", ".git", "backup-store"}
 EXCLUDED_RELATIVE_PATHS = {"data/backups", "data/sessions.json"}
 
 
-def excluded(rel: pathlib.PurePath) -> bool:
+def excluded(rel: pathlib.PurePath, selection: dict) -> bool:
     parts = rel.parts
     if not parts:
         return False
     if any(part in EXCLUDED_DIRS for part in parts):
         return True
     if any(part == ".env" or part.startswith(".env.") for part in parts):
+        return not selection.get("env", True)
+    if parts[0] == "uploads" and not selection.get("uploads", True):
+        return True
+    if parts[0] == "data" and not selection.get("data", True):
+        return True
+    if parts[0] not in {"data", "uploads"} and parts[0] != ".env" and not selection.get("code", True):
         return True
     normalized = pathlib.PurePosixPath(*parts).as_posix()
     if normalized in EXCLUDED_RELATIVE_PATHS:
@@ -31,15 +37,15 @@ def excluded(rel: pathlib.PurePath) -> bool:
     return False
 
 
-def iter_paths(root: pathlib.Path):
+def iter_paths(root: pathlib.Path, selection: dict):
     yield root
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         base = pathlib.Path(current)
-        dirs[:] = sorted(d for d in dirs if not excluded((base / d).relative_to(root)))
+        dirs[:] = sorted(d for d in dirs if not excluded((base / d).relative_to(root), selection))
         for name in sorted(dirs + files):
             path = base / name
             rel = path.relative_to(root)
-            if excluded(rel):
+            if excluded(rel, selection):
                 continue
             yield path
 
@@ -90,14 +96,25 @@ class ProgressReader:
 
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: apk-store-backup.py ROOT ARCHIVE STATUS")
+    if len(sys.argv) not in (4, 5):
+        raise SystemExit("usage: apk-store-backup.py ROOT ARCHIVE STATUS [SELECTION_JSON]")
     root = pathlib.Path(sys.argv[1]).resolve()
     archive = pathlib.Path(sys.argv[2])
     status_path = pathlib.Path(sys.argv[3])
+    selection = {"code": True, "data": True, "uploads": True, "env": True}
+    if len(sys.argv) == 5:
+        try:
+            requested = json.loads(pathlib.Path(sys.argv[4]).read_text(encoding="utf-8"))
+            if not isinstance(requested, dict) or set(requested) != set(selection) or any(type(v) is not bool for v in requested.values()):
+                raise ValueError("invalid backup selection")
+            if not any(requested.values()):
+                raise ValueError("at least one backup category must be selected")
+            selection.update(requested)
+        except (OSError, ValueError, TypeError) as error:
+            raise SystemExit("invalid backup selection: " + str(error))
     if not root.is_dir():
         raise SystemExit("backup root is not a directory")
-    paths = list(iter_paths(root))
+    paths = list(iter_paths(root, selection))
     total = sum(p.stat().st_size for p in paths if p.is_file() and not p.is_symlink())
     original = {}
     try:
