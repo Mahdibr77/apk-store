@@ -183,12 +183,44 @@
   };
 
   function loadBackupVersions() {
-    api('GET', '/api/admin/backup/versions').then(function (result) {
-      var rows = result.backups || [];
-      $('backupVersions').textContent = rows.length ? rows.map(function (item) {
-        return item.filename + ' · ' + fmt(item.size) + ' · ' + new Date(item.modifiedAt).toLocaleString();
-      }).join('\\n') : 'هنوز نسخه‌ای روی این سرور ذخیره نشده است.';
-      $('backupVersions').style.whiteSpace = 'pre-line';
+    Promise.all([
+      api('GET', '/api/admin/backup/versions'),
+      api('GET', '/api/admin/backup/received')
+    ]).then(function (results) {
+      var host = $('backupVersions'); host.innerHTML = '';
+      var local = results[0].backups || [], received = results[1].backups || [];
+      function addHeading(label) { var h = document.createElement('strong'); h.textContent = label; host.appendChild(h); }
+      function addRow(item, isReceived) {
+        var row = document.createElement('div'); row.className = 'setting-field';
+        var info = document.createElement('span');
+        info.textContent = item.filename + ' · ' + fmt(item.size) + ' · ' + new Date(item.modifiedAt).toLocaleString();
+        var download = document.createElement('a'); download.className = 'btn sec sm';
+        download.href = '/api/admin/backup/' + (isReceived ? 'received/' : 'versions/') + encodeURIComponent(item.filename);
+        download.textContent = 'دریافت فایل';
+        row.appendChild(info); row.appendChild(download);
+        if (isReceived) {
+          var restore = document.createElement('button'); restore.type = 'button'; restore.className = 'btn danger sm'; restore.textContent = 'بازیابی روی این سرور';
+          restore.onclick = function () {
+            if (!confirm('اطلاعات و کد فعلی این سرور با بکاپ دریافتی جایگزین می‌شود. قبل از ادامه، نسخه فعلی به‌صورت خودکار ذخیره خواهد شد. ادامه می‌دهی؟')) return;
+            restore.disabled = true;
+            $('backupMsg').className = 'msg'; $('backupMsg').textContent = 'در حال دریافت و بازیابی بکاپ…';
+            fetch('/api/admin/backup/received/' + encodeURIComponent(item.filename), { credentials: 'same-origin' })
+              .then(function (response) { if (!response.ok) throw new Error('دریافت بکاپ ناموفق بود.'); return response.blob(); })
+              .then(function (blob) { return fetch('/api/admin/backup/restore', { method: 'POST', headers: { 'Content-Type': 'application/gzip' }, body: blob, credentials: 'same-origin' }); })
+              .then(function (response) { return response.json().then(function (data) { if (!response.ok) throw new Error(data.error || 'بازیابی ناموفق بود.'); return data; }); })
+              .then(function (data) { $('backupMsg').className = 'msg ok'; $('backupMsg').textContent = data.message || 'بازیابی انجام شد؛ سرور در حال راه‌اندازی مجدد است.'; setTimeout(function () { window.location.reload(); }, 6000); })
+              .catch(function (error) { $('backupMsg').className = 'msg err'; $('backupMsg').textContent = error.message; restore.disabled = false; });
+          };
+          row.appendChild(restore);
+        }
+        host.appendChild(row);
+      }
+      addHeading('بکاپ‌های محلی');
+      if (local.length) local.forEach(function (item) { addRow(item, false); });
+      else { var empty = document.createElement('p'); empty.textContent = 'هنوز بکاپ محلی ذخیره نشده است.'; host.appendChild(empty); }
+      addHeading('بکاپ‌های دریافت‌شده از سرور مبدأ');
+      if (received.length) received.forEach(function (item) { addRow(item, true); });
+      else { var noReceived = document.createElement('p'); noReceived.textContent = 'هنوز بکاپی از سرور دیگری دریافت نشده است.'; host.appendChild(noReceived); }
     }).catch(function () { $('backupVersions').textContent = 'فهرست نسخه‌های ذخیره‌شده دریافت نشد.'; });
   }
   $('backupReceiverKey').onclick = function () {
