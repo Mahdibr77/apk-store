@@ -441,6 +441,22 @@
     'تغییرات تبلیغ ذخیره شد.':'Advertising changes saved.','تبلیغ جدید ذخیره شد.':'New advertisement saved.',
     'رمز را همین حالا کپی کن؛ بعد از ذخیره دیگر دیده نمی‌شود.':'Copy the password now. It will not be shown again after saving.'
 
+    '<span aria-hidden="true">↻</span> در حال انجام بروزرسانی…':'<span aria-hidden="true">↻</span> Updating…',
+    '<span aria-hidden="true">↻</span> بررسی نسخه جدید':'<span aria-hidden="true">↻</span> Check for updates',
+    '<span aria-hidden="true">↻</span> در حال بررسی نسخه رسمی…':'<span aria-hidden="true">↻</span> Checking official release…',
+    '<span aria-hidden="true">↻</span> بررسی و نصب بروزرسانی':'<span aria-hidden="true">↻</span> Check for updates',
+    'اطلاعات و کد فعلی این سرور با بکاپ دریافتی جایگزین می‌شود. قبل از ادامه، نسخه فعلی به‌صورت خودکار ذخیره خواهد شد. ادامه می‌دهی؟':'The current data and code on this server will be replaced by the received backup. A snapshot of the current version will be saved automatically first. Continue?',
+    '۰٪':'0%','رمز عبور (حداقل ۸ کاراکتر)':'Password (at least 8 characters)',
+    'رمز جدید (خالی = بدون تغییر)':'New password (leave blank to keep unchanged)',
+    ' — مدیر':' — Manager',' (متغیر)':' (Variable)','نمونه: این یک متن فارسی است ۱۲۳۴۵۶۷۸۹۰':'Example: This is a Persian text 1234567890',
+    'تصویر آپلود و به‌عنوان پس‌زمینه ثبت شد. برای ذخیره سایر تغییرات، دکمه «ذخیره تنظیمات» را بزنید.':'Image uploaded and set as the background. Select Save Settings to save the remaining changes.',
+    'پس‌زمینه در فرم پاک شد؛ برای اعمال، «ذخیره تنظیمات» را بزنید.':'Background removed from the form. Select Save Settings to apply.',
+    'لوگو آپلود شد. برای اعمال، «ذخیره تنظیمات» را بزنید.':'Logo uploaded. Select Save Settings to apply.',
+    'تصویر تبلیغ آپلود شد. برای ذخیره نهایی تغییرات دکمه «ذخیره تنظیمات» را بزنید.':'Advertisement image uploaded. Select Save Settings to save the changes.',
+    'تصویر تبلیغ در فرم پاک شد؛ برای اعمال، «ذخیره تنظیمات» را بزنید.':'Advertisement image removed from the form. Select Save Settings to apply.',
+    'همه تنظیمات ظاهری، تبلیغات و پشتیبانی به حالت پیش‌فرض برگردد؟ فایل‌ها و کاربران حذف نمی‌شوند.':'Reset all appearance, advertising, and support settings to defaults? Files and users will not be deleted.',
+    'بنر تصویری':'Image banner',' کلیک':' clicks',
+    'رمز این فایل حذف شود؟ بعد از آن هر کسی می‌تواند دانلود کند.':'Remove this file password? Afterward, anyone will be able to download it.'
 
   };
   var originalText = new WeakMap();
@@ -456,6 +472,18 @@
     if (Object.prototype.hasOwnProperty.call(fa, trimmed)) return value.replace(trimmed, fa[trimmed]);
     var patterns = [
       [/^در حال تهیه بکاپ؛ (\d+)٪ تکمیل شده است\.$/, 'Backup in progress; $1% complete.'],
+      [/^(.+)» با موفقیت جایگزین شد\.$/, '$1” was replaced successfully.'],
+      [/^(.+)» با موفقیت منتشر شد\.$/, '$1” was published successfully.'],
+      [/^معاون «(.+)» حذف شود\؟$/, 'Delete deputy “$1”?'],
+      [/^قالب «(.+)$/, 'Theme “$1'],
+      [/^نسخه (.+)$/, 'Version $1'],
+      [/^ذخیره تنظیمات ناموفق بود: (.+)$/, 'Could not save settings: $1'],
+      [/^ذخیره تبلیغ ناموفق بود: (.+)$/, 'Could not save advertisement: $1'],
+      [/^» انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن\.$/, '” selected. Select Save Settings to apply it to the website.'],
+      [/^» آپلود و انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن\.$/, '” uploaded and selected. Select Save Settings to apply it to the website.'],
+      [/^فایل فعلی: (.+)$/, 'Current file: $1'],
+      [/^ · از (.+)$/, ' · From $1'],
+      [/^ · تا (.+)$/, ' · Until $1'],
       [/^آخرین بررسی: (.+)$/, 'Last checked: $1'],
       [/^در حال ثبت درخواست نصب نسخه (.+)…$/, 'Submitting installation request for version $1…'],
       [/^نسخه (.+) پیدا شد؛ در انتظار تأیید برای تهیه بکاپ و نصب\.$/, 'Version $1 found. Waiting for confirmation to create the backup and install.'],
