@@ -139,7 +139,6 @@
       return n.toFixed(n >= 10 ? 0 : 1) + ' ' + units[i];
     }
     $('updateBackupDetails').textContent = prettyBytes(doneBytes) + ' از ' + prettyBytes(totalBytes);
-    $('updateStart').disabled = st.state === 'running' || st.state === 'busy';
     $('updateInstall').disabled = st.state === 'running' || st.state === 'busy' || !updateAvailable;
     $('updateCheck').disabled = st.state === 'running' || st.state === 'busy';
     $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
