@@ -76,7 +76,7 @@
       </div>
 
       <div class="updater-check-row">
-        <div><strong>بررسی انتشار رسمی</strong><p class="meta">آخرین نسخه پایدار از GitHub بررسی می‌شود؛ در صورت وجود نسخه جدید، پس از تأیید نصب خواهد شد.</p></div>
+        <div><strong>بررسی انتشار رسمی</strong><p class="meta">آخرین نسخه پایدار از GitHub بررسی می‌شود؛ در صورت وجود نسخه جدید، پس از تأیید مستقیماً نصب می‌شود و بکاپ خودکار گرفته نمی‌شود.</p></div>
         <button class="btn updater-check-btn" id="updateCheck" type="button"><span aria-hidden="true">↻</span> بررسی و بروزرسانی</button>
       </div>
 
@@ -92,21 +92,6 @@
         <a id="updateReleaseLink" class="updater-release-link" href="https://github.com/Mahdibr77/apk-store/releases/latest" target="_blank" rel="noopener noreferrer">مشاهده انتشار رسمی در GitHub ↗</a>
       </div>
 
-      <section id="updateBackupChoices" class="update-backup-options" aria-labelledby="updateBackupChoicesTitle">
-        <div class="update-backup-options-head">
-          <div><span class="eyebrow">BACKUP BEFORE UPDATE</span><h3 id="updateBackupChoicesTitle">انتخاب محتوای نسخه پشتیبان</h3><p>این انتخاب‌ها جداگانه ذخیره می‌شوند و فقط پس از ذخیره، دکمه بررسی و بروزرسانی فعال خواهد بود.</p></div>
-          <span class="update-backup-shield" aria-hidden="true">🛡</span>
-        </div>
-        <div class="update-backup-choice-grid">
-          <label><input id="updateBackupCode" type="checkbox" checked><span><strong>کد برنامه و پنل</strong><small>فایل‌های برنامه، رابط کاربری و اسکریپت‌ها</small></span></label>
-          <label><input id="updateBackupData" type="checkbox" checked><span><strong>اطلاعات و تنظیمات</strong><small>حساب‌ها، داده‌ها و تنظیمات ذخیره‌شده</small></span></label>
-          <label><input id="updateBackupUploads" type="checkbox" checked><span><strong>فایل‌های آپلودشده</strong><small>APKها، تصاویر، فونت‌ها و فایل‌های کاربران</small></span></label>
-          <label><input id="updateBackupEnv" type="checkbox" checked><span><strong>تنظیمات محرمانه سرور (.env)</strong><small>شامل کلیدها و رمزهای سرور؛ آرشیو فقط با دسترسی محدود نگهداری می‌شود.</small></span></label>
-        </div>
-        <p class="update-backup-warning">برای امکان بازیابی کامل، پیشنهاد می‌شود همه موارد انتخاب‌شده باقی بمانند. فایل بکاپ حاوی اطلاعات محرمانه است.</p>
-        <div class="acts wrap2"><button id="updateBackupSave" class="btn sec" type="button">ذخیره انتخاب‌های بکاپ</button><span id="updateBackupSaveStatus" class="meta" role="status">انتخاب‌ها هنوز ذخیره نشده‌اند.</span></div>
-      </section>
-
       <div class="updater-actions">
         
         <span id="updateCheckTime" class="meta"></span>
@@ -116,12 +101,8 @@
       <div id="updateVersionInfo" hidden data-state="idle" style="display:none">
         <strong id="updateFromVersion"></strong><strong id="updateToVersion"></strong><span id="updateVersionCaption"></span>
       </div>
-      <div id="updateBackupInfo" class="updater-backup-card" hidden>
-        <div class="updater-progress-head"><strong>در حال تهیه نسخه پشتیبان پیش از نصب</strong><strong id="updateBackupPercent">۰٪</strong></div>
-        <div class="updater-progress-meta"><span>پیشرفت پردازش اطلاعات</span><span id="updateBackupDetails">۰ بایت از ۰ بایت</span></div>
-      </div>
       <div id="updateProgressTrack" class="updater-progress-track" hidden><div id="updateProgress"></div></div>
-      <p class="meta updater-footnote">پیش از نصب، نسخه پشتیبان تهیه می‌شود. در زمان نصب ممکن است سایت برای مدت کوتاهی در دسترس نباشد؛ پنل پس از راه‌اندازی مجدد وضعیت را بررسی می‌کند.</p>
+      <p class="meta updater-footnote">به‌روزرسانی بدون تهیه بکاپ خودکار انجام می‌شود. در صورت نیاز، پیش از شروع از بخش «بکاپ دستی» نسخه پشتیبان بگیر. هنگام نصب ممکن است سایت برای مدت کوتاهی در دسترس نباشد؛ پنل پس از راه‌اندازی مجدد وضعیت را بررسی می‌کند.</p>
     </section>
 
     <section class="panel backup-panel" id="backupPanel" hidden>
