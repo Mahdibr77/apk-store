@@ -57,7 +57,7 @@ test('computes next daily run using server local timezone and seconds', () => {
     new Date(2026, 11, 30, 3, 4, 5).getTime());
 });
 
-test('creates local backup without .env or node_modules and retains one successful copy', async () => {
+test('creates verified local backups without secrets and retains timestamped history', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-test-'));
   try {
     await fs.mkdir(path.join(root, 'public'));
@@ -85,7 +85,11 @@ test('creates local backup without .env or node_modules and retains one successf
     assert.doesNotMatch(listed.stdout, /\.env|node_modules/);
     await automation.run();
     const files = await automation.listLocal();
-    assert.equal(files.length, 1);
+    assert.equal(files.length, 2);
+    assert.notEqual(files[0].filename, files[1].filename);
+    assert.equal(automation.getStatus().state, 'success');
+    assert.equal(automation.getStatus().backupPercent, 100);
+    assert.ok((await fs.stat(automation.getLocalPath('latest-backup.tar.gz'))).size > 0);
     automation.stop();
   } finally {
     await fs.rm(root, { recursive: true, force: true });
