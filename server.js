@@ -598,24 +598,41 @@ app.post('/api/backup/receive', async (req, res) => {
     const listing = await execFileAsync('tar', ['-tzf', temp], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
     const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
-    const roots = new Set();
+    const roots = new Set(), seen = new Set();
     const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
-      const cleanEntry = entry.replace(/\/+$/, '');
+      const cleanEntry = entry.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
+      if (!cleanEntry) continue;
       const parts = cleanEntry.split('/');
-      if (parts.some(part => !part || part === '.' || part === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules')) throw new Error('unsafe-archive-path');
+      if (parts.some(part => !part || part === '.' || part === '..') || !allowedRoots.has(parts[0]) || parts.includes('node_modules') || parts.some(part => part === '.env' || part.startsWith('.env.'))) throw new Error('unsafe-archive-path');
+      if (seen.has(cleanEntry)) throw new Error('duplicate-archive-path');
+      seen.add(cleanEntry);
       roots.add(parts[0]);
     }
     if (!roots.size) throw new Error('invalid-archive-content');
+    const verbose = await execFileAsync('tar', ['-tvzf', temp], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+    let expandedBytes = 0;
+    for (const line of verbose.stdout.split('\n').filter(Boolean)) {
+      const type = line[0];
+      if (type !== '-' && type !== 'd') throw new Error('links-and-special-files-not-allowed');
+      const match = line.match(/^[\-d][rwxstST-]{9}\s+\S+\s+(\d+)\s/);
+      if (match) expandedBytes += Number(match[1]);
+      if (expandedBytes > 50 * 1024 * 1024 * 1024) throw new Error('expanded-backup-too-large');
+    }
     await fsp.rename(temp, target);
-    // Keep only the newest successfully received remote backup; never delete an in-progress .part file.
+    // Retain the ten newest verified received archives; never delete an in-progress .part file.
     const previousBackups = await fsp.readdir(dir, { withFileTypes: true });
-    await Promise.all(previousBackups
-      .filter(entry => entry.isFile() && !entry.name.startsWith('.') && entry.name !== path.basename(target))
-      .map(entry => fsp.rm(path.join(dir, entry.name), { force: true }).catch(error => {
-        console.error('old remote backup cleanup failed:', error.message);
-      })));
+    const retained = [];
+    for (const entry of previousBackups) {
+      if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.endsWith('.tar.gz')) continue;
+      const full = path.join(dir, entry.name), stat = await fsp.stat(full);
+      retained.push({ full, mtime: stat.mtimeMs });
+    }
+    retained.sort((a, b) => b.mtime - a.mtime);
+    await Promise.all(retained.slice(10).map(item => fsp.rm(item.full, { force: true }).catch(error => {
+      console.error('old remote backup cleanup failed:', error.message);
+    })));
     res.status(201).json({ ok: true, filename: path.basename(target), size: bytes });
   } catch (error) {
     await fsp.rm(temp, { force: true }).catch(() => {});
