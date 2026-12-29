@@ -96,3 +96,38 @@ test('creates verified local backups without secrets and retains timestamped his
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('creates portable tar paths accepted by transfer and restore; always excludes env and symlinks', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-portable-'));
+  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'apk-backup-portable-out-'));
+  try {
+    await fs.mkdir(path.join(root, 'public'), { recursive: true });
+    await fs.mkdir(path.join(root, 'data'), { recursive: true });
+    await fs.mkdir(path.join(root, 'uploads'), { recursive: true });
+    await fs.writeFile(path.join(root, 'server.js'), 'ok');
+    await fs.writeFile(path.join(root, '.env'), 'SECRET=must-never-archive');
+    await fs.writeFile(path.join(root, 'data', 'settings.json'), '{}');
+    await fs.writeFile(path.join(root, 'uploads', 'file.bin'), 'payload');
+    await fs.symlink(path.join(root, 'server.js'), path.join(root, 'public', 'linked.js'));
+    const archive = path.join(out, 'portable.tar.gz');
+    const status = path.join(out, 'status.json');
+    const selection = path.join(out, 'selection.json');
+    await fs.writeFile(selection, JSON.stringify({ code: true, data: true, uploads: true, env: true }));
+    const { execFile } = require('child_process');
+    const { promisify } = require('util');
+    const exec = promisify(execFile);
+    await exec('python3', [path.join(__dirname, '..', 'ops', 'apk-store-backup.py'), root, archive, status, selection]);
+    const listed = await exec('tar', ['-tzf', archive]);
+    const names = listed.stdout.split('\n').filter(Boolean);
+    assert.ok(names.includes('server.js'));
+    assert.ok(names.includes('data/settings.json'));
+    assert.ok(names.includes('uploads/file.bin'));
+    assert.ok(names.every(name => !name.startsWith('./')));
+    assert.doesNotMatch(listed.stdout, /\\.env|node_modules|linked\\.js/);
+    await exec('tar', ['-xzf', archive, '-C', out]);
+    assert.equal(await fs.readFile(path.join(out, 'server.js'), 'utf8'), 'ok');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(out, { recursive: true, force: true });
+  }
+});

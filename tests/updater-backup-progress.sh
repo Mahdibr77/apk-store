@@ -33,11 +33,12 @@ with gzip.open(root/"backup.tar.gz","rb") as stream:
         pass
 with tarfile.open(root/"backup.tar.gz","r:gz") as archive:
     names=archive.getnames()
-assert "./sample.bin" in names, names
-assert not any(name == "./uploads" or name.startswith("./uploads/") for name in names), names
-assert not any(name == "./node_modules" or name.startswith("./node_modules/") for name in names), names
-for forbidden in ("./.env", "./.env.production", "./.git", "./data/backups", "./data/sessions.json", "./backup-store"):
+assert "sample.bin" in names, names
+assert not any(name == "uploads" or name.startswith("uploads/") for name in names), names
+assert not any(name == "node_modules" or name.startswith("node_modules/") for name in names), names
+for forbidden in (".env", ".env.production", ".git", "data/backups", "data/sessions.json", "backup-store"):
     assert not any(name == forbidden or name.startswith(forbidden + "/") for name in names), (forbidden, names)
+assert all(not name.startswith("./") for name in names), names
 assert not list(root.parent.glob(".backup.tar.gz.*.tmp")), list(root.parent.iterdir())
 print("PASS: atomic backup, full uploads/node_modules exclusion, gzip integrity, and progress")
 PY
