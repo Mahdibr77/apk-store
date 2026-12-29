@@ -1422,15 +1422,81 @@ async function backfillIcons() {
   await appsDB.save();
   if (n) console.log('آیکون ' + n + ' برنامه‌ی قدیمی استخراج شد.');
 }
+// Read the actual installed version; prefer the deployment manifest over repository metadata.
+async function getInstalledAppVersion() {
+  const manifestPath = path.join(ROOT, 'apkstore-custom-build.json');
+  try {
+    const manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
+    if (manifest && manifest.channelId === 'apk-store-custom-site-v1' && /^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(manifest.version || ''))) return String(manifest.version);
+  } catch (_) {}
+  try {
+    const pkg = JSON.parse(await fsp.readFile(path.join(ROOT, 'package.json'), 'utf8'));
+    if (/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(String(pkg.version || ''))) return String(pkg.version);
+  } catch (_) {}
+  return 'نامشخص';
+}
+function compareAppVersions(current, latest) {
+  const parse = value => {
+    const match = String(value).replace(/^v/, '').match(/^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?/);
+    if (!match) return null;
+    return { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : null };
+  };
+  const a = parse(current), b = parse(latest);
+  if (!a || !b) return null;
+  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return a.core[i] < b.core[i] ? -1 : 1;
+  if (!a.pre && !b.pre) return 0;
+  if (!a.pre) return 1;
+  if (!b.pre) return -1;
+  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
+    if (a.pre[i] === b.pre[i]) continue;
+    const an = /^\\d+$/.test(a.pre[i]), bn = /^\\d+$/.test(b.pre[i]);
+    if (an && bn) return Number(a.pre[i]) < Number(b.pre[i]) ? -1 : 1;
+    if (an !== bn) return an ? -1 : 1;
+    return a.pre[i] < b.pre[i] ? -1 : 1;
+  }
+  return Math.sign(a.pre.length - b.pre.length);
+}
+app.get('/api/admin/update/check', auth, managerOnly, async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const currentVersion = await getInstalledAppVersion();
+  try {
+    const response = await fetch('https://api.github.com/repos/Mahdibr77/apk-store/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'APK-Store-Updater' },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error('GitHub پاسخ معتبر نداد (HTTP ' + response.status + ').');
+    const release = await response.json();
+    const tag = String(release.tag_name || '');
+    if (!/^v\\d+\\.\\d+\\.\\d+$/.test(tag) || release.draft || release.prerelease) throw new Error('آخرین انتشار رسمی پایدار معتبر نیست.');
+    const latestVersion = tag.slice(1);
+    const assets = Array.isArray(release.assets) ? release.assets.map(asset => asset.name) : [];
+    const archiveName = 'APK-Store-' + latestVersion + '.zip';
+    const checksumName = archiveName.replace(/\\.zip$/, '.sha256');
+    if (!assets.includes(archiveName) || !assets.includes(checksumName)) throw new Error('فایل نصب یا checksum نسخه منتشرشده کامل نیست.');
+    const order = currentVersion === 'نامشخص' ? null : compareAppVersions(currentVersion, latestVersion);
+    if (order === null && currentVersion !== 'نامشخص') throw new Error('مقایسه نسخه نصب‌شده ممکن نشد.');
+    res.json({
+      ok: true, currentVersion, latestVersion,
+      updateAvailable: currentVersion === 'نامشخص' || order < 0,
+      upToDate: order === 0,
+      installedNewer: order > 0,
+      releaseUrl: String(release.html_url || 'https://github.com/Mahdibr77/apk-store/releases/latest'),
+      publishedAt: release.published_at || null,
+      checkedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    res.status(502).json({ error: 'بررسی نسخه جدید انجام نشد: ' + String(error.message || 'خطای ارتباط').slice(0, 220), currentVersion });
+  }
+});
 // ---------- به‌روزرسانی امن برنامه (فقط مدیر اصلی) ----------
 const UPDATE_STATUS_FILE = '/var/lib/apk-store-updater/status.json';
 app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   try {
     const status = JSON.parse(await fsp.readFile(UPDATE_STATUS_FILE, 'utf8'));
-    return res.json(status);
+    return res.json(Object.assign({}, status, { currentVersion: await getInstalledAppVersion() }));
   } catch (_) {
-    return res.json({ state: 'idle', message: 'وضعیت به‌روزرسانی هنوز ثبت نشده است.', version: '' });
+    return res.json({ state: 'idle', message: 'وضعیت به‌روزرسانی هنوز ثبت نشده است.', version: '', currentVersion: await getInstalledAppVersion() });
   }
 });
 app.post('/api/admin/update', auth, managerOnly, async (_req, res) => {
