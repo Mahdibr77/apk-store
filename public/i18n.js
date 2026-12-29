@@ -135,7 +135,7 @@
     'تبلیغ':'Advertisement','بستن بنر':'Close banner','بنر ':'Banner ',
     '⏸ توقف':'⏸ Pause','▶ ادامه':'▶ Resume','✕ لغو':'✕ Cancel',
     'خطا':'Error','مدیر':'Administrator','معاون':'Deputy','نامشخص':'Unknown','در حال دریافت…':'Loading…',
-    'رمز دانلود «':'Download password for “','»':'”','رمز باید حداقل ۴ کاراکتر باشد.':'Password must contain at least 4 characters.'
+    'رمز دانلود «':'Download password for “','»':'”','رمز باید حداقل ۴ کاراکتر باشد.':'Password must contain at least 4 characters.',
     'انتخاب محتوای نسخه پشتیبان':'Choose backup contents',
     'پیش از نصب نسخه جدید، مشخص کن کدام بخش‌ها در فایل بکاپ قرار بگیرند.':'Choose which parts should be included in the backup before installing the new version.',
     'کد برنامه و پنل':'Application and admin panel code',
