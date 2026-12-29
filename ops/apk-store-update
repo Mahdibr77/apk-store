@@ -33,6 +33,7 @@ PY
 }
 cleanup(){ [ -z "$TMP" ] || rm -rf "$TMP"; }
 trap cleanup EXIT
+trap 'rc=$?; line=$LINENO; PHASE=failed; write_status failed "اجرای به‌روزرسانی در خط $line با کد $rc متوقف شد." "$TARGET_VERSION" || true; exit "$rc"' ERR
 fail(){ PHASE=failed; write_status failed "$1" "$TARGET_VERSION" || true; exit 1; }
 restore_old_code(){
   find "$DIR" -mindepth 1 -maxdepth 1 ! -name data ! -name uploads ! -name .env ! -name node_modules -exec rm -rf -- {} +
@@ -47,7 +48,7 @@ restore_old_code(){
 run_update(){
   mkdir -p "$STATE"
   exec 9>"$STATE/update.lock"
-  flock -n 9 || { write_status busy "به‌روزرسانی دیگری در حال اجراست."; exit 0; }
+  flock -n 9 || { exit 0; }
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
   for cmd in curl python3 sha256sum tar systemctl systemd-run flock npm awk sed tail tr seq sleep find install chown chmod; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   TMP="$(mktemp -d "$STATE/work.XXXXXX")"
@@ -172,7 +173,18 @@ PY
   PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد." "$VERIFIED_VERSION"
 }
 case "${1:-}" in
-  --start) systemd-run --quiet --collect --unit=apk-store-updater --property=Type=oneshot /usr/local/sbin/apk-store-update --worker ;;
+  --start)
+    mkdir -p "$STATE"
+    PHASE=starting
+    write_status queued "درخواست به‌روزرسانی ثبت شد؛ در حال راه‌اندازی سرویس..." || exit 1
+    UNIT="apk-store-updater-$(date +%s)-$"
+    if ! systemd-run --quiet --collect --unit="$UNIT" --property=Type=oneshot /usr/local/sbin/apk-store-update --worker; then
+      PHASE=failed
+      write_status failed "راه‌اندازی سرویس به‌روزرسانی ناموفق بود. وضعیت systemd را بررسی کنید." || true
+      exit 1
+    fi
+    ;;
+
   --worker) run_update ;;
   *) exit 64 ;;
 esac
