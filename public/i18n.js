@@ -260,7 +260,7 @@
     'این فایل رمز ندارد. برای قفل کردن یک رمز بنویسید (۴ تا ۱۰۰ کاراکتر).':'This file is not password-protected. Enter a password (4–100 characters) to protect it.',
     'رمز باید حداقل ۴ کاراکتر باشد.':'Password must be at least 4 characters.',
     'رمز دانلود با موفقیت ذخیره شد.':'Download password saved successfully.',
-    'ذخیره رمز دانلود ناموفق بود: ':'Could not save download password: '
+    'ذخیره رمز دانلود ناموفق بود: ':'Could not save download password: ',
 
     'کلاسیک شیشه‌ای':'Classic Glass','تاریک · شیشه‌ای · شبکه‌ای':'Dark · Glass · Grid',
     'همان ظاهر پیش‌فرض: کارت‌های شیشه‌ای با درخشش ملایم روی زمینه‌ی تیره.':'The default look: glass cards with a subtle glow on a dark background.',
