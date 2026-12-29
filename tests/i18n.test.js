@@ -37,9 +37,10 @@ test('language preference remains per-browser and direction follows selected lan
   assert.match(source, /document\.documentElement\.lang = english \? 'en' : 'fa'/);
 });
 
-test('dynamic translations are batched and do not process nodes in Persian mode', () => {
+test('dynamic translations are batched and processed in both selected languages', () => {
   assert.match(source, /pending\.add\(node\)/);
-  assert.match(source, /if \(document\.documentElement\.lang !== 'en'\) return/);
+  assert.match(source, /batch\.forEach\(visit\)/);
+  assert.match(source, /var next = english \? exactTranslate\(source\) : exactPersian\(source\)/);
 });
 
 test('updater backup choices have explicit English translations and dynamic progress translation', () => {
