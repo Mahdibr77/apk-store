@@ -1514,7 +1514,8 @@ app.post('/api/admin/update', auth, managerOnly, async (req, res) => {
   const selectionPath = path.join(DATA_DIR, 'update-backup-selection.json');
   try {
     const installedWorker = await fsp.readFile('/usr/local/sbin/apk-store-update', 'utf8');
-    if (!installedWorker.includes('update-backup-selection.json')) {
+    const installedBackupTool = await fsp.readFile(path.join(__dirname, 'ops', 'apk-store-backup.py'), 'utf8');
+    if (!installedWorker.includes('update-backup-selection.json') || !installedBackupTool.includes('SELECTION_JSON')) {
       return res.status(503).json({ error: 'برای فعال شدن انتخاب محتوای بکاپ، یک‌بار نصب‌کننده نسخه جدید را روی سرور اجرا کنید.' });
     }
     await fsp.mkdir(DATA_DIR, { recursive: true, mode: 0o700 });
