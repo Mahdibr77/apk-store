@@ -84,46 +84,82 @@
       .finally(function () { $('setupBtn').disabled = false; });
   };
 
-  // ---------- به‌روزرسانی نسخه برنامه ----------
+  // ---------- مرکز بررسی و نصب نسخه ---------- 
   var updaterTimer = null;
+  var checkedLatestVersion = '';
+  var updateAvailable = false;
+
+  function setCurrentAppVersion(version) {
+    if (version && version !== 'نامشخص') {
+      $('updateCurrentVersion').textContent = version;
+      $('updateCompareCurrent').textContent = version;
+    } else if (!$('updateCurrentVersion').textContent || $('updateCurrentVersion').textContent === 'در حال دریافت…') {
+      $('updateCurrentVersion').textContent = 'نامشخص';
+    }
+  }
+
+  function showUpdaterResult(data) {
+    var card = $('updateLatestCard');
+    card.hidden = false;
+    card.dataset.state = data.updateAvailable ? 'available' : (data.error ? 'error' : 'current');
+    $('updateLatestVersion').textContent = data.latestVersion || 'دریافت نشد';
+    $('updateCompareCurrent').textContent = data.currentVersion || $('updateCurrentVersion').textContent || '—';
+    $('updateCompareLatest').textContent = data.latestVersion || '—';
+    $('updateLatestBadge').textContent = data.error ? 'خطا در بررسی' : data.updateAvailable ? 'نسخه جدید موجود است' : data.installedNewer ? 'نسخه نصب‌شده جدیدتر است' : 'به‌روز هستید';
+    $('updateLatestMessage').textContent = data.error || (data.updateAvailable
+      ? 'نسخه جدیدتر منتشر شده است. برای شروع نصب و تهیه بکاپ، دکمه نصب را بزن.'
+      : data.installedNewer
+        ? 'نسخه نصب‌شده از آخرین انتشار رسمی جدیدتر است؛ نیازی به نصب نیست.'
+        : 'نسخه نصب‌شده شما آخرین نسخه پایدار منتشرشده است.');
+    $('updateReleaseLink').href = data.releaseUrl || 'https://github.com/Mahdibr77/apk-store/releases/latest';
+    $('updateCheckTime').textContent = data.checkedAt ? 'آخرین بررسی: ' + new Date(data.checkedAt).toLocaleString() : '';
+    checkedLatestVersion = data.latestVersion || '';
+    updateAvailable = !!data.updateAvailable;
+    $('updateInstall').hidden = !updateAvailable;
+    $('updateInstall').disabled = !updateAvailable;
+  }
+
   function paintUpdaterStatus(st) {
     var labels = { idle: 'آماده', running: 'در حال اجرا', busy: 'در حال اجرا', success: 'موفق', 'up-to-date': 'به‌روز', failed: 'ناموفق' };
-    $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
-    var versionInfo = $('updateVersionInfo');
-    if (versionInfo) {
-      var fromVersion = st.fromVersion || '';
-      var toVersion = st.toVersion || st.version || '';
-      versionInfo.hidden = !fromVersion && !toVersion;
-      $('updateFromVersion').textContent = fromVersion || 'نامشخص';
-      $('updateToVersion').textContent = toVersion || 'در حال بررسی';
-      var caption = st.state === 'success' ? 'نسخه مقصد پس از راه‌اندازی مجدد تأیید شد.' :
-        st.state === 'up-to-date' ? 'نسخه نصب‌شده با آخرین انتشار مقایسه شد.' :
-        st.state === 'failed' ? 'عملیات به‌روزرسانی کامل نشد.' : 'مقایسه نسخه نصب‌شده با نسخه منتشرشده.';
-      $('updateVersionCaption').textContent = caption;
-      versionInfo.dataset.state = st.state || 'idle';
-    }
+    if (st.currentVersion) setCurrentAppVersion(st.currentVersion);
+    else if (st.fromVersion) setCurrentAppVersion(st.fromVersion);
+
     var backupActive = st.phase === 'backup';
     var backupPercent = Math.max(0, Math.min(100, Number(st.backupPercent) || 0));
     $('updateProgressTrack').hidden = st.state !== 'running' && st.state !== 'busy';
     $('updateProgress').style.width = (backupActive ? backupPercent : Math.max(0, Math.min(100, Number(st.progress) || 0))) + '%';
-    var backupInfo = $('updateBackupInfo');
-    if (backupInfo) {
-      backupInfo.hidden = !backupActive;
-      $('updateBackupPercent').textContent = Math.floor(backupPercent) + '%';
-      var doneBytes = Number(st.backupBytes) || 0;
-      var totalBytes = Number(st.backupTotalBytes) || 0;
-      function prettyBytes(n) {
-        if (n < 1024) return n + ' بایت';
-        var units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
-        var i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
-        return n.toFixed(n >= 10 ? 0 : 1) + ' ' + units[i];
-      }
-      $('updateBackupDetails').textContent = prettyBytes(doneBytes) + ' از ' + prettyBytes(totalBytes);
+    $('updateBackupInfo').hidden = !backupActive;
+    $('updateBackupPercent').textContent = Math.floor(backupPercent) + '%';
+    var doneBytes = Number(st.backupBytes) || 0;
+    var totalBytes = Number(st.backupTotalBytes) || 0;
+    function prettyBytes(n) {
+      if (n < 1024) return n + ' بایت';
+      var units = ['کیلوبایت', 'مگابایت', 'گیگابایت', 'ترابایت'];
+      var i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+      return n.toFixed(n >= 10 ? 0 : 1) + ' ' + units[i];
     }
+    $('updateBackupDetails').textContent = prettyBytes(doneBytes) + ' از ' + prettyBytes(totalBytes);
     $('updateStart').disabled = st.state === 'running' || st.state === 'busy';
-    if (st.version) $('updateStatus').textContent += ' · نسخه ' + st.version;
+    $('updateInstall').disabled = st.state === 'running' || st.state === 'busy' || !updateAvailable;
+    $('updateCheck').disabled = st.state === 'running' || st.state === 'busy';
+    $('updateStatus').textContent = (labels[st.state] || st.state || 'نامشخص') + ' · ' + (st.message || '');
+    if (st.state === 'success') {
+      var installed = st.toVersion || st.version || checkedLatestVersion;
+      if (installed) {
+        setCurrentAppVersion(installed);
+        $('updateCompareLatest').textContent = installed;
+        $('updateLatestVersion').textContent = installed;
+        $('updateLatestBadge').textContent = 'با موفقیت نصب شد';
+        $('updateLatestMessage').textContent = 'نسخه جدید نصب و پس از راه‌اندازی مجدد تأیید شد.';
+        $('updateLatestCard').dataset.state = 'current';
+        $('updateLatestCard').hidden = false;
+        $('updateInstall').hidden = true;
+        updateAvailable = false;
+      }
+    }
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
   }
+
   function pollUpdaterStatus() {
     if (!me || me.role !== 'manager' || $('updaterPanel').hidden) return;
     api('GET', '/api/admin/update/status').then(paintUpdaterStatus).catch(function () {});
@@ -132,16 +168,42 @@
     pollUpdaterStatus();
     if (!updaterTimer) updaterTimer = setInterval(pollUpdaterStatus, 2000);
   }
-  $('updateStart').onclick = function () {
-    if (!confirm('ابتدا نسخه فعلی با آخرین انتشار پایدار مقایسه می‌شود. فقط اگر نسخه جدیدتری وجود داشته باشد، بکاپ گرفته و نصب می‌شود. ادامه می‌دهید؟')) return;
-    $('updateStart').disabled = true;
-    $('updateStatus').textContent = 'در حال ثبت درخواست…';
-    api('POST', '/api/admin/update').then(function (r) {
-      $('updateStatus').textContent = r.message || 'درخواست ثبت شد.';
+
+  $('updateCheck').onclick = function () {
+    var button = this;
+    button.disabled = true;
+    button.textContent = 'در حال بررسی مخزن رسمی…';
+    $('updateStatus').textContent = 'در حال دریافت آخرین انتشار پایدار از GitHub…';
+    $('updateLatestCard').hidden = true;
+    $('updateInstall').hidden = true;
+    api('GET', '/api/admin/update/check').then(function (result) {
+      setCurrentAppVersion(result.currentVersion);
+      showUpdaterResult(result);
+      $('updateStatus').textContent = result.updateAvailable
+        ? 'بررسی کامل شد؛ نسخه جدید پیدا شد. نصب فقط با تأیید جداگانه شما شروع می‌شود.'
+        : 'بررسی کامل شد؛ وضعیت نسخه نصب‌شده مشخص است.';
+    }).catch(function (error) {
+      showUpdaterResult({ error: error.message || 'ارتباط با مخزن رسمی برقرار نشد.' });
+      $('updateStatus').textContent = 'بررسی نسخه جدید ناموفق بود.';
+    }).finally(function () {
+      button.disabled = false;
+      button.innerHTML = '<span aria-hidden="true">⌕</span> بررسی نسخه جدید';
+    });
+  };
+
+  $('updateInstall').onclick = function () {
+    if (!updateAvailable || !checkedLatestVersion) return;
+    if (!confirm('نسخه ' + checkedLatestVersion + ' پیدا شده است. پیش از نصب بکاپ گرفته می‌شود. نصب نسخه جدید را شروع می‌کنی؟')) return;
+    $('updateInstall').disabled = true;
+    $('updateCheck').disabled = true;
+    $('updateStatus').textContent = 'در حال ثبت درخواست نصب نسخه ' + checkedLatestVersion + '…';
+    api('POST', '/api/admin/update').then(function (result) {
+      $('updateStatus').textContent = result.message || 'درخواست نصب ثبت شد.';
       pollUpdaterStatus();
-    }).catch(function (e) {
-      $('updateStatus').textContent = e.message;
-      $('updateStart').disabled = false;
+    }).catch(function (error) {
+      $('updateStatus').textContent = error.message || 'شروع نصب ناموفق بود.';
+      $('updateInstall').disabled = false;
+      $('updateCheck').disabled = false;
     });
   };
 
