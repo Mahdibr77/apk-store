@@ -439,7 +439,7 @@
     'تصویر آپلود شد. برای ثبت نهایی «ذخیره بنر» را بزن.':'Image uploaded. Select Save Banner to finish.',
     'حداقل یکی از عنوان، متن یا تصویر را وارد کن.':'Enter at least a title, text, or image.',
     'تغییرات تبلیغ ذخیره شد.':'Advertising changes saved.','تبلیغ جدید ذخیره شد.':'New advertisement saved.',
-    'رمز را همین حالا کپی کن؛ بعد از ذخیره دیگر دیده نمی‌شود.':'Copy the password now. It will not be shown again after saving.'
+    'رمز را همین حالا کپی کن؛ بعد از ذخیره دیگر دیده نمی‌شود.':'Copy the password now. It will not be shown again after saving.',
 
     '<span aria-hidden="true">↻</span> در حال انجام بروزرسانی…':'<span aria-hidden="true">↻</span> Updating…',
     '<span aria-hidden="true">↻</span> بررسی نسخه جدید':'<span aria-hidden="true">↻</span> Check for updates',
