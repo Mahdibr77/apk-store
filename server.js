@@ -599,7 +599,7 @@ app.post('/api/backup/receive', async (req, res) => {
     const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
     const roots = new Set();
-    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
       const cleanEntry = entry.replace(/\/+$/, '');
