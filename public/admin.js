@@ -199,9 +199,18 @@
   function loadBackupAutomation() {
     api('GET', '/api/admin/backup/automation').then(function (c) {
       $('backupAutoEnabled').checked = !!c.enabled;
-      $('backupInterval').value = c.intervalSeconds || 86400;
-      $('backupIncludeSite').checked = c.includeSite !== false;
-      $('backupIncludeUploads').checked = c.includeUploads !== false;
+      $('backupHour').value = Number.isInteger(c.hour) ? c.hour : 3;
+      $('backupMinute').value = Number.isInteger(c.minute) ? c.minute : 0;
+      $('backupSecond').value = Number.isInteger(c.second) ? c.second : 0;
+      $('backupLocalEnabled').checked = c.localEnabled !== false;
+      var site = c.siteContent || { code: true, data: true, uploads: true };
+      var telegram = c.telegramContent || { code: true, data: true, uploads: true };
+      $('backupSiteCode').checked = site.code !== false;
+      $('backupSiteData').checked = site.data !== false;
+      $('backupSiteUploads').checked = site.uploads !== false;
+      $('backupTelegramCode').checked = telegram.code !== false;
+      $('backupTelegramData').checked = telegram.data !== false;
+      $('backupTelegramUploads').checked = telegram.uploads !== false;
       $('backupTelegramEnabled').checked = !!c.telegramEnabled;
       $('backupRemoteEnabled').checked = !!c.remoteEnabled;
       $('backupRemoteUrl').value = c.remoteUrl || '';
@@ -213,10 +222,12 @@
     }).catch(function (e) { $('backupAutoMsg').className = 'msg err'; $('backupAutoMsg').textContent = e.message; saveToast('ذخیره تنظیمات بکاپ انجام نشد: ' + e.message, false); });
   }
   $('backupAutoSave').onclick = function () {
-    var body = { enabled: $('backupAutoEnabled').checked, intervalSeconds: Number($('backupInterval').value),
-      includeSite: $('backupIncludeSite').checked, includeUploads: $('backupIncludeUploads').checked,
-      telegramEnabled: $('backupTelegramEnabled').checked, remoteEnabled: $('backupRemoteEnabled').checked,
-      remoteUrl: $('backupRemoteUrl').value.trim() };
+    var body = { enabled: $('backupAutoEnabled').checked,
+      hour: Number($('backupHour').value), minute: Number($('backupMinute').value), second: Number($('backupSecond').value),
+      localEnabled: $('backupLocalEnabled').checked,
+      siteContent: { code: $('backupSiteCode').checked, data: $('backupSiteData').checked, uploads: $('backupSiteUploads').checked },
+      telegramContent: { code: $('backupTelegramCode').checked, data: $('backupTelegramData').checked, uploads: $('backupTelegramUploads').checked },
+      remoteEnabled: $('backupRemoteEnabled').checked, remoteUrl: $('backupRemoteUrl').value.trim() };
     var tg = $('backupTelegramToken').value.trim(), chat = $('backupTelegramChatId').value.trim(), rt = $('backupRemoteToken').value.trim();
     if (tg) body.telegramToken = tg; if (chat) body.telegramChatId = chat; if (rt) body.remoteToken = rt;
     var b = $('backupAutoSave'); b.disabled = true;
