@@ -331,7 +331,7 @@
     var trimmed = value.trim();
     if (Object.prototype.hasOwnProperty.call(fa, trimmed)) return value.replace(trimmed, fa[trimmed]);
     var patterns = [
-      [/^در حال تهیه بکاپ؛ (\\d+)٪ تکمیل شده است\\.$/, 'Backup in progress; $1% complete.'],
+      [/^در حال تهیه بکاپ؛ (\d+)٪ تکمیل شده است\.$/, 'Backup in progress; $1% complete.'],
       [/^آخرین بررسی: (.+)$/, 'Last checked: $1'],
       [/^در حال ثبت درخواست نصب نسخه (.+)…$/, 'Submitting installation request for version $1…'],
       [/^نسخه (.+) پیدا شد؛ در انتظار تأیید برای تهیه بکاپ و نصب\.$/, 'Version $1 found. Waiting for confirmation to create the backup and install.'],
