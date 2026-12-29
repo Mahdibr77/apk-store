@@ -48,6 +48,20 @@ function normalizeConfig(input, previous) {
   const token = String(src.telegramToken === undefined ? old.telegramToken || '' : src.telegramToken).trim().slice(0, 200);
   const chatId = String(src.telegramChatId === undefined ? old.telegramChatId || '' : src.telegramChatId).trim().slice(0, 100);
   const remoteToken = String(src.remoteToken === undefined ? old.remoteToken || '' : src.remoteToken).trim().slice(0, 300);
+  const remoteServersInput = src.remoteServers === undefined ? old.remoteServers || [] : src.remoteServers;
+  if (!Array.isArray(remoteServersInput) || remoteServersInput.length > 10) return { error: 'حداکثر ۱۰ سرور مقصد قابل ثبت است.' };
+  const remoteServers = [];
+  for (const item of remoteServersInput) {
+    const name = String(item && item.name || '').trim().slice(0, 80);
+    const serverUrl = String(item && item.url || '').trim().slice(0, 500);
+    const serverToken = String(item && item.token || '').trim().slice(0, 300);
+    let parsed;
+    try { parsed = new URL(serverUrl); if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) throw new Error('invalid'); }
+    catch (_) { return { error: 'برای هر سرور ثبت‌شده، نام و آدرس HTTPS معتبر الزامی است.' }; }
+    if (!name || serverToken.length < 24) return { error: 'نام سرور و کلید دریافت معتبر (حداقل ۲۴ کاراکتر) الزامی است.' };
+    remoteServers.push({ id: String(item.id || name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80), name, url: parsed.href, token: serverToken,
+      content: cleanSelection(item.content, { code: true, data: true, uploads: true }) });
+  }
   if ((token && !chatId) || (!token && chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID را هر دو وارد کن.' };
   if (src.remoteEnabled === true && (!remoteUrl || remoteToken.length < 24)) return { error: 'برای انتقال مستقیم، آدرس HTTPS و کلید دسترسی مقصد (حداقل ۲۴ کاراکتر) الزامی است.' };
   if (src.telegramEnabled === true && (!token || !chatId)) return { error: 'برای ارسال تلگرام، Bot Token و Chat ID الزامی است.' };
@@ -161,11 +175,11 @@ function createBackupAutomation(options) {
     return true;
   }
 
-  async function sendRemote(archive, config) {
+  async function sendRemote(archive, destination) {
     const stream = fs.createReadStream(archive);
-    const response = await fetch(config.remoteUrl, {
+    const response = await fetch(destination.url, {
       method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + config.remoteToken, 'Content-Type': 'application/gzip', 'X-Backup-Filename': path.basename(archive) },
+      headers: { 'Authorization': 'Bearer ' + destination.token, 'Content-Type': 'application/gzip', 'X-Backup-Filename': path.basename(archive) },
       body: stream, duplex: 'half', signal: AbortSignal.timeout(30 * 60 * 1000)
     });
     if (!response.ok) throw new Error('انتقال به سرور مقصد ناموفق بود (HTTP ' + response.status + ').');
@@ -182,19 +196,21 @@ function createBackupAutomation(options) {
     const jobs = [];
     if (config.localEnabled !== false) jobs.push(['سایت', config.siteContent || { code: true, data: true, uploads: true }, 'local']);
     if (config.telegramEnabled) jobs.push(['تلگرام', config.telegramContent || { code: true, data: true, uploads: true }, 'telegram']);
-    if (config.remoteEnabled) jobs.push(['سرور مقصد', config.remoteContent || { code: true, data: true, uploads: true }, 'remote']);
+    if (Array.isArray(config.remoteServers) && config.remoteServers.length) {
+      for (const server of config.remoteServers) jobs.push([server.name || 'سرور مقصد', server.content || config.remoteContent || { code: true, data: true, uploads: true }, 'remote', server]);
+    } else if (config.remoteEnabled) jobs.push(['سرور مقصد', config.remoteContent || { code: true, data: true, uploads: true }, 'remote', { url: config.remoteUrl, token: config.remoteToken }]);
     let completed = 0;
     try {
       if (options.isBusy && options.isBusy()) throw new Error('تا پایان آپلودها یا بازیابی فعال صبر کن.');
       if (!jobs.length) throw new Error('حداقل یک مقصد ذخیره‌سازی بکاپ را فعال کن.');
-      for (const [label, selection, destination] of jobs) {
+      for (const [label, selection, destination, remoteServer] of jobs) {
         let result;
         try {
           result = await makeArchive(selection);
           publish({ progress: Math.round(completed / jobs.length * 90) + 5, message: 'نسخه مستقل ' + label + ' آماده شد.' });
           if (destination === 'local') results.push(await storeLocal(result.archive));
           else if (destination === 'telegram') await sendTelegram(result.archive, config);
-          else await sendRemote(result.archive, config);
+          else await sendRemote(result.archive, remoteServer);
           completed++;
           publish({ progress: Math.round(completed / jobs.length * 90) + 5, message: 'ذخیره‌سازی ' + label + ' با موفقیت انجام شد.' });
         } catch (error) { errors.push(label + ': ' + (error.message || 'خطا')); }
