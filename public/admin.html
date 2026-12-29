@@ -109,77 +109,94 @@
       <p class="meta updater-footnote">پیش از نصب، نسخه پشتیبان تهیه می‌شود. در زمان نصب ممکن است سایت برای مدت کوتاهی در دسترس نباشد؛ پنل پس از راه‌اندازی مجدد وضعیت را بررسی می‌کند.</p>
     </section>
 
-    <section class="panel" id="backupPanel" hidden>
-      <div class="section-heading"><div><span class="eyebrow">امنیت و نگهداری</span><h2>مدیریت بکاپ و بازیابی</h2></div></div>
-      <p class="muted">بکاپ شامل کد برنامه و پنل، اطلاعات و تنظیمات، و فایل‌های آپلودی است. فایل .env و پوشه node_modules هرگز وارد آرشیو نمی‌شوند؛ .env و وابستگی‌های نصب‌شده روی سرور مقصد حفظ می‌شوند.</p>
-      <div class="acts wrap2">
-        <a id="backupDownload" class="btn" href="/api/admin/backup">⬇ دریافت بکاپ کامل</a>
-        <label class="btn sec" for="backupFile">انتخاب فایل بکاپ</label>
-        <input id="backupFile" type="file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" hidden>
-        <button id="backupRestore" class="btn danger" type="button" disabled>↻ بازیابی بکاپ</button>
+    <section class="panel backup-panel" id="backupPanel" hidden>
+      <div class="backup-hero">
+        <div class="backup-hero-icon" aria-hidden="true">🛡</div>
+        <div class="backup-hero-copy">
+          <span class="eyebrow">مرکز امنیت و نگهداری</span>
+          <h2>مدیریت بکاپ و بازیابی</h2>
+          <p>ساخت نسخه پشتیبان، زمان‌بندی خودکار، انتقال امن و بازیابی اطلاعات را از یکجا مدیریت کن.</p>
+        </div>
       </div>
-      <div id="backupFileInfo" class="meta mt">فایل بکاپ انتخاب نشده است.</div>
-      <div id="backupMsg" class="msg" role="status"></div>
-      <hr>
-      <h3>زمان‌بندی بکاپ خودکار روزانه</h3>
-      <div class="settings-grid">
-        <label class="setting-field"><span>فعال‌سازی بکاپ خودکار روزانه</span><input id="backupAutoEnabled" type="checkbox"></label>
-        <label class="setting-field"><span>ساعت (۰ تا ۲۳)</span><input id="backupHour" type="number" min="0" max="23" value="3"></label>
-        <label class="setting-field"><span>دقیقه (۰ تا ۵۹)</span><input id="backupMinute" type="number" min="0" max="59" value="0"></label>
-        <label class="setting-field"><span>ثانیه (۰ تا ۵۹)</span><input id="backupSecond" type="number" min="0" max="59" value="0"></label>
+      <div class="backup-notice"><span aria-hidden="true">ⓘ</span><p>بکاپ شامل کد برنامه و پنل، اطلاعات و تنظیمات و فایل‌های آپلودی است. فایل <code>.env</code> و پوشه <code>node_modules</code> وارد آرشیو نمی‌شوند؛ تنظیمات محرمانه و وابستگی‌های نصب‌شده روی سرور حفظ می‌شوند.</p></div>
+
+      <div class="backup-section">
+        <div class="backup-section-head"><div><span class="backup-kicker">01 · عملیات سریع</span><h3>دریافت و بازیابی</h3><p>یک نسخه کامل دریافت کن یا فایل بکاپ قبلی را برگردان.</p></div><span class="backup-section-icon">📦</span></div>
+        <div class="backup-action-grid">
+          <a id="backupDownload" class="backup-action-card backup-action-primary" href="/api/admin/backup"><span class="backup-action-icon">⬇</span><strong>دریافت بکاپ کامل</strong><small>ساخت و دریافت نسخه پشتیبان فعلی</small></a>
+          <label class="backup-action-card" for="backupFile"><span class="backup-action-icon">📁</span><strong>انتخاب فایل بکاپ</strong><small>فایل با پسوند tar.gz یا tgz</small></label>
+          <input id="backupFile" type="file" accept=".tar.gz,.tgz,application/gzip,application/x-gzip" hidden>
+        </div>
+        <div class="backup-selected-file"><span>فایل انتخاب‌شده</span><strong id="backupFileInfo">فایل بکاپ انتخاب نشده است.</strong><button id="backupRestore" class="btn danger" type="button" disabled>↻ بازیابی بکاپ</button></div>
+        <div id="backupMsg" class="msg" role="status"></div>
       </div>
-      <p class="meta">زمان بر اساس منطقه زمانی تنظیم‌شده روی سرور محاسبه می‌شود و هر روز در همین ساعت اجرا خواهد شد.</p>
-      <hr>
-      <h3>مقصد ذخیره‌سازی بکاپ</h3>
-      <div class="settings-grid">
-        <label class="setting-field"><span><input id="backupLocalEnabled" type="checkbox" checked> ذخیره روی همین سایت (آخرین نسخه)</span></label>
-        <label class="setting-field"><span><input id="backupTelegramEnabled" type="checkbox"> ارسال به تلگرام</span></label>
-        <label class="setting-field"><span>Bot API Token</span><input id="backupTelegramToken" type="password" autocomplete="new-password" placeholder="برای حفظ توکن فعلی خالی بگذار"></label>
-        <label class="setting-field"><span>Chat ID</span><input id="backupTelegramChatId" type="text" placeholder="شناسه عددی چت"></label>
+
+      <div class="backup-section">
+        <div class="backup-section-head"><div><span class="backup-kicker">02 · زمان‌بندی</span><h3>بکاپ خودکار روزانه</h3><p>اجرای منظم بکاپ در ساعت مشخص‌شده بر اساس زمان سرور.</p></div><span class="backup-section-icon">🕒</span></div>
+        <label class="backup-toggle-card"><span><strong>فعال‌سازی بکاپ خودکار</strong><small>هر روز در زمان تعیین‌شده اجرا شود.</small></span><input id="backupAutoEnabled" type="checkbox"></label>
+        <div class="backup-time-grid">
+          <label class="setting-field"><span>ساعت</span><input id="backupHour" type="number" min="0" max="23" value="3"></label>
+          <label class="setting-field"><span>دقیقه</span><input id="backupMinute" type="number" min="0" max="59" value="0"></label>
+          <label class="setting-field"><span>ثانیه</span><input id="backupSecond" type="number" min="0" max="59" value="0"></label>
+        </div>
+        <p class="meta">محدوده مجاز: ساعت ۰ تا ۲۳ و دقیقه و ثانیه ۰ تا ۵۹.</p>
       </div>
-      <p class="meta">توکن فقط روی سرور نگهداری می‌شود و به مرورگر بازگردانده نمی‌شود. سقف ارسال مستقیم Bot API این نسخه ۵۰ مگابایت برای هر فایل است.</p>
-      <hr>
-      <h3>انتخاب محتوای بکاپ سایت</h3>
-      <div class="settings-grid">
-        <label class="setting-field"><span><input id="backupSiteCode" type="checkbox" checked> کد برنامه و پنل مدیریت</span></label>
-        <label class="setting-field"><span><input id="backupSiteData" type="checkbox" checked> اطلاعات و تنظیمات برنامه</span></label>
-        <label class="setting-field"><span><input id="backupSiteUploads" type="checkbox" checked> فایل‌های آپلودشده</span></label>
+
+      <div class="backup-section">
+        <div class="backup-section-head"><div><span class="backup-kicker">03 · مقصد ذخیره‌سازی</span><h3>محل نگهداری نسخه‌ها</h3><p>ذخیره محلی یا ارسال بکاپ به تلگرام.</p></div><span class="backup-section-icon">☁️</span></div>
+        <div class="backup-destination-grid">
+          <label class="backup-choice-card"><input id="backupLocalEnabled" type="checkbox" checked><span><strong>ذخیره روی همین سایت</strong><small>نگهداری آخرین نسخه روی سرور</small></span><b>محلی</b></label>
+          <label class="backup-choice-card"><input id="backupTelegramEnabled" type="checkbox"><span><strong>ارسال به تلگرام</strong><small>ارسال فایل به گفت‌وگوی تعیین‌شده</small></span><b>Telegram</b></label>
+        </div>
+        <div class="backup-fields-grid">
+          <label class="setting-field"><span>Bot API Token</span><input id="backupTelegramToken" type="password" autocomplete="new-password" placeholder="برای حفظ توکن فعلی خالی بگذار"></label>
+          <label class="setting-field"><span>Chat ID</span><input id="backupTelegramChatId" type="text" placeholder="شناسه عددی چت"></label>
+        </div>
+        <p class="meta">توکن فقط روی سرور نگهداری می‌شود و به مرورگر بازگردانده نمی‌شود. سقف ارسال مستقیم Bot API این نسخه ۵۰ مگابایت برای هر فایل است.</p>
+        <div class="backup-subgroup"><h4>محتوای بکاپ سایت</h4><div class="backup-check-grid">
+          <label class="backup-check"><input id="backupSiteCode" type="checkbox" checked> کد برنامه و پنل مدیریت</label>
+          <label class="backup-check"><input id="backupSiteData" type="checkbox" checked> اطلاعات و تنظیمات برنامه</label>
+          <label class="backup-check"><input id="backupSiteUploads" type="checkbox" checked> فایل‌های آپلودشده</label>
+        </div></div>
+        <div class="backup-subgroup"><h4>محتوای ارسالی به تلگرام</h4><div class="backup-check-grid">
+          <label class="backup-check"><input id="backupTelegramCode" type="checkbox" checked> کد برنامه و پنل مدیریت</label>
+          <label class="backup-check"><input id="backupTelegramData" type="checkbox" checked> اطلاعات و تنظیمات برنامه</label>
+          <label class="backup-check"><input id="backupTelegramUploads" type="checkbox" checked> فایل‌های آپلودشده</label>
+        </div></div>
       </div>
-      <h3>انتخاب محتوای بکاپ تلگرام</h3>
-      <div class="settings-grid">
-        <label class="setting-field"><span><input id="backupTelegramCode" type="checkbox" checked> کد برنامه و پنل مدیریت</span></label>
-        <label class="setting-field"><span><input id="backupTelegramData" type="checkbox" checked> اطلاعات و تنظیمات برنامه</span></label>
-        <label class="setting-field"><span><input id="backupTelegramUploads" type="checkbox" checked> فایل‌های آپلودشده</span></label>
+
+      <div class="backup-section">
+        <div class="backup-section-head"><div><span class="backup-kicker">04 · آرشیو</span><h3>نسخه‌های ذخیره‌شده</h3><p>فهرست بکاپ‌های این سرور و نسخه‌های دریافت‌شده از سرورهای دیگر.</p></div><span class="backup-section-icon">🗂️</span></div>
+        <div id="backupVersions" class="backup-version-list"><div class="backup-loading">در حال دریافت فهرست بکاپ‌ها…</div></div>
       </div>
-      <hr>
-      <h3>نسخه‌های ذخیره‌شده روی سایت</h3>
-      <div id="backupVersions" class="meta mt">در حال دریافت فهرست بکاپ‌ها…</div>
-      <hr>
-      <h3>کلید دریافت این سرور</h3>
-      <p class="meta">این قسمت را روی سروری باز کن که قرار است بکاپ را دریافت کند. کلید فقط یک بار نمایش داده می‌شود؛ آن را کپی و در مبدأ ثبت کن.</p>
-      <button id="backupReceiverKey" class="btn sec" type="button">ساخت کلید دریافت یک‌بارنمایش</button>
-      <div id="backupReceiverKeyValue" class="msg" role="status"></div>
-      <h3>انتقال امن بین سرورها</h3>
-      <p class="muted">انتقال مستقیم HTTPS به سرور مقصد در تنظیمات پیشرفته موجود است. ثبت کلید یک‌بارمصرف مقصد و فهرست چند سرور در مرحله بعدی این ماژول تکمیل می‌شود.</p>
-      <div class="settings-grid">
-        <label class="setting-field"><span>نام دلخواه سرور مقصد</span><input id="backupRemoteName" type="text" maxlength="80" placeholder="مثلاً سرور دوم"></label>
-        <label class="setting-field"><span>آدرس دامنه مقصد (HTTPS)</span><input id="backupRemoteUrl" type="url" placeholder="https://destination.example/api/backup/receive"></label>
-        <label class="setting-field"><span>کلید دریافت ساخته‌شده در مقصد</span><input id="backupRemoteToken" type="password" autocomplete="new-password" placeholder="کلید یک‌بارنمایش مقصد"></label>
+
+      <div class="backup-section">
+        <div class="backup-section-head"><div><span class="backup-kicker">05 · انتقال بین سرورها</span><h3>دریافت و ارسال امن</h3><p>برای دریافت بکاپ روی این سرور، کلید یک‌بارنمایش بساز؛ سپس مشخصات سرور مقصد را در مبدأ ثبت کن.</p></div><span class="backup-section-icon">🔐</span></div>
+        <div class="backup-transfer-card">
+          <h4>کلید دریافت این سرور</h4>
+          <p class="meta">این قسمت را روی سروری باز کن که قرار است بکاپ را دریافت کند. کلید فقط یک بار نمایش داده می‌شود؛ آن را کپی و در مبدأ ثبت کن.</p>
+          <button id="backupReceiverKey" class="btn sec" type="button">ساخت کلید دریافت یک‌بارنمایش</button>
+          <div id="backupReceiverKeyValue" class="msg" role="status"></div>
+        </div>
+        <div class="backup-subgroup"><h4>ثبت سرور مقصد</h4><div class="backup-fields-grid">
+          <label class="setting-field"><span>نام دلخواه سرور مقصد</span><input id="backupRemoteName" type="text" maxlength="80" placeholder="مثلاً سرور دوم"></label>
+          <label class="setting-field"><span>آدرس دامنه مقصد (HTTPS)</span><input id="backupRemoteUrl" type="url" placeholder="https://destination.example/api/backup/receive"></label>
+          <label class="setting-field backup-field-wide"><span>کلید دریافت ساخته‌شده در مقصد</span><input id="backupRemoteToken" type="password" autocomplete="new-password" placeholder="کلید یک‌بارنمایش مقصد"></label>
+        </div>
+        <div class="backup-check-grid">
+          <label class="backup-check"><input id="backupRemoteCode" type="checkbox" checked> کد برنامه و پنل</label>
+          <label class="backup-check"><input id="backupRemoteData" type="checkbox" checked> اطلاعات و تنظیمات</label>
+          <label class="backup-check"><input id="backupRemoteUploads" type="checkbox" checked> فایل‌های آپلودی</label>
+        </div>
+        <div class="acts wrap2 mt"><button id="backupRemoteAdd" class="btn sec" type="button">＋ ثبت این سرور مقصد</button></div>
+        <div id="backupRemoteServers" class="backup-remote-list meta mt">هنوز سروری ثبت نشده است.</div></div>
       </div>
-      <div class="settings-grid">
-        <label class="setting-field"><span><input id="backupRemoteCode" type="checkbox" checked> کد برنامه و پنل</span></label>
-        <label class="setting-field"><span><input id="backupRemoteData" type="checkbox" checked> اطلاعات و تنظیمات</span></label>
-        <label class="setting-field"><span><input id="backupRemoteUploads" type="checkbox" checked> فایل‌های آپلودی</span></label>
+
+      <div class="backup-footer">
+        <div><strong>اعمال تنظیمات و اجرای بکاپ</strong><p class="meta">پس از تغییر زمان‌بندی، مقصد یا محتوای بکاپ، تنظیمات را ذخیره کن.</p></div>
+        <div class="acts wrap2"><button id="backupAutoSave" class="btn" type="button">ذخیره تنظیمات بکاپ</button><button id="backupAutoRun" class="btn sec" type="button">▶ اجرای بکاپ همین الان</button></div>
+        <div class="backup-live-status"><div id="backupAutoStatus" class="meta" role="status">وضعیت بکاپ خودکار هنوز دریافت نشده است.</div><div class="prog"><i id="backupAutoProgress" style="width:0%"></i></div><div id="backupAutoMsg" class="msg" role="status"></div></div>
       </div>
-      <div class="acts wrap2 mt"><button id="backupRemoteAdd" class="btn sec" type="button">ثبت این سرور مقصد</button></div>
-      <div id="backupRemoteServers" class="meta mt">هنوز سروری ثبت نشده است.</div>
-      <div class="acts wrap2 mt">
-        <button id="backupAutoSave" class="btn" type="button">ذخیره تنظیمات بکاپ</button>
-        <button id="backupAutoRun" class="btn sec" type="button">اجرای بکاپ همین الان</button>
-      </div>
-      <div id="backupAutoStatus" class="meta mt" role="status">وضعیت بکاپ خودکار هنوز دریافت نشده است.</div>
-      <div class="prog"><i id="backupAutoProgress" style="width:0%"></i></div>
-      <div id="backupAutoMsg" class="msg" role="status"></div>
     </section>
 
     <section class="panel" id="bannersPanel" hidden>
