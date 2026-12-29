@@ -75,7 +75,7 @@ function normalizeConfig(input, previous) {
   const any = selection => selection.code || selection.data || selection.uploads;
   if ((src.localEnabled === true || old.localEnabled === true) && !any(siteContent)) return { error: 'برای بکاپ روی سایت حداقل یک نوع محتوا انتخاب کن.' };
   if (src.telegramEnabled === true && !any(telegramContent)) return { error: 'برای تلگرام حداقل یک نوع محتوا انتخاب کن.' };
-  if (src.remoteEnabled === true && !any(remoteContent)) return { error: 'برای سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };
+  if (src.remoteEnabled === true && !remoteServers.length && !any(remoteContent)) return { error: 'برای سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };\n  if (remoteServers.some(server => !any(server.content))) return { error: 'برای هر سرور مقصد حداقل یک نوع محتوا انتخاب کن.' };
 
   return {
     data: {
@@ -83,7 +83,7 @@ function normalizeConfig(input, previous) {
       hour: schedule.hour, minute: schedule.minute, second: schedule.second,
       intervalSeconds: Number.isInteger(legacyInterval) ? legacyInterval : 86400,
       localEnabled: src.localEnabled === undefined ? old.localEnabled !== false : src.localEnabled === true,
-      siteContent, telegramContent, remoteContent,
+      siteContent, telegramContent, remoteContent, remoteServers,
       telegramEnabled: src.telegramEnabled === undefined ? !!old.telegramEnabled : src.telegramEnabled === true,
       remoteEnabled: remoteServers.length > 0 || (src.remoteEnabled === undefined ? !!old.remoteEnabled : src.remoteEnabled === true),
       remoteUrl, telegramToken: token, telegramChatId: chatId, remoteToken
