@@ -652,18 +652,20 @@ const backupLimitMb = Number(process.env.MAX_BACKUP_MB || 20480);
 const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimitMb : 20480) * 1024 * 1024;
 let backupRestoreInProgress = false;
 async function makeBackupArchive(archivePath) {
-  const args = [
-    '-czf', archivePath,
-    '--exclude=node_modules', '--exclude=.env', '--exclude=.git',
+  const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads']);
+  const existing = await fsp.readdir(ROOT, { withFileTypes: true });
+  const roots = existing.filter(entry => allowed.has(entry.name) && entry.name !== 'node_modules').map(entry => entry.name);
+  if (!roots.length) throw new Error('backup-source-empty');
+  const args = ['-czf', archivePath, '--exclude=node_modules', '--exclude=.env', '--exclude=.git',
     '--exclude=data/backups', '--exclude=data/sessions.json',
     '--exclude=uploads/partial', '--exclude=uploads/media-tmp',
-    '-C', ROOT, '.github', '.gitignore', 'backup-automation.js', 'data', 'docs',
-    'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json',
-    'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'tests', 'uploads'
-  ];
+    '-C', ROOT, ...roots];
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       await execFileAsync('tar', args, { timeout: 15 * 60 * 1000, maxBuffer: 1024 * 1024 });
+      const listing = await execFileAsync('tar', ['-tzf', archivePath], { timeout: 3 * 60 * 1000, maxBuffer: 20 * 1024 * 1024 });
+      const names = listing.stdout.split('\\n').filter(Boolean);
+      if (!names.length || names.some(name => name === '.env' || name.startsWith('.env/') || name.split('/').includes('node_modules'))) throw new Error('unsafe-backup-archive');
       return;
     } catch (error) {
       await fsp.rm(archivePath, { force: true }).catch(() => {});
