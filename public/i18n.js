@@ -203,6 +203,65 @@
     'نسخه نصب‌شده با نسخه مقصد تطابق ندارد؛ نسخه قبلی بازیابی شد.':'The installed version does not match the target version. The previous version was restored.',
     'به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد.':'The update was installed successfully and the final version was verified.'
 
+    'آپلود فایل':'Upload file','ویرایش فایل':'Edit file','حذف فایل':'Delete file','رمز دانلود':'Download password',
+    'قالب سایت':'Site theme','ظاهر، لوگو و فونت':'Appearance, logo, and fonts','تبلیغات و بنر':'Ads and banners',
+    'پشتیبانی':'Support','مدیریت معاون‌ها':'Manage deputies','ویرایش متن‌ها':'Edit text','قالب و لوگوی پنل':'Panel theme and logo',
+    'دکمه‌ی دانلود':'Download button','خطا':'Error','مدیر':'Administrator','معاون':'Deputy','(همه‌ی فرمت‌ها)':'(All formats)',
+    'وضعیت راه‌اندازی دریافت نشد.':'Could not retrieve setup status.','نامشخص':'Unknown','در حال دریافت…':'Loading…',
+    'دریافت نشد':'Not available','خطا در بررسی':'Check failed','نسخه جدید موجود است':'Update available',
+    'نسخه نصب‌شده جدیدتر است':'Installed version is newer','به‌روز هستید':'You are up to date',
+    'آخرین بررسی: ':'Last checked: ','آماده':'Ready','در حال اجرا':'Running','موفق':'Success','به‌روز':'Up to date','ناموفق':'Failed',
+    ' بایت':' bytes','کیلوبایت':'KB','مگابایت':'MB','گیگابایت':'GB','ترابایت':'TB',' از ':' of ',
+    'با موفقیت نصب شد':'Installed successfully','نسخه جدید نصب و پس از راه‌اندازی مجدد تأیید شد.':'The new version was installed and verified after restart.',
+    'بررسی کامل شد؛ نسخه نصب‌شده از آخرین انتشار رسمی جدیدتر است.':'Check complete. The installed version is newer than the latest official release.',
+    'بررسی کامل شد؛ برنامه به‌روز است.':'Check complete. The application is up to date.',
+    'شماره نسخه جدید از مخزن رسمی دریافت نشد.':'Could not retrieve the new version number from the official repository.',
+    'نصب لغو شد؛ نسخه فعلی تغییری نکرد.':'Installation cancelled. The current version was not changed.',
+    'درخواست نصب ثبت شد؛ در حال آماده‌سازی بکاپ و نصب…':'Update request accepted. Preparing backup and installation…',
+    'بررسی یا شروع بروزرسانی ناموفق بود.':'Could not check for or start the update.',
+    'فایل بکاپ انتخاب نشده است.':'No backup file selected.',
+    'هشدار: تمام اطلاعات فعلی برنامه با اطلاعات داخل این بکاپ جایگزین می‌شود. قبل از ادامه مطمئنی؟':'Warning: All current application data will be replaced by the contents of this backup. Are you sure you want to continue?',
+    'در حال بررسی و بازیابی بکاپ؛ صفحه را نبند...':'Checking and restoring the backup. Do not close this page…',
+    'بازیابی ناموفق بود.':'Restore failed.','بازیابی انجام شد.':'Restore completed.','دریافت فایل':'Download file',
+    'بازیابی روی این سرور':'Restore on this server','در حال دریافت و بازیابی بکاپ…':'Downloading and restoring backup…',
+    'دریافت بکاپ ناموفق بود.':'Backup download failed.','بازیابی انجام شد؛ سرور در حال راه‌اندازی مجدد است.':'Restore completed. The server is restarting.',
+    'بکاپ‌های محلی':'Local backups','بکاپ‌های دریافت‌شده از سرور مبدأ':'Backups received from source server',
+    'فهرست نسخه‌های ذخیره‌شده دریافت نشد.':'Could not load the list of saved backups.',
+    'هنوز سروری ثبت نشده است.':'No server has been added yet.','حذف':'Delete',
+    'نام، دامنه HTTPS و کلید دریافت معتبر مقصد را وارد کن.':'Enter a name, HTTPS destination URL, and valid receiving key.',
+    'آدرس مقصد باید HTTPS باشد.':'The destination URL must use HTTPS.','توکن ربات تلگرام':'Telegram bot token',
+    'ذخیره تنظیمات بکاپ انجام نشد: ':'Could not save backup settings: ','تنظیمات بکاپ ذخیره شد.':'Backup settings saved.',
+    'تنظیمات بکاپ با موفقیت ذخیره شد.':'Backup settings saved successfully.',
+    'عملیات بکاپ شروع شد؛ وضعیت و پیشرفت به‌صورت زنده به‌روزرسانی می‌شود.':'Backup started. Status and progress will update live.',
+    'در صف':'Queued','در حال آپلود':'Uploading','منتظر اتصال':'Waiting for connection','متوقف شده':'Paused',
+    'در حال بررسی و انتشار':'Verifying and publishing',' ثانیه':' seconds',' دقیقه':' minutes',' ساعت':' hours',' و ':' and ',
+    '⏸ توقف':'⏸ Pause','▶ ادامه':'▶ Resume','↻ تلاش مجدد همین الان':'↻ Retry now','✖ لغو کامل':'✖ Cancel completely',
+    ' مانده':' remaining',' · زمان: ':' · Time: ','جایگزینی: ':'Replacing: ','ارسال‌شده':'Uploaded','کل حجم':'Total size',
+    'سرعت':'Speed','باقی‌مانده':'Remaining','فایل‌ها':'Files','پیشرفت کل':'Overall progress',
+    'نشست منقضی شد؛ دوباره وارد شوید تا خودکار ادامه پیدا کند':'Session expired. Sign in again to resume automatically.',
+    'اینترنت قطع است':'Internet connection is offline','اتصال برقرار نیست':'Not connected','آپلود روی سرور پیدا نشد.':'Upload not found on the server.',
+    'خطای سرور':'Server error','اتصال قطع شد':'Connection lost','خطای غیرمنتظره':'Unexpected error',
+    'آپلود لغو شد.':'Upload cancelled.','نام را وارد کنید.':'Enter a name.','فایل را انتخاب کنید.':'Select a file.',
+    'این فایل خالی است.':'This file is empty.','این نوع فایل مجاز نیست. مجاز: ':'This file type is not allowed. Allowed: ',
+    'رمز دانلود باید حداقل ۴ کاراکتر باشد.':'Download password must be at least 4 characters.',
+    'آیکون باید حداکثر ۲ مگابایت باشد.':'The icon must be no larger than 2 MB.','خطا در آیکون':'Icon error',
+    'اتصال به سرور برقرار نشد.':'Could not connect to the server.','لغو':'Cancel',
+    'ذخیره تغییرات':'Save changes','✅ جایگزین شد':'✅ Replaced','در حال بررسی و انتشار…':'Verifying and publishing…',
+    'منتظر اتصال… ':'Waiting for connection… ','در صف آپلود…':'Queued for upload…','در حال آپلود… ':'Uploading… ',
+    'در حال آماده‌سازی…':'Preparing…','در حال ذخیره…':'Saving…','⬆ آپلود و جایگزینی':'⬆ Upload and replace',
+    'ویرایش بنر':'Edit banner','بنر جدید':'New banner','تصویر آپلود شد. برای ثبت نهایی «ذخیره بنر» را بزن.':'Image uploaded. Select Save Banner to finish.',
+    'حداقل یکی از عنوان، متن یا تصویر را وارد کن.':'Enter at least a title, text, or image.',
+    'تاریخ پایان باید بعد از تاریخ شروع باشد.':'The end date must be after the start date.',
+    'تغییرات تبلیغ ذخیره شد.':'Ad changes saved.','تبلیغ جدید ذخیره شد.':'New ad saved.',
+    'رمز کپی شد.':'Password copied.','کپی نشد؛ رمز را دستی کپی کن.':'Copy failed. Copy the password manually.',
+    'اول یک رمز بنویس یا تولید کن.':'Enter or generate a password first.',
+    'رمز را همین حالا کپی کن؛ بعد از ذخیره دیگر دیده نمی‌شود.':'Copy the password now. It will not be shown again after saving.',
+    'این فایل رمز دارد. برای تغییر، رمز جدید را بنویسید یا «حذف رمز» را بزنید.':'This file is password-protected. Enter a new password or select Remove Password.',
+    'این فایل رمز ندارد. برای قفل کردن یک رمز بنویسید (۴ تا ۱۰۰ کاراکتر).':'This file is not password-protected. Enter a password (4–100 characters) to protect it.',
+    'رمز باید حداقل ۴ کاراکتر باشد.':'Password must be at least 4 characters.',
+    'رمز دانلود با موفقیت ذخیره شد.':'Download password saved successfully.',
+    'ذخیره رمز دانلود ناموفق بود: ':'Could not save download password: '
+
   };
   var originalText = new WeakMap();
   var originalAttr = new WeakMap();
@@ -214,8 +273,30 @@
   function exactTranslate(value) {
     if (!value || !/[\u0600-\u06FF]/.test(value)) return value;
     var trimmed = value.trim();
-    if (!Object.prototype.hasOwnProperty.call(fa, trimmed)) return value;
-    return value.replace(trimmed, fa[trimmed]);
+    if (Object.prototype.hasOwnProperty.call(fa, trimmed)) return value.replace(trimmed, fa[trimmed]);
+    var patterns = [
+      [/^آخرین بررسی: (.+)$/, 'Last checked: $1'],
+      [/^در حال ثبت درخواست نصب نسخه (.+)…$/, 'Submitting installation request for version $1…'],
+      [/^نسخه (.+) پیدا شد؛ در انتظار تأیید برای تهیه بکاپ و نصب\.$/, 'Version $1 found. Waiting for confirmation to create the backup and install.'],
+      [/^نسخه (.+) پیدا شده است\. پیش از نصب، از اطلاعات و فایل‌ها بکاپ تهیه می‌شود\. نصب نسخه جدید را شروع می‌کنی\؟$/, 'Version $1 is available. Data and files will be backed up before installation. Start the update?'],
+      [/^آپلود «(.+)» کاملاً لغو و فایل نیمه‌کاره حذف شود\؟$/, 'Cancel upload “$1” completely and delete the partial file?'],
+      [/^حجم فایل بیشتر از حد مجاز \((.+)\) است\.$/, 'The file exceeds the maximum allowed size ($1).'],
+      [/^خطای سرور \((.+)\)$/, 'Server error ($1)'],
+      [/^خطا \((.+)\)$/, 'Error ($1)'],
+      [/^فایل فعلی: (.+)$/, 'Current file: $1'],
+      [/^(.+) با موفقیت جایگزین شد\.$/, '$1 was replaced successfully.'],
+      [/^(.+) با موفقیت منتشر شد\.$/, '$1 was published successfully.'],
+      [/^ذخیره تنظیمات ناموفق بود: (.+)$/, 'Could not save settings: $1'],
+      [/^ذخیره تنظیمات بکاپ انجام نشد: (.+)$/, 'Could not save backup settings: $1'],
+      [/^ذخیره تبلیغ ناموفق بود: (.+)$/, 'Could not save advertisement: $1'],
+      [/^رمز دانلود ناموفق بود: (.+)$/, 'Download password operation failed: $1'],
+      [/^در حال آپلود فونت (.+)$/, 'Uploading font $1'],
+      [/^در حال ثبت درخواست نصب نسخه (.+)$/, 'Submitting update request for version $1']
+    ];
+    for (var i = 0; i < patterns.length; i++) {
+      if (patterns[i][0].test(trimmed)) return value.replace(trimmed, trimmed.replace(patterns[i][0], patterns[i][1]));
+    }
+    return value;
   }
 
   function isSkipped(node) {
