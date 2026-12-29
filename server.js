@@ -815,6 +815,29 @@ app.put('/api/admin/backup/automation', auth, managerOnly, async (req, res) => {
   if (result.error) return res.status(400).json({ error: result.error });
   res.json({ ok: true, config: publicBackupAutomationConfig() });
 });
+app.get('/api/admin/backup/versions', auth, managerOnly, async (_req, res) => {
+  try { res.setHeader('Cache-Control', 'no-store'); res.json({ backups: await backupAutomation.listLocal() }); }
+  catch (_) { res.status(500).json({ error: 'فهرست نسخه‌های بکاپ خوانده نشد.' }); }
+});
+app.get('/api/admin/backup/versions/:filename', auth, managerOnly, async (req, res) => {
+  const filename = path.basename(String(req.params.filename || ''));
+  const file = backupAutomation.getLocalPath(filename);
+  try {
+    const stat = await fsp.stat(file);
+    if (!stat.isFile() || !filename.endsWith('.tar.gz')) return res.sendStatus(404);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Content-Type', 'application/gzip');
+    res.download(file, filename);
+  } catch (_) { res.sendStatus(404); }
+});
+app.post('/api/admin/backup/receiver-key', auth, managerOnly, async (_req, res) => {
+  const token = require('crypto').randomBytes(32).toString('base64url');
+  backupAutoConfig = Object.assign({}, backupAutoConfig, { remoteToken: token });
+  backupAutoDB.arr.splice(0, backupAutoDB.arr.length, backupAutoConfig);
+  await backupAutoDB.save();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, key: token, message: 'این کلید فقط همین یک بار نمایش داده می‌شود؛ آن را در سرور مبدأ ثبت کن.' });
+});
 app.get('/api/admin/backup/automation/status', auth, managerOnly, (_req, res) => res.json(backupAutomation.getStatus()));
 app.post('/api/admin/backup/automation/run', auth, managerOnly, (_req, res) => {
   if (backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ هم‌اکنون در حال اجراست.' });
