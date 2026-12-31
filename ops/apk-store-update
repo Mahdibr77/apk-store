@@ -179,9 +179,9 @@ PY
   fi
   [ -f "$DIR/ops/apk-store-ai-deploy" ] || { restore_old_code; fail "AI deployment worker is missing; previous release restored."; }
   install -o root -g root -m 0755 "$DIR/ops/apk-store-ai-deploy" /usr/local/sbin/apk-store-ai-deploy
-  printf 'APK_STORE_DIR=%q\\n' "$DIR" > /etc/apk-store-ai-deployer.conf
+  printf 'APK_STORE_DIR=%q\n' "$DIR" > /etc/apk-store-ai-deployer.conf
   chmod 0600 /etc/apk-store-ai-deployer.conf
-  grep -Fxq 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' /etc/sudoers.d/apk-store-updater || printf '%s\\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' >> /etc/sudoers.d/apk-store-updater
+  grep -Fxq 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' /etc/sudoers.d/apk-store-updater || printf '%s\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' >> /etc/sudoers.d/apk-store-updater
   chmod 0440 /etc/sudoers.d/apk-store-updater
   visudo -cf /etc/sudoers.d/apk-store-updater >/dev/null || { restore_old_code; fail "AI deployment sudoers validation failed; previous release restored."; }
   PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد." "$VERIFIED_VERSION"
