@@ -110,7 +110,7 @@
           <button id="devopsStop" class="btn sec" type="button" disabled>■ توقف عملیات</button>
           <button id="devopsRefresh" class="btn sec" type="button">تازه‌سازی</button>
         </div>
-        <p class="ops-disclaimer">بررسی‌ها در محیط موقت انجام می‌شوند. اصلاحیه‌های AI فعلاً فقط فایل‌های رابط کاربری public را هدف می‌گیرند؛ قبل از انتشار Diff و تست‌ها نمایش داده می‌شوند و تأیید مدیر الزامی است. در صورت شکست تست‌های پس از انتشار، بکاپ فایل‌های تغییرکرده بازگردانی می‌شود.</p>
+        <p class="ops-disclaimer">بررسی‌ها در محیط موقت انجام می‌شوند. اصلاحیه‌های AI فقط فایل‌های اجرایی مجاز پروژه را هدف می‌گیرند؛ قبل از انتشار Diff و تست‌ها نمایش داده می‌شوند و تأیید مدیر الزامی است. در صورت شکست تست‌های پس از انتشار، بکاپ فایل‌های تغییرکرده بازگردانی می‌شود.</p>
       </section>
       <div class="devops-columns">
         <section class="ops-section"><h3>گزارش تست‌ها</h3><div id="devopsChecks" class="devops-checks"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
@@ -120,8 +120,15 @@
       <section class="ops-section devops-settings">
         <div class="ops-section-title"><h3>تنظیمات هوش مصنوعی (اختیاری)</h3><span id="devopsSettingsState" class="ops-state">غیرفعال</span></div>
         <label class="check-row"><input id="devopsAiEnabled" type="checkbox"> فعال‌سازی قابلیت‌های AI</label>
-        <label for="devopsApiKey">کلید API (برای حفظ کلید فعلی خالی بگذار)</label><input id="devopsApiKey" type="password" dir="ltr" autocomplete="new-password" maxlength="5000" placeholder="API key">
-        <div class="devops-settings-grid"><div><label for="devopsModel">شناسه مدل</label><input id="devopsModel" type="text" dir="ltr" maxlength="120" placeholder="مدل API"></div><div><label>کلید ذخیره‌شده</label><div id="devopsKeyHint" class="devops-key-hint">تنظیم نشده</div></div></div>
+        <label for="devopsProvider">ارائه‌دهنده هوش مصنوعی</label>
+        <select id="devopsProvider" class="devops-provider-select">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic Claude</option>
+          <option value="gemini">Google Gemini (AI Studio)</option>
+        </select>
+        <label for="devopsApiKey">کلید API این ارائه‌دهنده (برای حفظ کلید فعلی خالی بگذار)</label><input id="devopsApiKey" type="password" dir="ltr" autocomplete="new-password" maxlength="5000" placeholder="Provider API key">
+        <div class="devops-settings-grid"><div><label for="devopsModel">شناسه مدل</label><input id="devopsModel" type="text" dir="ltr" maxlength="120" placeholder="مدل API"></div><div><label>وضعیت کلید همین ارائه‌دهنده</label><div id="devopsKeyHint" class="devops-key-hint">کلیدی ذخیره نشده</div></div></div>
+        <p id="devopsProviderHelp" class="meta">کلید و مدل هر ارائه‌دهنده جداگانه ذخیره می‌شود.</p>
         <div class="devops-actions"><button id="devopsSaveSettings" class="btn" type="button">ذخیره تنظیمات</button><button id="devopsTestSettings" class="btn sec" type="button">آزمایش اتصال</button><button id="devopsClearKey" class="btn danger" type="button">حذف کلید ذخیره‌شده</button></div>
         <p id="devopsSettingsMessage" class="meta" role="status">بدون تنظیم API، اسکن و تست‌های معمول همچنان کار می‌کنند.</p>
       </section>
