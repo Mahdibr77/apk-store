@@ -1109,6 +1109,32 @@
     }
   };
 
+  // انتشار فایل جدید از لینک مستقیم HTTPS؛ فایل از سرور دریافت می‌شود
+  var creatingRemoteApp = false;
+  $('newDirectPublish').onclick = async function () {
+    if (creatingRemoteApp) return;
+    var name = $('n').value.trim(), url = $('newDirectUrl').value.trim();
+    var version = $('v').value.trim(), extension = $('newGithubExt').value.trim().replace(/^\\./, '').toLowerCase();
+    if (!name) return msg('نام برنامه را وارد کنید.', false);
+    if (!version) return msg('نسخه برنامه را وارد کنید.', false);
+    if (!extension) return msg('پسوند فایل را وارد کنید.', false);
+    if (!url) return msg('لینک مستقیم دانلود را وارد کنید.', false);
+    creatingRemoteApp = true; $('newDirectPublish').disabled = true;
+    $('newDirectStatus').className = 'msg'; $('newDirectStatus').textContent = 'سرور در حال دریافت و اعتبارسنجی فایل است…';
+    try {
+      var result = await api('POST', '/api/admin/apps/from-url', {
+        name: name, version: version, desc: $('d').value, extension: extension,
+        url: url, sha256: $('newDirectSha256').value.trim(), password: can('password') ? $('pw').value : ''
+      });
+      $('newDirectStatus').className = 'msg ok';
+      $('newDirectStatus').textContent = 'برنامه «' + result.name + '» با نسخه ' + result.version + ' دریافت و منتشر شد.';
+      ['n', 'v', 'd', 'pw', 'newDirectUrl', 'newDirectSha256', 'newGithubExt'].forEach(function (id) { $(id).value = ''; });
+      await loadApps();
+    } catch (error) {
+      $('newDirectStatus').className = 'msg err'; $('newDirectStatus').textContent = error.message || 'دریافت از لینک مستقیم ناموفق بود.';
+    } finally { creatingRemoteApp = false; $('newDirectPublish').disabled = false; }
+  };
+
   function loadPending() {
     if (!can('upload')) return;
     api('GET', '/api/admin/uploads').then(function (list) {
@@ -1203,6 +1229,7 @@
     $('edName').value = a.name || ''; $('edVer').value = a.version || ''; $('edDesc').value = a.desc || '';
     $('edFile').value = ''; $('edIcon').value = ''; $('edWarn').hidden = true;
     $('edCur').textContent = 'فایل فعلی: ' + (a.ext || 'file').toUpperCase() + ' · ' + iso(fmt(a.size)) + ' · ' + nf.format(a.downloads || 0) + ' دانلود';
+    $('edRemoteUrl').value = ''; $('edRemoteSha256').value = ''; $('edRemoteApply').disabled = false;
     $('edGithubRepo').value = '';
     $('edGithubPattern').value = '';
     $('edGithubAuto').checked = true;
@@ -1362,6 +1389,25 @@
     } catch (error) { $('edGithubStatus').textContent = error.message || 'ذخیره منبع ناموفق بود.'; }
     finally { $('edGithubSave').disabled = false; }
   };
+  $('edRemoteApply').onclick = async function () {
+    if (!edApp || !can('upload') || replacing || edU) return;
+    var app = edApp, url = $('edRemoteUrl').value.trim(), version = $('edVer').value.trim();
+    if (!url) { $('edGithubStatus').textContent = 'لینک مستقیم دانلود را وارد کنید.'; return; }
+    if (!version) { $('edGithubStatus').textContent = 'نسخه جدید را در فیلد نسخه وارد کنید.'; return; }
+    $('edRemoteApply').disabled = true;
+    $('edGithubStatus').textContent = 'سرور در حال دریافت فایل و بررسی سلامت آن است؛ فایل فعلی تا پایان بررسی در دسترس می‌ماند…';
+    try {
+      var updated = await api('POST', '/api/admin/apps/' + app.id + '/url/update', {
+        name: $('edName').value.trim(), version: version, desc: $('edDesc').value,
+        url: url, sha256: $('edRemoteSha256').value.trim()
+      });
+      $('edGithubStatus').textContent = 'فایل با موفقیت جایگزین شد؛ نسخه ' + updated.version + '.';
+      loadApps();
+    } catch (error) {
+      $('edGithubStatus').textContent = error.message || 'جایگزینی از لینک مستقیم ناموفق بود.';
+    } finally { $('edRemoteApply').disabled = false; }
+  };
+
   $('edGithubCheck').onclick = async function () {
     if (!edApp || !can('edit') || !can('upload') || replacing || edU) return;
     var app = edApp;
