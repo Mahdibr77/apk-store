@@ -17,6 +17,7 @@ const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
 const { createBackupAutomation } = require('./backup-automation');
 const githubAppUpdater = require('./github-app-updater');
+const externalFileDownloader = require('./external-file-downloader');
 const { createAutomaticGithubUpdates } = require('./github-app-auto-updater');
 
 // ---------- تنظیمات ----------
@@ -1546,7 +1547,7 @@ app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res)
 
 // --- به‌روزرسانی خودکار برنامه‌های متصل به GitHub ---
 const APP_UPDATE_BACKUP_DIR = path.join(DATA_DIR, 'github-app-backups');
-async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
+async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, metadata = {}) {
   const current = apps.find(item => item.id === appRecord.id);
   if (!current || current !== appRecord) throw new Error('برنامه هنگام به‌روزرسانی تغییر کرده یا حذف شده است.');
   if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، به‌روزرسانی خودکار موقتاً متوقف شد.');
@@ -1558,7 +1559,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
   if (!stat.isFile() || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
   if (ft.ok && !ft.ok(await magic(downloadedPath))) throw new Error('محتوای فایل با پسوند برنامه مطابقت ندارد.');
   const hash = await sha256(downloadedPath);
-  if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || '')) || hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل پیش از نصب ناموفق بود.');
+  if (asset.digest && (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest)) || hash !== String(asset.digest).replace(/^sha256:/i, '').toLowerCase())) throw new Error('تأیید SHA-256 فایل پیش از نصب ناموفق بود.');
   if (ext === 'apk') {
     const currentAbis = await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, current.file));
     const incomingAbis = await githubAppUpdater.inspectApkAbis(downloadedPath);
@@ -1586,7 +1587,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
         await fsp.writeFile(path.join(ICON_DIR, newIcon), icon.buf, { flag: 'wx', mode: 0o600 });
       }
     }
-    Object.assign(current, { file: newFile, version, size: stat.size, sha256: hash, updatedAt: Date.now(), githubLastUpdatedAt: new Date().toISOString(), githubLastError: '' });
+    Object.assign(current, { file: newFile, version, size: stat.size, sha256: hash, updatedAt: Date.now(), ...(metadata.name ? { name: metadata.name } : {}), ...(metadata.desc !== undefined ? { desc: metadata.desc } : {}), ...(asset.digest ? { githubLastUpdatedAt: new Date().toISOString(), githubLastError: '' } : { remoteLastUpdatedAt: new Date().toISOString() }) });
     if (newIcon) { current.icon = newIcon; current.iconBg = newIconBg; }
     await appsDB.save();
   } catch (error) {
@@ -1696,6 +1697,100 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
   } finally {
     if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     githubImportLocks.delete(lockKey);
+  }
+});
+
+// دریافت مستقیم فایل از میزبان‌های HTTPS عمومی؛ بدون عبور فایل از مرورگر
+const externalImportLocks = new Set();
+function validateRemoteImport(body, requireVersion) {
+  const name = clean(body.name, 80), version = clean(body.version, 30);
+  const extension = String(body.extension || '').trim().replace(/^\\./, '').toLowerCase();
+  if (!name) throw new Error('نام برنامه الزامی است.');
+  if (requireVersion && !version) throw new Error('نسخه برنامه را وارد کنید.');
+  if (!/^[a-z0-9]{1,15}$/.test(extension) || !typeOk(extension)) throw new Error('پسوند فایل معتبر نیست یا در فروشگاه مجاز نیست.');
+  const url = externalFileDownloader.validateExternalUrl(body.url);
+  const expectedSha256 = externalFileDownloader.normalizeExpectedSha256(body.sha256);
+  return { name, version, extension, url, expectedSha256, desc: cleanMultiline(body.desc, 1000) };
+}
+app.post('/api/admin/apps/from-url', auth, need('upload'), managerOnly, async (req, res) => {
+  let input;
+  try { input = validateRemoteImport(req.body || {}, true); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const lockKey = input.url.toString();
+  if (externalImportLocks.has(lockKey)) return res.status(409).json({ error: 'دریافت همین لینک در حال اجراست.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning() || busy.size) return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، بکاپ یا بازیابی صبر کنید.' });
+  const password = typeof req.body.password === 'string' && req.body.password ? req.body.password : null;
+  if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
+  externalImportLocks.add(lockKey);
+  let tempDir = null, storedFile = null, storedIcon = null;
+  try {
+    tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-url-import-'));
+    const downloaded = path.join(tempDir, 'incoming');
+    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256);
+    if (extOf(info.filename) !== input.extension) throw new Error('پسوند فایل دریافتی با پسوند انتخاب‌شده (.' + input.extension + ') مطابقت ندارد.');
+    const ft = FILE_TYPES[input.extension] || {};
+    if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند انتخاب‌شده مطابقت ندارد.');
+    if (input.extension === 'apk') await githubAppUpdater.inspectApkAbis(downloaded);
+    const id = rid(); storedFile = id + '.' + input.extension;
+    const destination = path.join(APK_DIR, storedFile);
+    await fsp.copyFile(downloaded, destination, fs.constants.COPYFILE_EXCL);
+    let icon = null, iconBg = null;
+    if (AUTO_ICON_EXT.includes(input.extension)) {
+      const extracted = await extractIcon(destination, input.extension);
+      if (extracted) {
+        icon = id + extracted.ext; iconBg = extracted.bg || null; storedIcon = icon;
+        await fsp.writeFile(path.join(ICON_DIR, icon), extracted.buf, { flag: 'wx', mode: 0o600 });
+      }
+    }
+    const record = {
+      id, name: input.name, version: input.version, desc: input.desc,
+      file: storedFile, ext: input.extension, icon, iconBg, iconTried: true,
+      size: info.size, sha256: info.sha256, downloads: 0, createdAt: Date.now(),
+      by: req.user.username, pw: password ? await bcrypt.hash(password, 10) : null, pwv: 1
+    };
+    apps.push(record);
+    try { await appsDB.save(); }
+    catch (error) { const index = apps.findIndex(item => item.id === id); if (index >= 0) apps.splice(index, 1); throw error; }
+    res.status(201).json(pub(record));
+  } catch (error) {
+    if (storedFile) await rm(path.join(APK_DIR, storedFile));
+    if (storedIcon) await rm(path.join(ICON_DIR, storedIcon));
+    res.status(502).json({ error: String(error.message || 'دریافت و انتشار از لینک مستقیم ناموفق بود.').slice(0, 240) });
+  } finally {
+    if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    externalImportLocks.delete(lockKey);
+  }
+});
+app.post('/api/admin/apps/:id/url/update', auth, need('upload'), managerOnly, async (req, res) => {
+  const appRecord = apps.find(item => item.id === req.params.id);
+  if (!appRecord) return res.sendStatus(404);
+  let input;
+  try { input = validateRemoteImport({ ...(req.body || {}), extension: appRecord.ext }, true); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی صبر کنید.' });
+  if (sessions.some(session => session.replaceId === appRecord.id)) return res.status(409).json({ error: 'برای این برنامه آپلود جایگزینی نیمه‌تمام وجود دارد.' });
+  if (externalImportLocks.has(appRecord.id)) return res.status(409).json({ error: 'به‌روزرسانی این برنامه در حال اجراست.' });
+  externalImportLocks.add(appRecord.id);
+  let tempDir = null;
+  try {
+    tempDir = await fsp.mkdtemp(path.join(APK_DIR, '.remote-update-'));
+    const downloaded = path.join(tempDir, 'incoming.' + appRecord.ext);
+    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256);
+    if (extOf(info.filename) !== String(appRecord.ext).toLowerCase()) throw new Error('پسوند فایل دریافتی با فایل فعلی مطابقت ندارد.');
+    const ft = FILE_TYPES[appRecord.ext] || {};
+    if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند برنامه فعلی مطابقت ندارد.');
+    if (String(appRecord.ext).toLowerCase() === 'apk') {
+      const oldAbis = await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file));
+      const newAbis = await githubAppUpdater.inspectApkAbis(downloaded);
+      if (!githubAppUpdater.sameAbiSet(oldAbis, newAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد؛ جایگزینی لغو شد.');
+    }
+    await replaceAppFromGithub(appRecord, downloaded, input.version, { digest: 'sha256:' + info.sha256 }, { name: input.name, desc: input.desc });
+    res.json(pub(appRecord));
+  } catch (error) {
+    res.status(502).json({ error: String(error.message || 'جایگزینی از لینک مستقیم ناموفق بود.').slice(0, 240) });
+  } finally {
+    if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    externalImportLocks.delete(appRecord.id);
   }
 });
 
