@@ -179,7 +179,7 @@ function createAiDevops(options) {
       });
       if (!response.ok) throw new Error('OpenAI API پاسخ موفق نداد: HTTP ' + response.status);
       data = await response.json();
-      output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\\n') : '');
+      output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
     } else if (provider === 'anthropic') {
       response = await fetchAI('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -189,7 +189,7 @@ function createAiDevops(options) {
       });
       if (!response.ok) throw new Error('Anthropic API پاسخ موفق نداد: HTTP ' + response.status);
       data = await response.json();
-      output = Array.isArray(data.content) ? data.content.filter(x => x.type === 'text').map(x => x.text).join('\\n') : '';
+      output = Array.isArray(data.content) ? data.content.filter(x => x.type === 'text').map(x => x.text).join('\n') : '';
     } else {
       const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(config.model) + ':generateContent';
       response = await fetchAI(endpoint, {
@@ -200,7 +200,7 @@ function createAiDevops(options) {
       });
       if (!response.ok) throw new Error('Gemini API پاسخ موفق نداد: HTTP ' + response.status);
       data = await response.json();
-      output = Array.isArray(data.candidates) ? data.candidates.flatMap(candidate => candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : []).filter(part => typeof part.text === 'string').map(part => part.text).join('\\n') : '';
+      output = Array.isArray(data.candidates) ? data.candidates.flatMap(candidate => candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : []).filter(part => typeof part.text === 'string').map(part => part.text).join('\n') : '';
     }
     if (!output) throw new Error('پاسخ متنی از Provider هوش مصنوعی دریافت نشد.');
     return output;
