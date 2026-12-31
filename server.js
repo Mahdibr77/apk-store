@@ -1327,7 +1327,7 @@ app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
     if (!can(req.user, 'password')) return res.status(403).json({ error: 'مدیر دسترسی گذاشتن رمز را به شما نداده است.' });
     if (!validFilePw(wantPw)) return res.status(400).json({ error: 'رمز دانلود باید حداقل ۴ کاراکتر و حداکثر ۷۲ بایت باشد.' });
   }
-  const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now() };
+  const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now(), githubSource: b.githubSource ? cleanGithubSource(b.githubSource) : null };
   await fsp.writeFile(partPath(s.id), '');
   sessions.push(s); await sessDB.save();
   res.json({ id: s.id, offset: 0 });
