@@ -697,7 +697,7 @@ async function makeBackupArchive(archivePath) {
 }
 app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
   // A manual snapshot must not overlap file replacement, imports, uploads or another backup.
-  if (manualBackupInProgress || manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() ||
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() ||
       githubAutoUpdater.isRunning() || busy.size || githubImportLocks.size ||
       externalImportLocks.size || githubJobLocks.size || appReplacementLocks.size) {
     return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
