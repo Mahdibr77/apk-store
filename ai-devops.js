@@ -359,6 +359,7 @@ function createAiDevops(options) {
     const proposal = state.proposal;
     if (!proposal || proposal.id !== String(proposalId || '') || proposal.status !== 'awaiting-approval' || proposal.testsPassed !== true) throw new Error('اصلاحیه معتبر و آماده انتشار برای تأیید پیدا نشد.');
     running = true; controller = new AbortController();
+    state.status = 'running'; state.phase = 'backup';
     const backupDir = path.join(dataDir, 'ai-devops-backups', proposal.id);
     const written = [];
     try {
