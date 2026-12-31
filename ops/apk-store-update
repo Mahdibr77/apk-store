@@ -50,7 +50,7 @@ run_update(){
   exec 9>"$STATE/update.lock"
   if ! flock -n 9; then PHASE=failed; write_status failed "یک به‌روزرسانی دیگر در حال اجراست؛ درخواست جدید اجرا نشد." "$TARGET_VERSION" || true; exit 1; fi
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
-  for cmd in curl python3 sha256sum tar systemctl systemd-run flock npm awk sed tail tr seq sleep find install chown chmod; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
+  for cmd in curl python3 sha256sum tar systemctl systemd-run flock npm awk sed tail tr seq sleep find install chown chmod grep visudo; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   TMP="$(mktemp -d "$STATE/work.XXXXXX")"
   PHASE=checking; write_status running "در حال بررسی آخرین نسخه پایدار..."
   curl --fail --silent --show-error --location --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" -o "$TMP/release.json" || fail "دریافت اطلاعات نسخه از GitHub ناموفق بود."
@@ -138,7 +138,7 @@ if data.get("channelId")!="apk-store-custom-site-v1" or data.get("version")!=ver
     raise SystemExit("Custom channel/version mismatch")
 PY
   then fail "ساختار، کانال سفارشی یا نسخه بسته انتشار معتبر نیست."; fi
-  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/ai-devops.js" ] && [ -f "$TMP/package/external-file-downloader.js" ] && [ -f "$TMP/package/github-app-updater.js" ] && [ -f "$TMP/package/github-app-auto-updater.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
+  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/ai-devops.js" ] && [ -f "$TMP/package/external-file-downloader.js" ] && [ -f "$TMP/package/github-app-updater.js" ] && [ -f "$TMP/package/github-app-auto-updater.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] && [ -f "$TMP/package/ops/apk-store-ai-deploy" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
   tar -C "$DIR" -cf "$TMP/old-code.tar" --exclude='./data' --exclude='./uploads' --exclude='./.env' --exclude='./node_modules' .
   PHASE=installing; write_status running "در حال نصب فایل‌ها و وابستگی‌ها..." "$TARGET_VERSION"
   tar -C "$TMP/package" -cf - . | tar -C "$DIR" --no-same-owner -xf -
@@ -175,6 +175,13 @@ PY
     restore_old_code
     fail "نسخه واقعی package و manifest با نسخه مقصد تطابق ندارد؛ نسخه قبلی بازیابی شد."
   fi
+  [ -f "$DIR/ops/apk-store-ai-deploy" ] || { restore_old_code; fail "AI deployment worker is missing; previous release restored."; }
+  install -o root -g root -m 0755 "$DIR/ops/apk-store-ai-deploy" /usr/local/sbin/apk-store-ai-deploy
+  printf 'APK_STORE_DIR=%q\\n' "$DIR" > /etc/apk-store-ai-deployer.conf
+  chmod 0600 /etc/apk-store-ai-deployer.conf
+  grep -Fxq 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' /etc/sudoers.d/apk-store-updater || printf '%s\\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' >> /etc/sudoers.d/apk-store-updater
+  chmod 0440 /etc/sudoers.d/apk-store-updater
+  visudo -cf /etc/sudoers.d/apk-store-updater >/dev/null || { restore_old_code; fail "AI deployment sudoers validation failed; previous release restored."; }
   PHASE=complete; write_status success "به‌روزرسانی با موفقیت نصب و نسخه نهایی تأیید شد." "$VERIFIED_VERSION"
 }
 case "${1:-}" in
