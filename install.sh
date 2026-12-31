@@ -305,6 +305,21 @@ server {
     client_max_body_size 20m;
 
     # Full backup uploads are streamed directly to the app; the app enforces its own size limit.
+    # Remote backup receivers may send large archives; the app enforces its own byte limit.
+    location = /api/backup/receive {
+        client_max_body_size 20g;
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 1800s;
+        proxy_send_timeout 1800s;
+    }
+
     location = /api/admin/backup/restore {
         client_max_body_size 20g;
         proxy_pass http://127.0.0.1:$PORT;
