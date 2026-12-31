@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseGitHubRepo, compareVersions, selectReleaseAsset } = require('../github-app-updater');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet } = require('../github-app-updater');
 
 test('accepts only canonical public GitHub repository URLs', () => {
   assert.deepEqual(parseGitHubRepo('https://github.com/Example/My-App.git'), { owner: 'Example', name: 'My-App', fullName: 'Example/My-App' });
@@ -29,4 +32,96 @@ test('selects a unique matching release asset and refuses ambiguity', () => {
   assert.throws(() => selectReleaseAsset(assets, 'exe'), /پیدا نشد/);
   assert.throws(() => selectReleaseAsset([{ name: 'x.apk', size: 1, browser_download_url: 'https://evil.example/x.apk' }], 'apk'));
   assert.throws(() => selectReleaseAsset([{ name: '../escape.apk', size: 1, browser_download_url: 'https://github.com/a/b/releases/download/v1/escape.apk' }], 'apk'), /پیدا نشد/);
+});
+
+
+function makeZipWithEntries(names) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const name of names) {
+    const fileName = Buffer.from(name);
+    const local = Buffer.alloc(30 + fileName.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(0, 10);
+    local.writeUInt16LE(0, 12);
+    local.writeUInt32LE(0, 14);
+    local.writeUInt32LE(0, 18);
+    local.writeUInt32LE(0, 22);
+    local.writeUInt16LE(fileName.length, 26);
+    local.writeUInt16LE(0, 28);
+    fileName.copy(local, 30);
+    locals.push(local);
+    const central = Buffer.alloc(46 + fileName.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(0, 12);
+    central.writeUInt16LE(0, 14);
+    central.writeUInt32LE(0, 16);
+    central.writeUInt32LE(0, 20);
+    central.writeUInt32LE(0, 24);
+    central.writeUInt16LE(fileName.length, 28);
+    central.writeUInt16LE(0, 30);
+    central.writeUInt16LE(0, 32);
+    central.writeUInt16LE(0, 34);
+    central.writeUInt16LE(0, 36);
+    central.writeUInt32LE(0, 38);
+    central.writeUInt32LE(offset, 42);
+    fileName.copy(central, 46);
+    centrals.push(central);
+    offset += local.length;
+  }
+  const centralData = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(names.length, 8);
+  eocd.writeUInt16LE(names.length, 10);
+  eocd.writeUInt32LE(centralData.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+  return Buffer.concat([...locals, centralData, eocd]);
+}
+
+test('inspects APK ABI folders from ZIP central directory', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'apk-abi-test-'));
+  try {
+    const file = path.join(dir, 'sample.apk');
+    await fs.promises.writeFile(file, makeZipWithEntries([
+      'AndroidManifest.xml',
+      'lib/arm64-v8a/libapp.so',
+      'lib/arm64-v8a/libother.so'
+    ]));
+    assert.deepEqual(await inspectApkAbis(file), ['arm64-v8a']);
+    await fs.promises.writeFile(file, makeZipWithEntries([
+      'lib/arm64-v8a/libapp.so',
+      'lib/armeabi-v7a/libapp.so',
+      'lib/x86/libapp.so'
+    ]));
+    assert.deepEqual(await inspectApkAbis(file), ['arm64-v8a', 'armeabi-v7a', 'x86']);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('selects the exact APK architecture and excludes signature sidecars', () => {
+  const assets = [
+    { name: 'v2rayNG_arm64-v8a.apk', size: 10, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_arm64-v8a.apk' },
+    { name: 'v2rayNG_arm64-v8a.apk.sig', size: 2, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_arm64-v8a.apk.sig' },
+    { name: 'v2rayNG_armeabi-v7a.apk', size: 11, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_armeabi-v7a.apk' },
+    { name: 'v2rayNG_universal.apk', size: 30, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_universal.apk' },
+    { name: 'v2rayNG_x86.apk', size: 12, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_x86.apk' }
+  ];
+  assert.equal(selectApkAssetForAbis(assets, ['arm64-v8a']).name, 'v2rayNG_arm64-v8a.apk');
+  assert.equal(selectApkAssetForAbis(assets, ['armeabi-v7a']).name, 'v2rayNG_armeabi-v7a.apk');
+  assert.equal(selectApkAssetForAbis(assets, ['arm64-v8a', 'armeabi-v7a', 'x86']).name, 'v2rayNG_universal.apk');
+  assert.throws(() => selectApkAssetForAbis(assets, ['x86_64']), /پیدا نشد/);
+  assert.equal(sameAbiSet(['x86', 'arm64-v8a'], ['arm64-v8a', 'x86']), true);
+  assert.equal(sameAbiSet(['arm64-v8a'], ['armeabi-v7a']), false);
 });

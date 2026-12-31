@@ -1065,7 +1065,7 @@
           : 'نسخه فعلی از آخرین انتشار جدیدتر است.';
         return;
       }
-      $('edGithubStatus').textContent = 'نسخه ' + check.latestVersion + ' موجود است: ' + check.assetName + ' (' + fmt(check.assetSize) + ').';
+      $('edGithubStatus').textContent = 'نسخه ' + check.latestVersion + ' موجود است: ' + check.assetName + ' (' + fmt(check.assetSize) + ').' + (check.architectures && check.architectures.length ? ' معماری تشخیص‌داده‌شده: ' + check.architectures.join(', ') : '');
       if (!confirm('نسخه ' + check.latestVersion + ' برای «' + app.name + '» دریافت و جایگزین شود؟ فایل فعلی تا تکمیل و اعتبارسنجی فایل جدید در دسترس می‌ماند.')) return;
       $('edGithubStatus').textContent = 'در حال دریافت فایل از GitHub…';
       var response = await fetch('/api/admin/apps/' + app.id + '/github/download', { credentials: 'same-origin', cache: 'no-store' });

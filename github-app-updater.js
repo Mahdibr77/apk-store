@@ -5,6 +5,85 @@ const path = require('path');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 
+
+const APK_ABIS = ['arm64-v8a', 'armeabi-v7a', 'armeabi', 'x86_64', 'x86', 'mips64', 'mips'];
+
+async function inspectApkAbis(filePath) {
+  const handle = await fs.promises.open(filePath, 'r');
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size < 22) throw new Error('فایل APK برای بررسی معماری معتبر نیست.');
+    const tailLength = Math.min(stat.size, 22 + 65535);
+    const tail = Buffer.alloc(tailLength);
+    let tailRead = 0;
+    while (tailRead < tailLength) {
+      const part = await handle.read(tail, tailRead, tailLength - tailRead, stat.size - tailLength + tailRead);
+      if (!part.bytesRead) throw new Error('خواندن انتهای فایل APK کامل نشد.');
+      tailRead += part.bytesRead;
+    }
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('ساختار ZIP فایل APK قابل بررسی نیست.');
+    const entries = tail.readUInt16LE(eocd + 10);
+    const centralSize = tail.readUInt32LE(eocd + 12);
+    const centralOffset = tail.readUInt32LE(eocd + 16);
+    if (entries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error('ساختار ZIP64 برای تشخیص معماری این APK پشتیبانی نمی‌شود.');
+    if (centralSize > 64 * 1024 * 1024 || centralOffset + centralSize > stat.size) throw new Error('فهرست فایل‌های APK خارج از محدوده معتبر است.');
+    const central = Buffer.alloc(centralSize);
+    let centralRead = 0;
+    while (centralRead < centralSize) {
+      const part = await handle.read(central, centralRead, centralSize - centralRead, centralOffset + centralRead);
+      if (!part.bytesRead) throw new Error('خواندن فهرست APK کامل نشد.');
+      centralRead += part.bytesRead;
+    }
+    const found = new Set();
+    let offset = 0;
+    for (let i = 0; i < entries; i++) {
+      if (offset + 46 > central.length || central.readUInt32LE(offset) !== 0x02014b50) throw new Error('فهرست فایل‌های APK خراب یا ناقص است.');
+      const nameLength = central.readUInt16LE(offset + 28);
+      const extraLength = central.readUInt16LE(offset + 30);
+      const commentLength = central.readUInt16LE(offset + 32);
+      if (offset + 46 + nameLength + extraLength + commentLength > central.length) throw new Error('نام فایل در فهرست APK ناقص است.');
+      const name = central.toString('utf8', offset + 46, offset + 46 + nameLength);
+      const match = name.match(/^lib\/([^/]+)\//);
+      if (match && APK_ABIS.includes(match[1])) found.add(match[1]);
+      offset += 46 + nameLength + extraLength + commentLength;
+    }
+    return Array.from(found).sort();
+  } finally {
+    await handle.close();
+  }
+}
+
+function selectApkAssetForAbis(assets, targetAbis, pattern) {
+  const abis = Array.isArray(targetAbis) ? targetAbis.slice().sort() : [];
+  if (!abis.length) throw new Error('معماری APK فعلی قابل تشخیص نیست؛ برای جلوگیری از جایگزینی اشتباه، به‌روزرسانی خودکار متوقف شد.');
+  const extAssets = (Array.isArray(assets) ? assets : []).filter(a => a && typeof a.name === 'string' && path.extname(a.name).slice(1).toLowerCase() === 'apk');
+  let candidates;
+  if (pattern) {
+    const needle = String(pattern).trim().toLowerCase();
+    if (!needle || needle.length > 100) throw new Error('الگوی نام فایل معتبر نیست.');
+    candidates = extAssets.filter(a => a.name.toLowerCase().includes(needle));
+  } else if (abis.length > 1) {
+    candidates = extAssets.filter(a => /(^|[._-])universal([._-]|$)/i.test(a.name));
+  } else {
+    const abi = abis[0];
+    const abiPattern = new RegExp('(^|[._-])' + abi + '([._-]|$)', 'i');
+    candidates = extAssets.filter(a => abiPattern.test(a.name));
+  }
+  if (!candidates.length) throw new Error('در انتشار جدید، APK متناظر با معماری ' + abis.join(', ') + ' پیدا نشد.');
+  if (candidates.length > 1) throw new Error('چند APK با معماری هدف پیدا شد؛ الگوی نام فایل را دقیق‌تر وارد کنید.');
+  return selectReleaseAsset(candidates, 'apk');
+}
+
+function sameAbiSet(left, right) {
+  const a = Array.isArray(left) ? left.slice().sort() : [];
+  const b = Array.isArray(right) ? right.slice().sort() : [];
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
 function parseGitHubRepo(input) {
   if (typeof input !== 'string') throw new Error('آدرس مخزن GitHub معتبر نیست.');
   let url;
@@ -14,7 +93,7 @@ function parseGitHubRepo(input) {
   }
   const parts = url.pathname.split('/').filter(Boolean);
   if (parts.length !== 2) throw new Error('آدرس باید دقیقاً شامل مالک و نام مخزن باشد.');
-  const owner = parts[0], name = parts[1].replace(/\.git$/i, '');
+  const owner = parts[0], name = parts[1].replace(/[.]git$/i, '');
   if (!/^[A-Za-z0-9-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) throw new Error('نام مالک یا مخزن معتبر نیست.');
   return { owner, name, fullName: owner + '/' + name };
 }
@@ -102,4 +181,4 @@ async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl) {
   }
 }
 
-module.exports = { parseGitHubRepo, compareVersions, selectReleaseAsset, getLatestRelease, downloadReleaseAsset };
+module.exports = { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease, downloadReleaseAsset };

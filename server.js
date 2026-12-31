@@ -1429,6 +1429,11 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
   if (ft.ok && !ft.ok(await magic(downloadedPath))) throw new Error('محتوای فایل با پسوند برنامه مطابقت ندارد.');
   const hash = await sha256(downloadedPath);
   if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || '')) || hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل پیش از نصب ناموفق بود.');
+  if (ext === 'apk') {
+    const currentAbis = await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, current.file));
+    const incomingAbis = await githubAppUpdater.inspectApkAbis(downloadedPath);
+    if (!githubAppUpdater.sameAbiSet(currentAbis, incomingAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد؛ جایگزینی لغو شد.');
+  }
   const oldFile = current.file, oldIcon = current.icon;
   if (!oldFile) throw new Error('فایل فعلی برای تهیه نسخه پشتیبان پیدا نشد.');
   const oldPath = path.join(APK_DIR, oldFile);
@@ -1471,6 +1476,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
 
 const githubAutoUpdater = createAutomaticGithubUpdates({
   apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub,
+  getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
   onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
@@ -1505,7 +1511,8 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'ابتدا مخزن GitHub این برنامه را ثبت کنید.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
     const latest = await githubAppUpdater.getLatestRelease(repoInfo);
-    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
+    const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
     if (comparison === null) return res.status(400).json({ error: 'نسخه فعلی برنامه معتبر نیست؛ ابتدا نسخه را در مشخصات برنامه اصلاح کنید.' });
     res.json({
@@ -1514,7 +1521,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
       updateAvailable: comparison < 0, upToDate: comparison === 0,
       releaseName: String(latest.release.name || latest.release.tag_name || '').slice(0, 160),
       releaseUrl: String(latest.release.html_url || ''), publishedAt: latest.release.published_at || null,
-      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id, assetDigest: String(asset.digest || '')
+      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id, assetDigest: String(asset.digest || ''), architectures: targetAbis
     });
   } catch (error) {
     res.status(502).json({ error: String(error.message || 'بررسی انتشار GitHub ناموفق بود.').slice(0, 240) });
@@ -1527,34 +1534,32 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
     const latest = await githubAppUpdater.getLatestRelease(repoInfo);
-    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
+    const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
     if (comparison === null || comparison >= 0) return res.status(409).json({ error: 'نسخه جدیدتری برای جایگزینی وجود ندارد.' });
     const maxBytes = Number(MAX_APK) || 1024 * 1024 * 1024;
     if (Number(asset.size) > maxBytes) return res.status(413).json({ error: 'حجم فایل انتشار از سقف مجاز سرور بیشتر است.' });
-    const response = await fetch(asset.browser_download_url, {
-      headers: { Accept: 'application/octet-stream', 'User-Agent': 'APK-Store-Smart-App-Updater' },
-      redirect: 'follow', signal: AbortSignal.timeout(120000)
-    });
-    if (!response.ok || !response.body) throw new Error('دانلود فایل انتشار ناموفق بود (HTTP ' + response.status + ').');
-    const finalUrl = new URL(response.url || asset.browser_download_url);
-    if (!(finalUrl.hostname === 'github.com' || finalUrl.hostname.endsWith('.githubusercontent.com'))) throw new Error('مسیر نهایی دانلود خارج از دامنه‌های معتبر GitHub است.');
-    const declared = Number(response.headers.get('content-length') || 0);
-    if (declared && declared !== Number(asset.size)) throw new Error('اندازه فایل دریافتی با اطلاعات انتشار GitHub مطابقت ندارد.');
     if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای این فایل checksum معتبر SHA-256 ارائه نکرده است.');
-    res.setHeader('X-Asset-SHA256', String(asset.digest).slice(7).toLowerCase());
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Length', String(asset.size));
-    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
-    let received = 0;
-    const { Transform } = require('stream');
-    const limiter = new Transform({ transform(chunk, _encoding, callback) {
-      received += chunk.length;
-      if (received > maxBytes || received > Number(asset.size)) return callback(new Error('حجم فایل دانلودی نامعتبر است.'));
-      callback(null, chunk);
-    }});
-    await pipeline(require('stream').Readable.fromWeb(response.body), limiter, res);
-    if (received !== Number(asset.size)) console.error('GitHub asset size mismatch for app', appRecord.id);
+    const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-manual-github-'));
+    const tempFile = path.join(tempDir, asset.name);
+    try {
+      await githubAppUpdater.downloadReleaseAsset(asset, tempFile, maxBytes);
+      const actualDigest = await sha256(tempFile);
+      if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود.');
+      if (targetAbis) {
+        const downloadedAbis = await githubAppUpdater.inspectApkAbis(tempFile);
+        if (!githubAppUpdater.sameAbiSet(targetAbis, downloadedAbis)) throw new Error('معماری APK دریافتی با معماری برنامه فعلی مطابقت ندارد؛ فایل تحویل داده نشد.');
+      }
+      res.setHeader('X-Asset-SHA256', String(asset.digest).slice(7).toLowerCase());
+      res.setHeader('X-APK-ABIS', targetAbis ? targetAbis.join(',') : '');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Length', String(asset.size));
+      res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
+      await new Promise((resolve, reject) => res.sendFile(tempFile, error => error ? reject(error) : resolve()));
+    } finally {
+      await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
   } catch (error) {
     if (!res.headersSent) res.status(502).json({ error: String(error.message || 'دریافت فایل از GitHub ناموفق بود.').slice(0, 240) });
     else res.destroy(error);
