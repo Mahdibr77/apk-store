@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/dev/null || true' ERR
 
-cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/github-app-auto-updater.js" "$ROOT/external-file-downloader.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
+cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/github-app-auto-updater.js" "$ROOT/external-file-downloader.js" "$ROOT/ai-devops.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
 mkdir -p "$TMP/data" "$TMP/uploads"
 # A persisted report exercises the exact rendered content that can widen a phone screen.
