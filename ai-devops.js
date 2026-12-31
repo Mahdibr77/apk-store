@@ -458,6 +458,15 @@ function createAiDevops(options) {
       state.status = 'completed'; state.phase = 'completed'; state.progress = 100; state.current = 'اصلاحیه منتشر شد؛ نسخه پشتیبان حفظ شده است.'; state.finishedAt = Date.now();
       log('success', 'اصلاحیه تأییدشده منتشر شد و تست‌های پس از انتشار موفق بودند.'); publish('deployed', snapshot()); return snapshot();
     } catch (error) {
+      if (!written.length) {
+        proposal.status = 'awaiting-approval';
+        state.status = 'failed'; state.phase = 'failed'; state.error = redact(error.message);
+        state.current = 'استقرار آغاز نشد یا پیش از تغییر فایل‌ها متوقف شد؛ فایل‌های اصلی دست‌نخورده‌اند.';
+        state.finishedAt = Date.now();
+        log('error', state.current, error.message);
+        publish('failed', snapshot());
+        throw error;
+      }
       log('error', 'انتشار ناموفق بود؛ بازگردانی خودکار آغاز می‌شود.', error.message);
       let rollbackFailed = false;
       for (const edit of written.reverse()) {
