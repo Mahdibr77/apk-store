@@ -90,10 +90,10 @@ test('AI repair automatically rolls back frontend files when post-deploy tests f
 });
 
 test('manager can reject a staged repair without touching live files', async t => {
-  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([{ path: 'public/admin.js', content: 'const repairedValue = true;\\n' }]));
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([{ path: 'public/admin.js', content: 'const repairedValue = true;\n' }]));
   await f.engine.saveSettings({ enabled: true, model: 'gpt-6.2', apiKey: 'sk-test-secret-value-123456789' });
   const ready = await f.engine.generateRepair({ prompt: 'اصلاح یک باگ نمایشی' });
   const rejected = await f.engine.discardRepair(ready.proposal.id);
   assert.equal(rejected.proposal.status, 'rejected');
-  assert.equal(await fsp.readFile(path.join(f.root, 'public', 'admin.js'), 'utf8'), 'const oldValue = true;\\n');
+  assert.equal(await fsp.readFile(path.join(f.root, 'public', 'admin.js'), 'utf8'), 'const oldValue = true;\n');
 });
