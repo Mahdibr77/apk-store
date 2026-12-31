@@ -39,6 +39,7 @@ function normalizeConfig(input, fallbackInterval) {
 
 function createAutomaticGithubUpdates(options) {
   const apps = options.apps;
+  const tempRoot = options.tempRoot || os.tmpdir();
   const github = options.updater || updater;
   const maxBytes = options.maxBytes;
   const replaceApp = options.replaceApp;
@@ -93,10 +94,10 @@ function createAutomaticGithubUpdates(options) {
     let removed = 0, freedBytes = 0, errors = 0;
     const cutoff = Date.now() - config.tempRetentionHours * 60 * 60 * 1000;
     try {
-      const entries = await fsp.readdir(os.tmpdir(), { withFileTypes: true });
+      const entries = await fsp.readdir(tempRoot, { withFileTypes: true });
       for (const entry of entries) {
         if (!entry.name.startsWith('apk-store-github-update-') || !entry.isDirectory()) continue;
-        const full = path.join(os.tmpdir(), entry.name);
+        const full = path.join(tempRoot, entry.name);
         if (activeTempDirs.has(full)) continue;
         try {
           const stat = await fsp.lstat(full);
@@ -169,7 +170,7 @@ function createAutomaticGithubUpdates(options) {
       }
       if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('انتشار GitHub برای فایل انتخاب‌شده SHA-256 معتبر ندارد.');
       if (Number(asset.size) > maxBytes) throw new Error('حجم فایل از سقف مجاز فروشگاه بیشتر است.');
-      tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-update-'));
+      tempDir = await fsp.mkdtemp(path.join(tempRoot, 'apk-store-github-update-'));
       activeTempDirs.add(tempDir);
       const downloaded = path.join(tempDir, asset.name);
       await github.downloadReleaseAsset(asset, downloaded, maxBytes);
