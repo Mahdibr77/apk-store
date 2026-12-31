@@ -469,7 +469,7 @@
     'اتصال به GitHub برای به‌روزرسانی خودکار':'Connect GitHub for automatic updates',
     'آدرس مخزن GitHub (اختیاری)':'GitHub repository URL (optional)',
     'الگوی نام فایل (اختیاری)':'Filename pattern (optional)',
-    'بررسی و نصب خودکار نسخه‌های پایدار جدید':'Automatically check and install new stable releases',
+    'نوع انتشار':'Release channel','پایدار (پیشنهادی)':'Stable (recommended)','آزمایشی (Beta / Pre-release)':'Beta / Pre-release','پایدار به‌صورت پیش‌فرض انتخاب شده؛ نسخه آزمایشی ممکن است باگ یا تغییرات ناتمام داشته باشد.':'Stable is selected by default; beta releases may contain bugs or unfinished changes.','بررسی و نصب خودکار نسخه‌های پایدار جدید':'Automatically check and install new stable releases',
     'با ثبت مخزن، سامانه هر ۶ ساعت انتشار پایدار را بررسی می‌کند. فایل فقط پس از تطبیق پسوند، اندازه، نوع محتوا و SHA-256 جایگزین می‌شود.':'After linking a repository, the system checks stable releases every 6 hours. A file is replaced only after its extension, size, content type, and SHA-256 are verified.',
     'بررسی خودکار GitHub پس از راه‌اندازی سرویس فعال می‌شود.':'Automatic GitHub checks start when the service launches.',
     'به‌روزرسانی هوشمند از GitHub':'Smart updates from GitHub',
