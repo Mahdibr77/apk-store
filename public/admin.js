@@ -1077,7 +1077,7 @@
   $('newGithubPublish').onclick = async function () {
     if (creatingGithubApp) return;
     var name = $('n').value.trim(), repo = $('newGithubRepo').value.trim();
-    var extension = $('newGithubExt').value.trim().replace(/^\\./, '').toLowerCase();
+    var extension = $('newGithubExt').value.trim().replace(/^\./, '').toLowerCase();
     var pattern = $('newGithubPattern').value.trim();
     if (!name) return msg('نام برنامه را وارد کنید.', false);
     if (!repo) return msg('آدرس مخزن GitHub را وارد کنید.', false);
@@ -1114,7 +1114,7 @@
   $('newDirectPublish').onclick = async function () {
     if (creatingRemoteApp) return;
     var name = $('n').value.trim(), url = $('newDirectUrl').value.trim();
-    var version = $('v').value.trim(), extension = $('newGithubExt').value.trim().replace(/^\\./, '').toLowerCase();
+    var version = $('v').value.trim(), extension = $('newGithubExt').value.trim().replace(/^\./, '').toLowerCase();
     if (!name) return msg('نام برنامه را وارد کنید.', false);
     if (!version) return msg('نسخه برنامه را وارد کنید.', false);
     if (!extension) return msg('پسوند فایل را وارد کنید.', false);
