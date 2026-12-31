@@ -1714,7 +1714,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
 }
 
 const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
-const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true };
+const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true, cleanupEnabled: true, cleanupIntervalHours: 6, tempRetentionHours: 6 };
 const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
 function normalizeSmartUpdateSettings(input) {
   const value = input && typeof input === 'object' ? input : {};
@@ -1727,7 +1727,10 @@ function normalizeSmartUpdateSettings(input) {
     channel: value.channel === 'beta' ? 'beta' : 'stable',
     maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
     retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
-    startupScan: value.startupScan !== false
+    startupScan: value.startupScan !== false,
+    cleanupEnabled: value.cleanupEnabled !== false,
+    cleanupIntervalHours: [1, 3, 6, 12, 24].includes(Number(value.cleanupIntervalHours)) ? Number(value.cleanupIntervalHours) : SMART_UPDATE_DEFAULTS.cleanupIntervalHours,
+    tempRetentionHours: [1, 6, 24, 168].includes(Number(value.tempRetentionHours)) ? Number(value.tempRetentionHours) : SMART_UPDATE_DEFAULTS.tempRetentionHours
   };
 }
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
@@ -1753,6 +1756,15 @@ app.put('/api/admin/smart-update/settings', auth, managerOnly, async (req, res) 
     res.json({ ok: true, settings: next, status: githubAutoUpdater.getStatus() });
   } catch (error) {
     res.status(500).json({ error: 'ذخیره تنظیمات به‌روزرسانی هوشمند ناموفق بود.' });
+  }
+});
+app.post('/api/admin/smart-update/cleanup', auth, managerOnly, async (_req, res) => {
+  try {
+    const cleanup = await githubAutoUpdater.cleanupNow();
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ ok: true, cleanup });
+  } catch (error) {
+    res.status(500).json({ error: 'پاک‌سازی فایل‌های موقت ناموفق بود.' });
   }
 });
 app.get('/api/admin/github-auto-updates/status', auth, managerOnly, (_req, res) => {
