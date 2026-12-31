@@ -17,6 +17,7 @@ const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
 const { createBackupAutomation } = require('./backup-automation');
 const githubAppUpdater = require('./github-app-updater');
+const { createAutomaticGithubUpdates } = require('./github-app-auto-updater');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -1276,7 +1277,14 @@ app.delete('/api/admin/users/:id', auth, need('users'), async (req, res) => {
   users.splice(i, 1); await usersDB.save(); res.json({ ok: true });
 });
 
-// --- آپلود تکه‌ای ---
+function cleanGithubSource(input) {
+  if (!input || typeof input !== 'object') return null;
+  const repo = githubAppUpdater.parseGitHubRepo(input.repo);
+  const assetPattern = String(input.assetPattern || '').trim();
+  if (assetPattern.length > 100 || /[\\/]/.test(assetPattern)) throw new Error('الگوی نام فایل حداکثر ۱۰۰ نویسه و بدون مسیر باشد.');
+  return { repo: 'https://github.com/' + repo.fullName, assetPattern, autoUpdate: input.autoUpdate !== false };
+}
+\n// --- آپلود تکه‌ای ---
 const AUTO_ICON_EXT = ['apk', 'exe'];
 const partPath = id => path.join(PART_DIR, id + '.part');
 const iconPart = s => path.join(PART_DIR, s.id + '.icon' + s.icon);
@@ -1391,7 +1399,7 @@ app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res)
       if (iconName && oldIcon && oldIcon !== iconName) await rm(path.join(ICON_DIR, oldIcon));
       return res.json(pub(target));
     }
-    const rec = { id: s.id, name: s.name, version: s.version, desc: s.desc, file: s.id + '.' + ext, ext, icon: iconName, iconBg, iconTried: true, size: s.total, sha256: hash, downloads: 0, createdAt: Date.now(), by: s.ownerName, pw: s.pwHash || null, pwv: 1 };
+    const rec = { id: s.id, name: s.name, version: s.version, desc: s.desc, file: s.id + '.' + ext, ext, icon: iconName, iconBg, iconTried: true, size: s.total, sha256: hash, downloads: 0, createdAt: Date.now(), by: s.ownerName, pw: s.pwHash || null, pwv: 1, ...(s.githubSource ? { githubSource: s.githubSource } : {}) };
     apps.push(rec);
     const idx = sessions.indexOf(s);
     if (idx > -1) sessions.splice(idx, 1);
@@ -1401,7 +1409,76 @@ app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res)
   finally { busy.delete(s.id); }
 });
 
-app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
+
+// --- به‌روزرسانی خودکار برنامه‌های متصل به GitHub ---
+const APP_UPDATE_BACKUP_DIR = path.join(DATA_DIR, 'github-app-backups');
+async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
+  const current = apps.find(item => item.id === appRecord.id);
+  if (!current || current !== appRecord) throw new Error('برنامه هنگام به‌روزرسانی تغییر کرده یا حذف شده است.');
+  const ext = String(current.ext || '').toLowerCase();
+  const ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
+  if (!ft) throw new Error('نوع فایل برنامه دیگر مجاز نیست.');
+  const stat = await fsp.stat(downloadedPath);
+  if (!stat.isFile() || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
+  if (ft.ok && !ft.ok(await magic(downloadedPath))) throw new Error('محتوای فایل با پسوند برنامه مطابقت ندارد.');
+  const hash = await sha256(downloadedPath);
+  if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || '')) || hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل پیش از نصب ناموفق بود.');
+  const oldFile = current.file, oldIcon = current.icon;
+  if (!oldFile) throw new Error('فایل فعلی برای تهیه نسخه پشتیبان پیدا نشد.');
+  const oldPath = path.join(APK_DIR, oldFile);
+  await fsp.access(oldPath);
+  await fsp.mkdir(APP_UPDATE_BACKUP_DIR, { recursive: true, mode: 0o700 });
+  const backupName = current.id + '-' + Date.now() + '-' + oldFile;
+  const backupPath = path.join(APP_UPDATE_BACKUP_DIR, backupName);
+  await fsp.copyFile(oldPath, backupPath, fs.constants.COPYFILE_EXCL);
+  await fsp.chmod(backupPath, 0o600);
+  const newId = rid(), newFile = newId + '.' + ext, newPath = path.join(APK_DIR, newFile);
+  let newIcon = null, newIconBg = null;
+  const before = Object.assign({}, current);
+  try {
+    await fsp.copyFile(downloadedPath, newPath, fs.constants.COPYFILE_EXCL);
+    if (AUTO_ICON_EXT.includes(ext)) {
+      const icon = await extractIcon(newPath, ext);
+      if (icon) {
+        newIcon = newId + icon.ext;
+        newIconBg = icon.bg || null;
+        await fsp.writeFile(path.join(ICON_DIR, newIcon), icon.buf, { flag: 'wx', mode: 0o600 });
+      }
+    }
+    Object.assign(current, { file: newFile, version, size: stat.size, sha256: hash, updatedAt: Date.now(), githubLastUpdatedAt: new Date().toISOString(), githubLastError: '' });
+    if (newIcon) { current.icon = newIcon; current.iconBg = newIconBg; }
+    await appsDB.save();
+  } catch (error) {
+    Object.keys(current).forEach(key => delete current[key]);
+    Object.assign(current, before);
+    await appsDB.save().catch(() => {});
+    await rm(newPath);
+    if (newIcon) await rm(path.join(ICON_DIR, newIcon));
+    throw error;
+  }
+  await rm(oldPath);
+  if (newIcon && oldIcon && oldIcon !== newIcon) await rm(path.join(ICON_DIR, oldIcon));
+  const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
+  await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
+  console.log('GitHub app updated:', current.name, before.version, '->', version, 'backup:', backupName);
+}
+
+const githubAutoUpdater = createAutomaticGithubUpdates({
+  apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub,
+  persistApp: () => appsDB.save(),
+  intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
+  onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
+});
+app.get('/api/admin/github-auto-updates/status', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json(githubAutoUpdater.getStatus());
+});
+app.post('/api/admin/github-auto-updates/run', auth, managerOnly, async (_req, res) => {
+  if (githubAutoUpdater.isRunning()) return res.status(409).json({ error: 'بررسی خودکار هم‌اکنون در حال اجراست.' });
+  res.status(202).json({ ok: true, message: 'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.' });
+  githubAutoUpdater.runNow().catch(error => console.error('GitHub automatic update:', error));
+});
+\napp.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
   const s = getSess(req, res); if (!s) return;
   await dropSession(s); res.json({ ok: true });
 });
@@ -1410,7 +1487,7 @@ app.get('/api/admin/apps/:id/github/source', auth, managerOnly, (req, res) => {
   const appRecord = apps.find(x => x.id === req.params.id);
   if (!appRecord) return res.sendStatus(404);
   res.setHeader('Cache-Control', 'no-store, private');
-  res.json({ githubSource: appRecord.githubSource ? { repo: appRecord.githubSource.repo, assetPattern: appRecord.githubSource.assetPattern || '' } : null });
+  res.json({ githubSource: appRecord.githubSource ? { repo: appRecord.githubSource.repo, assetPattern: appRecord.githubSource.assetPattern || '', autoUpdate: appRecord.githubSource.autoUpdate !== false } : null });
 });
 // --- Smart App Update Engine: بررسی انتشار و جایگزینی امن فایل هر برنامه ---
 app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) => {
@@ -1488,10 +1565,7 @@ app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
   if (b.githubSource === null) delete a.githubSource;
   else if (b.githubSource !== undefined) {
     try {
-      const repo = githubAppUpdater.parseGitHubRepo(b.githubSource.repo);
-      const assetPattern = String(b.githubSource.assetPattern || '').trim();
-      if (assetPattern.length > 100 || /[\\/]/.test(assetPattern)) return res.status(400).json({ error: 'الگوی نام فایل حداکثر ۱۰۰ نویسه و بدون مسیر باشد.' });
-      a.githubSource = { repo: 'https://github.com/' + repo.fullName, assetPattern };
+      a.githubSource = cleanGithubSource(b.githubSource);
     } catch (error) { return res.status(400).json({ error: error.message }); }
   }
   await appsDB.save(); res.json(pub(a));
@@ -1657,4 +1731,4 @@ app.use((err, _req, res, _next) => {
   res.status(code).json({ error: code === 413 ? 'حجم درخواست زیاد است.' : code < 500 ? 'درخواست نامعتبر است.' : 'خطای سرور.' });
 });
 // Bind only to loopback: Nginx is the sole public entry point.
-app.listen(PORT, '127.0.0.1', () => { console.log('APK Store running on http://localhost:' + PORT + '  (admin: /admin.html)'); backfillIcons().catch(e => console.error('backfill', e)); });
+app.listen(PORT, '127.0.0.1', () => { console.log('APK Store running on http://localhost:' + PORT + '  (admin: /admin.html)'); backfillIcons().catch(e => console.error('backfill', e)); githubAutoUpdater.start(); });
