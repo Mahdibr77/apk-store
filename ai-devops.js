@@ -242,26 +242,12 @@ function createAiDevops(options) {
   }
 
   async function aiReview(report) {
-    const key = process.env.AI_DEVOPS_API_KEY;
-    const model = process.env.AI_DEVOPS_MODEL;
-    if (!key || !model) {
-      log('warning', 'تحلیل هوش مصنوعی اجرا نشد؛ AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL در تنظیمات سرور تعریف نشده‌اند.');
+    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) {
+      log('info', 'AI غیرفعال است؛ بررسی‌ها و تست‌های معمول بدون سرویس هوش مصنوعی ادامه یافتند.');
       return '';
     }
-    log('info', 'ارسال خلاصه نتایج به مدل هوش مصنوعی برای تحلیل');
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        input: 'You are a senior DevOps reviewer. Analyze this automated test report. Do not claim that tests prove production safety. Return concise Persian findings with severity, evidence, and next action. Do not suggest running destructive commands. Report only issues supported by the report.\n\n' + JSON.stringify(report)
-      }),
-      signal: AbortSignal.timeout(90000)
-    });
-    if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
-    const data = await response.json();
-    const text = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
-    if (!text) throw new Error('پاسخ متنی از API هوش مصنوعی دریافت نشد.');
+    log('info', 'ارسال گزارش و خلاصه کد به مدل هوش مصنوعی برای تحلیل');
+    const text = await callAI('You are a senior DevOps reviewer. Analyze this automated test report. Do not claim tests prove production safety. Return concise Persian findings with severity, evidence, and next action. Report only issues supported by the report.\\n\\n' + JSON.stringify(report), 12000);
     return redact(text).slice(0, 12000);
   }
 
@@ -325,6 +311,9 @@ function createAiDevops(options) {
 
   return {
     getStatus: snapshot,
+    getSettings: publicSettings,
+    saveSettings,
+    testConnection,
     isRunning: () => running,
     start() {
       if (running || state.status === 'queued') return { accepted: false, status: snapshot() };
