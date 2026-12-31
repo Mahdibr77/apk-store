@@ -79,3 +79,16 @@ test('scan navigation, results, errors and controls have English translations', 
     assert.ok(source.includes("'" + phrase + "':"), phrase);
   }
 });
+
+
+test('Persian translation dictionary has no duplicate keys', () => {
+  const keys = new Set();
+  const duplicates = [];
+  for (const line of source.split(/\\r?\\n/)) {
+    const match = line.match(/^\\s*'((?:\\\\.|[^'])*)'\\s*:\\s*'/);
+    if (!match) continue;
+    if (keys.has(match[1])) duplicates.push(match[1]);
+    keys.add(match[1]);
+  }
+  assert.deepEqual(duplicates, []);
+});
