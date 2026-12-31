@@ -1722,7 +1722,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
 }
 
 const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
-const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable' };
+const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true };
 const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
 function normalizeSmartUpdateSettings(input) {
   const value = input && typeof input === 'object' ? input : {};
@@ -1732,7 +1732,10 @@ function normalizeSmartUpdateSettings(input) {
     enabled: value.enabled !== false,
     mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : SMART_UPDATE_DEFAULTS.mode,
     intervalMinutes: allowedIntervals.includes(interval) ? interval : SMART_UPDATE_DEFAULTS.intervalMinutes,
-    channel: value.channel === 'beta' ? 'beta' : 'stable'
+    channel: value.channel === 'beta' ? 'beta' : 'stable',
+    maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
+    retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
+    startupScan: value.startupScan !== false
   };
 }
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
