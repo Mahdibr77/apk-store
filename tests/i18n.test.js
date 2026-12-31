@@ -56,6 +56,22 @@ test('updater backup choices have explicit English translations and dynamic prog
   assert.match(source, /Choose backup contents/);
 });
 
+test('direct URL publishing and replacement controls have complete English translations', () => {
+  for (const phrase of [
+    'انتشار از لینک مستقیم سایت دیگر',
+    'جایگزینی از لینک مستقیم سایت دیگر',
+    'لینک مستقیم دانلود (HTTPS)',
+    'SHA-256 (اختیاری)',
+    '۶۴ رقم هگزادسیمال',
+    'فایل روی سرور دریافت می‌شود؛ لینک باید عمومی و مستقیم باشد و به صفحه وب یا فرم ورود نرسد.',
+    'دریافت و انتشار از لینک مستقیم',
+    'دریافت و جایگزینی از لینک',
+    'سرور در حال دریافت و اعتبارسنجی فایل است…',
+    'دریافت و منتشر شد.',
+    'دریافت از لینک مستقیم ناموفق بود.'
+  ]) assert.ok(source.includes("'" + phrase + "':"), 'missing translation key: ' + phrase);
+});
+
 test('scan navigation, results, errors and controls have English translations', () => {
   for (const phrase of ['🩺 سلامت و اسکن', 'سلامت و امنیت فایل‌ها', 'نتیجه بررسی فایل‌ها',
     'کپی SHA-256', 'فیلتر نتایج اسکن', 'در حال اسکن', 'تکمیل شد', 'اجرای دوباره اسکن',
