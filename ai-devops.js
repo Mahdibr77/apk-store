@@ -27,6 +27,7 @@ function createAiDevops(options) {
   const root = path.resolve(options.root);
   const dataDir = path.resolve(options.dataDir);
   const stateFile = path.join(dataDir, 'ai-devops-state.json');
+  const runCommand = options.runCommand || execFileAsync;
   const events = new EventEmitter();
   let controller = null;
   let running = false;
@@ -137,7 +138,7 @@ function createAiDevops(options) {
       npm_config_fund: 'false'
     };
     try {
-      const result = await execFileAsync(executable, args, {
+      const result = await runCommand(executable, args, {
         cwd: workspace, env, timeout, maxBuffer: 4 * 1024 * 1024,
         signal: controller.signal, windowsHide: true
       });
