@@ -366,3 +366,8 @@ The default model identifiers are editable suggestions, not guarantees of accoun
 - GitHub release replacement in the Edit dialog also displays real byte-level download progress and each verification/replacement phase.
 - Progress panels are responsive on mobile and desktop. The current file remains available until the new asset passes validation and safe replacement completes.
 - Manual uploads, resumable upload queues, and all website backup and restore capabilities remain intact.
+
+
+## Latest release: v2.2.9
+
+This release adds live server-side progress for GitHub imports and replacements, including byte-level download progress, integrity verification, and publication stages in both the Upload and Edit sections.
