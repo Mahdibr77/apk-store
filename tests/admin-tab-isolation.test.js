@@ -22,6 +22,6 @@ test('admin navigation hides every tagged section unless its category is active'
 
 test('admin uses updated responsive navigation and panel styling', () => {
   assert.ok(html.includes('style.css?v=309'));
-  assert.ok(html.includes('Persian RTL responsive health scan v2.1.42'));
+  assert.ok(html.includes('Iranian-inspired responsive operations center'));
   assert.ok(html.includes('overflow-x:clip'));
 });
