@@ -104,7 +104,7 @@
       check(get('#edRemoteApply').textContent.includes('Fetch and replace from URL'), 'Direct URL replacement action is not translated in English');
       for (const width of [320, 360, 390]) {
         frame.width = String(width);
-        const box = get('.github-app-update');
+        const box = get('.upload-method-link');
         const bounds = doc.body.getBoundingClientRect();
         const rect = box.getBoundingClientRect();
         check(box.scrollWidth <= box.clientWidth + 1 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
