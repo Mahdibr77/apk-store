@@ -1,0 +1,5 @@
+{
+  "channelId": "apk-store-custom-site-v1",
+  "version": "2.2.5",
+  "note": "Custom APK Store release. Preserve existing data, uploads, .env and node_modules during update."
+}
