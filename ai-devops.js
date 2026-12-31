@@ -325,6 +325,10 @@ function createAiDevops(options) {
         if (stat.isFile() && !stat.isSymbolicLink()) await fsp.copyFile(path.join(root, required), path.join(destination, required));
       }
     }
+    const requiredWorkflow = path.join(destination, '.github', 'workflows', 'release.yml');
+    if (!fs.existsSync(requiredWorkflow)) {
+      throw new Error('فایل .github/workflows/release.yml در بسته نصب موجود نیست؛ بسته کامل نسخه جدید را نصب کنید.');
+    }
     return count;
   }
 
@@ -741,6 +745,15 @@ function createAiDevops(options) {
     }
     if (current.lastFailure) {
       const failure = current.lastFailure;
+      const tapOutput = [failure.stdout || '', failure.stderr || ''].join('\n');
+      const failedTests = Array.from(tapOutput.matchAll(/^\\s*not ok \\d+ - .+$/gm), match => match[0].trim());
+      const tapSummary = tapOutput.split('\n').filter(line => /^\\s*# (?:tests|pass|fail|cancelled|skipped|todo)\\s+\\d+\\s*$/.test(line));
+      const runtimeErrors = tapOutput.split('\n').filter(line => /^\\s*# Error:|^\\s*Error: ENOENT:|^\\s*# Subtest:/.test(line)).slice(0, 40);
+      lines.push('', '## Parsed test failures');
+      if (failedTests.length) failedTests.forEach(item => lines.push('- ' + item));
+      else lines.push('- No TAP `not ok` lines were found in captured output.');
+      if (tapSummary.length) lines.push('', '### TAP summary', ...tapSummary);
+      if (runtimeErrors.length) lines.push('', '### Runtime error context', ...runtimeErrors);
       lines.push('', '## Last failed command',
         '- Name: ' + failure.command,
         '- Executable: ' + failure.executable,
@@ -769,6 +782,26 @@ function createAiDevops(options) {
     getSettings: publicSettings,
     saveSettings,
     testConnection,
+    async clearHistory() {
+      if (running || state.status === 'queued' || state.status === 'deploying') throw new Error('هنگام اجرای عملیات امکان پاک‌سازی گزارش وجود ندارد.');
+      if (state.proposal && ['awaiting-approval', 'deploying'].includes(state.proposal.status)) throw new Error('ابتدا وضعیت اصلاحیه در انتظار تأیید را تعیین تکلیف کنید.');
+      state.id = null;
+      state.status = 'idle';
+      state.phase = 'idle';
+      state.progress = 0;
+      state.current = '';
+      state.startedAt = null;
+      state.finishedAt = null;
+      state.checks = [];
+      state.logs = [];
+      state.analysis = '';
+      state.error = '';
+      state.lastFailure = null;
+      state.updatedAt = Date.now();
+      await persist();
+      publish('snapshot', snapshot());
+      return snapshot();
+    },
     generateRepair,
     approveRepair,
     discardRepair,
@@ -783,6 +816,7 @@ function createAiDevops(options) {
       state.analysis = '';
       state.checks = [];
       state.logs = [];
+      state.lastFailure = null;
       state.startedAt = Date.now();
       state.finishedAt = null;
       publish('queued', snapshot());
