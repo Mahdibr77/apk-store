@@ -139,10 +139,19 @@ CHROME="$(command -v google-chrome || command -v chromium || true)"
 if [[ -n "$CHROME" ]] && "$CHROME" --version >/dev/null 2>&1; then
   cp "$ROOT/tests/ops-layout.js" "$TMP/public/ops-layout.js"
   echo '<!doctype html><meta charset="utf-8"><body><script src="/ops-layout.js"></script></body>' > "$TMP/public/ops-layout.html"
+  # The worker runs in a separate process. Use wall time in both processes so
+  # browser timers cannot race ahead of server I/O during the live scan.
   timeout 45 "$CHROME" --headless --disable-gpu --disable-dev-shm-usage --no-first-run \
-    --user-data-dir="$TMP/chrome" --virtual-time-budget=18000 --dump-dom "$BASE/ops-layout.html" \
-    > "$TMP/layout-result.txt" 2> "$TMP/chrome.log" || { tail -20 "$TMP/chrome.log"; exit 1; }
-  grep -F 'PASS: scan layout' "$TMP/layout-result.txt" || { head -c 1000 "$TMP/layout-result.txt"; exit 1; }
+    --user-data-dir="$TMP/chrome" --enable-logging=stderr "$BASE/ops-layout.html" \
+    > "$TMP/chrome.log" 2>&1 &
+  chrome_pid=$!
+  for _ in $(seq 1 400); do
+    if grep -Fq 'SCAN_LAYOUT_RESULT' "$TMP/chrome.log" || ! kill -0 "$chrome_pid" 2>/dev/null; then break; fi
+    sleep 0.1
+  done
+  kill "$chrome_pid" 2>/dev/null || true
+  wait "$chrome_pid" 2>/dev/null || true
+  grep -F 'SCAN_LAYOUT_RESULT PASS:' "$TMP/chrome.log" || { tail -20 "$TMP/chrome.log"; exit 1; }
   rm "$TMP/public/ops-layout.js" "$TMP/public/ops-layout.html"
 elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   echo 'Missing Chrome on GitHub Actions' >&2

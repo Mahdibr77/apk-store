@@ -4,11 +4,12 @@
 (async function checkLayout() {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   async function waitFor(condition, message) {
-    for (let i = 0; i < 160; i++) {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
       if (condition()) return;
       await new Promise(resolve => setTimeout(resolve, 30));
     }
-    throw new Error(message);
+    throw new Error(typeof message === 'function' ? message() : message);
   }
   const login = await fetch('/api/admin/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -98,9 +99,12 @@
   choose('ops');
   await waitFor(() => !get('#opsRefresh').disabled, 'Refresh stuck');
   check(digest.open, 'Refreshing the same report closed the selected digest');
+  check(!get('#opsScan').disabled, 'Start button is disabled');
   get('#opsScan').click();
+  check(get('#opsScan').disabled, 'Scan request did not start');
   await waitFor(() => get('#opsScanState').dataset.state === 'completed' && rows().length === 1 &&
-    get('.ops-file-head bdi').textContent === 'Smoke ZIP', 'Live scan did not replace the previous report');
+    get('.ops-file-head bdi').textContent === 'Smoke ZIP', () =>
+    'Live scan did not replace report: ' + [get('#opsScanState').dataset.state, get('#opsScanLive').textContent, rows().length].join(' / '));
   check(get('.ops-hash').textContent.length === 64 && get('#opsProgressBar').getAttribute('aria-valuenow') === '100', 'Live scan incomplete');
-  document.body.textContent = 'PASS: scan layout fa/en light/dark ' + widths.join(', ') + ' and live scan';
-})().catch(error => { document.body.textContent = 'FAIL: ' + error.message; });
+  console.info('SCAN_LAYOUT_RESULT PASS: scan layout fa/en light/dark ' + widths.join(', ') + ' and live scan');
+})().catch(error => { console.error('SCAN_LAYOUT_RESULT FAIL: ' + error.message); });
