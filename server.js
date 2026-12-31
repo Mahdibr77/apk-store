@@ -832,7 +832,7 @@ const backupAutomation = createBackupAutomation({
     backupAutoDB.arr.splice(0, backupAutoDB.arr.length, config);
     await backupAutoDB.save();
   },
-  isBusy: () => busy.size > 0 || backupRestoreInProgress
+  isBusy: () => busy.size > 0 || backupRestoreInProgress || githubAutoUpdater.isRunning() || githubImportLocks.size > 0 || externalImportLocks.size > 0 || githubJobLocks.size > 0 || appReplacementLocks.size > 0
 });
 function publicBackupAutomationConfig() {
   const c = backupAutoConfig;
@@ -1450,6 +1450,7 @@ app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
     if (!can(req.user, 'edit')) return res.status(403).json({ error: 'مدیر دسترسی ویرایش را به شما نداده است.' });
     const target = apps.find(x => x.id === b.replaceId);
     if (!target) return res.status(404).json({ error: 'فایلی که می‌خواهید جایگزین کنید پیدا نشد.' });
+    if (appReplacementLocks.has(target.id)) return res.status(409).json({ error: 'این برنامه در حال به‌روزرسانی است؛ کمی بعد دوباره تلاش کنید.' });
     if (sessions.some(x => x.replaceId === target.id)) return res.status(409).json({ error: 'برای این فایل یک جایگزینی نیمه‌تمام وجود دارد. اول آن را ادامه دهید یا لغو کنید.' });
     replaceId = target.id;
   }
@@ -1511,6 +1512,7 @@ app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res)
   try {
     if (received(s.id) !== s.total) return res.status(400).json({ error: 'آپلود هنوز کامل نشده است.' });
     const target = s.replaceId ? apps.find(x => x.id === s.replaceId) : null;
+    if (target && appReplacementLocks.has(target.id)) return res.status(409).json({ error: 'این برنامه در حال به‌روزرسانی است؛ آپلود نیمه‌تمام حفظ شد.' });
     if (s.replaceId && !target) { await dropSession(s); return res.status(404).json({ error: 'فایلی که می‌خواستید جایگزین کنید دیگر وجود ندارد؛ آپلود لغو شد.' }); }
     const ext = extOf(s.filename), ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
     if (!ft) { await dropSession(s); return res.status(400).json({ error: 'نوع فایل مجاز نیست.' }); }
@@ -1547,7 +1549,8 @@ app.post('/api/admin/uploads/:id/finish', auth, need('upload'), async (req, res)
 
 // --- به‌روزرسانی خودکار برنامه‌های متصل به GitHub ---
 const APP_UPDATE_BACKUP_DIR = path.join(DATA_DIR, 'github-app-backups');
-async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, metadata = {}) {
+const appReplacementLocks = new Set();
+async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, asset, metadata = {}) {
   const current = apps.find(item => item.id === appRecord.id);
   if (!current || current !== appRecord) throw new Error('برنامه هنگام به‌روزرسانی تغییر کرده یا حذف شده است.');
   if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، به‌روزرسانی خودکار موقتاً متوقف شد.');
@@ -1603,6 +1606,14 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
   const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
   await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
   console.log('GitHub app updated:', current.name, before.version, '->', version, 'backup:', backupName);
+}
+async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, metadata = {}) {
+  const id = appRecord && appRecord.id;
+  if (!id) throw new Error('شناسه برنامه برای جایگزینی معتبر نیست.');
+  if (appReplacementLocks.has(id)) throw new Error('برای این برنامه یک عملیات جایگزینی دیگر در حال اجراست.');
+  appReplacementLocks.add(id);
+  try { return await replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, asset, metadata); }
+  finally { appReplacementLocks.delete(id); }
 }
 
 const githubAutoUpdater = createAutomaticGithubUpdates({
@@ -1769,6 +1780,7 @@ app.post('/api/admin/apps/:id/url/update', auth, need('upload'), managerOnly, as
   catch (error) { return res.status(400).json({ error: error.message }); }
   if (backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || githubJobLocks.has(appRecord.id)) return res.status(409).json({ error: 'تا پایان عملیات به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
   if (sessions.some(session => session.replaceId === appRecord.id)) return res.status(409).json({ error: 'برای این برنامه آپلود جایگزینی نیمه‌تمام وجود دارد.' });
+  if (appReplacementLocks.has(appRecord.id)) return res.status(409).json({ error: 'این برنامه در حال به‌روزرسانی است.' });
   if (externalImportLocks.has(appRecord.id)) return res.status(409).json({ error: 'به‌روزرسانی این برنامه در حال اجراست.' });
   externalImportLocks.add(appRecord.id);
   let tempDir = null;
@@ -1985,6 +1997,7 @@ app.delete('/api/admin/apps/:id/password', auth, need('password'), async (req, r
 app.delete('/api/admin/apps/:id', auth, need('delete'), async (req, res) => {
   const i = apps.findIndex(x => x.id === req.params.id);
   if (i < 0) return res.sendStatus(404);
+  if (appReplacementLocks.has(req.params.id)) return res.status(409).json({ error: 'تا پایان جایگزینی فایل، حذف برنامه امکان‌پذیر نیست.' });
   const [a] = apps.splice(i, 1);
   await rm(path.join(APK_DIR, a.file)); if (a.icon) await rm(path.join(ICON_DIR, a.icon));
   for (const s of sessions.filter(x => x.replaceId === a.id && !busy.has(x.id))) await dropSession(s); // آپلود جایگزینیِ نیمه‌تمامِ این فایل بی‌صاحب نماند
