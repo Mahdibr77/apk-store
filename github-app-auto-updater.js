@@ -28,11 +28,6 @@ function normalizeConfig(input, fallbackInterval) {
     intervalMs: intervalMinutes * 60 * 1000,
     intervalMinutes,
     channel: value.channel === 'beta' ? 'beta' : 'stable',
-    maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
-    downloadTimeoutMs: Math.max(30000, Math.min(900000, Number(value.downloadTimeoutMs) || 300000)),
-    retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
-    maintenanceStart: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value.maintenanceStart || '')) ? value.maintenanceStart : '00:00',
-    maintenanceEnd: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value.maintenanceEnd || '')) ? value.maintenanceEnd : '05:00'
   };
 }
 
@@ -78,7 +73,7 @@ function createAutomaticGithubUpdates(options) {
     let tempDir = null;
     try {
       const repo = github.parseGitHubRepo(app.githubSource.repo);
-      const latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel);
+      const latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel || config.channel);
       const previousVersion = app.version;
       const comparison = github.compareVersions(previousVersion, latest.version);
       if (comparison === null) throw new Error('نسخه فعلی قابل مقایسه نیست؛ قالب نسخه باید مانند 1.2.3 باشد.');
