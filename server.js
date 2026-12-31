@@ -1721,12 +1721,44 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
   finally { appReplacementLocks.delete(id); }
 }
 
+const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
+const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable' };
+const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
+function normalizeSmartUpdateSettings(input) {
+  const value = input && typeof input === 'object' ? input : {};
+  const allowedIntervals = [15, 30, 60, 180, 360, 720, 1440, 10080];
+  const interval = Number(value.intervalMinutes);
+  return {
+    enabled: value.enabled !== false,
+    mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : SMART_UPDATE_DEFAULTS.mode,
+    intervalMinutes: allowedIntervals.includes(interval) ? interval : SMART_UPDATE_DEFAULTS.intervalMinutes,
+    channel: value.channel === 'beta' ? 'beta' : 'stable'
+  };
+}
+let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
 const githubAutoUpdater = createAutomaticGithubUpdates({
-  apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub,
+  apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub, smartSettings: smartUpdateSettings,
   getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
   onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
+});
+app.get('/api/admin/smart-update/settings', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({ settings: smartUpdateSettings, status: githubAutoUpdater.getStatus() });
+});
+app.put('/api/admin/smart-update/settings', auth, managerOnly, async (req, res) => {
+  const next = normalizeSmartUpdateSettings(req.body || {});
+  smartUpdateSettings = next;
+  smartUpdateSettingsDB.arr.splice(0, smartUpdateSettingsDB.arr.length, next);
+  try {
+    await smartUpdateSettingsDB.save();
+    githubAutoUpdater.configure(next);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ ok: true, settings: next, status: githubAutoUpdater.getStatus() });
+  } catch (error) {
+    res.status(500).json({ error: 'ذخیره تنظیمات به‌روزرسانی هوشمند ناموفق بود.' });
+  }
 });
 app.get('/api/admin/github-auto-updates/status', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
