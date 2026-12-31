@@ -607,6 +607,12 @@
       [/^ذخیره تنظیمات بکاپ انجام نشد: (.+)$/, 'Could not save backup settings: $1'],
       [/^ذخیره تبلیغ ناموفق بود: (.+)$/, 'Could not save advertisement: $1'],
       [/^رمز دانلود ناموفق بود: (.+)$/, 'Download password operation failed: $1'],
+      [/^برنامه «(.+)» با نسخه (.+) دریافت و منتشر شد\.$/, 'App “$1” was fetched and published as version $2.'],
+      [/^فایل با موفقیت جایگزین شد؛ نسخه (.+)\.$/, 'File replaced successfully; version $1.'],
+      [/^پسوند فایل دریافتی با پسوند انتخاب‌شده \.(.+) مطابقت ندارد\.$/, 'Downloaded file extension does not match the selected .$1 extension.'],
+      [/^پسوند فایل دریافتی با فایل فعلی مطابقت ندارد\.$/, 'Downloaded file extension does not match the current file.'],
+      [/^محتوای فایل با پسوند انتخاب‌شده مطابقت ندارد\.$/, 'The file contents do not match the selected extension.'],
+      [/^جایگزینی از لینک مستقیم ناموفق بود\.$/, 'Replacement from direct URL failed.'],
       [/^در حال آپلود فونت (.+)$/, 'Uploading font $1'],
       [/^در حال ثبت درخواست نصب نسخه (.+)$/, 'Submitting update request for version $1']
     ];
