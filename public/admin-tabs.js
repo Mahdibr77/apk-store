@@ -41,6 +41,7 @@
     if (!list.some(function (t) { return t[0] === key; })) key = list[0][0];
     TABS.forEach(function (t, i) { var hide = !allowed(t); if (nav.children[i].hidden !== hide) nav.children[i].hidden = hide; nav.children[i].classList.toggle('on', t[0] === key); });
     dash.querySelectorAll('[data-tab]').forEach(function (n) { n.classList.toggle('adm-off', n.dataset.tab.split(' ').indexOf(key) < 0); });
+    if (key === 'ops') window.dispatchEvent(new Event('ops-tab-open'));
   }
   TABS.forEach(function (t) {
     var b = mk('button', '', t[1]); b.type = 'button';
