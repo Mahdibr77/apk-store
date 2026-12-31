@@ -100,10 +100,10 @@ function parseGitHubRepo(input) {
 
 function compareVersions(a, b) {
   const parse = value => {
-    const m = String(value || '').replace(/^v/i, '').match(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/);
+    const m = String(value || '').replace(/^v/i, '').match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
     if (!m) return null;
     const pre = m[4] ? m[4].split('.') : null;
-    if (pre && pre.some(id => /^\\d+$/.test(id) && id.length > 1 && id[0] === '0')) return null;
+    if (pre && pre.some(id => /^\d+$/.test(id) && id.length > 1 && id[0] === '0')) return null;
     return { core: m.slice(1, 4).map(BigInt), pre };
   };
   const x = parse(a), y = parse(b);
@@ -114,7 +114,7 @@ function compareVersions(a, b) {
   if (!y.pre) return -1;
   for (let i = 0; i < Math.min(x.pre.length, y.pre.length); i++) {
     if (x.pre[i] === y.pre[i]) continue;
-    const xn = /^\\d+$/.test(x.pre[i]), yn = /^\\d+$/.test(y.pre[i]);
+    const xn = /^\d+$/.test(x.pre[i]), yn = /^\d+$/.test(y.pre[i]);
     if (xn && yn) return BigInt(x.pre[i]) < BigInt(y.pre[i]) ? -1 : 1;
     if (xn !== yn) return xn ? -1 : 1;
     return x.pre[i] < y.pre[i] ? -1 : 1;
