@@ -1626,6 +1626,79 @@ app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
   await dropSession(s); res.json({ ok: true });
 });
 
+// انتشار مستقیم برنامه جدید از GitHub؛ بدون آپلود فایل از مرورگر
+const githubImportLocks = new Set();
+app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async (req, res) => {
+  const body = req.body || {};
+  const name = clean(body.name, 80);
+  const desc = cleanMultiline(body.desc, 1000);
+  const extension = String(body.extension || '').trim().replace(/^\\./, '').toLowerCase();
+  if (!name) return res.status(400).json({ error: 'نام برنامه الزامی است.' });
+  if (!/^[a-z0-9]{1,15}$/.test(extension)) return res.status(400).json({ error: 'پسوند فایل معتبر نیست.' });
+  if (!typeOk(extension)) return res.status(400).json({ error: 'این پسوند در تنظیمات فروشگاه مجاز نیست.' });
+  let source;
+  try {
+    source = cleanGithubSource({ repo: body.repo, assetPattern: body.assetPattern, channel: body.channel, autoUpdate: body.autoUpdate });
+  } catch (error) { return res.status(400).json({ error: error.message }); }
+  const lockKey = source.repo.toLowerCase() + ':' + name.toLowerCase();
+  if (githubImportLocks.has(lockKey)) return res.status(409).json({ error: 'درخواست دریافت همین برنامه در حال اجراست.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی صبر کنید.' });
+  if (busy.size) return res.status(409).json({ error: 'ابتدا عملیات فایل‌های فعال را تمام کنید.' });
+  const password = typeof body.password === 'string' && body.password ? body.password : null;
+  if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
+  githubImportLocks.add(lockKey);
+  let tempDir = null, storedFile = null, storedIcon = null;
+  try {
+    const repoInfo = githubAppUpdater.parseGitHubRepo(source.repo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, source.channel);
+    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, extension, source.assetPattern);
+    if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای فایل انتخاب‌شده checksum معتبر SHA-256 ارائه نکرده است.');
+    if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1 || Number(asset.size) > MAX_APK) throw new Error('حجم فایل انتشار از سقف مجاز فروشگاه بیشتر است.');
+    const ft = FILE_TYPES[extension] || (typeOk(extension) ? {} : null);
+    if (!ft) throw new Error('نوع فایل دیگر در فروشگاه مجاز نیست.');
+    tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-import-'));
+    const downloaded = path.join(tempDir, 'incoming.' + extension);
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK);
+    const stat = await fsp.stat(downloaded);
+    if (!stat.isFile() || stat.size !== Number(asset.size) || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
+    const hash = await sha256(downloaded);
+    if (hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود.');
+    if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند انتخاب‌شده مطابقت ندارد.');
+    if (extension === 'apk') await githubAppUpdater.inspectApkAbis(downloaded);
+    const id = rid();
+    storedFile = id + '.' + extension;
+    const destination = path.join(APK_DIR, storedFile);
+    await fsp.copyFile(downloaded, destination, fs.constants.COPYFILE_EXCL);
+    let icon = null, iconBg = null;
+    if (AUTO_ICON_EXT.includes(extension)) {
+      const extracted = await extractIcon(destination, extension);
+      if (extracted) {
+        icon = id + extracted.ext; iconBg = extracted.bg || null;
+        await fsp.writeFile(path.join(ICON_DIR, icon), extracted.buf, { flag: 'wx', mode: 0o600 });
+        storedIcon = icon;
+      }
+    }
+    const rec = {
+      id, name, version: latest.version, desc, file: storedFile, ext: extension,
+      icon, iconBg, iconTried: true, size: stat.size, sha256: hash,
+      downloads: 0, createdAt: Date.now(), by: req.user.username,
+      pw: password ? await bcrypt.hash(password, 10) : null, pwv: 1,
+      githubSource: source, githubLastCheckedAt: new Date().toISOString()
+    };
+    apps.push(rec);
+    try { await appsDB.save(); }
+    catch (error) { const index = apps.findIndex(item => item.id === id); if (index >= 0) apps.splice(index, 1); throw error; }
+    res.status(201).json(pub(rec));
+  } catch (error) {
+    if (storedFile) await rm(path.join(APK_DIR, storedFile));
+    if (storedIcon) await rm(path.join(ICON_DIR, storedIcon));
+    res.status(502).json({ error: String(error.message || 'دریافت و انتشار از GitHub ناموفق بود.').slice(0, 240) });
+  } finally {
+    if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    githubImportLocks.delete(lockKey);
+  }
+});
+
 app.get('/api/admin/apps/:id/github/source', auth, managerOnly, (req, res) => {
   const appRecord = apps.find(x => x.id === req.params.id);
   if (!appRecord) return res.sendStatus(404);
