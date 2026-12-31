@@ -93,7 +93,7 @@ function parseGitHubRepo(input) {
   }
   const parts = url.pathname.split('/').filter(Boolean);
   if (parts.length !== 2) throw new Error('آدرس باید دقیقاً شامل مالک و نام مخزن باشد.');
-  const owner = parts[0], name = parts[1].replace(/\\.git$/i, '');
+  const owner = parts[0], name = parts[1].replace(/[.]git$/i, '');
   if (!/^[A-Za-z0-9-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) throw new Error('نام مالک یا مخزن معتبر نیست.');
   return { owner, name, fullName: owner + '/' + name };
 }
