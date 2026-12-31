@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet } = require('../github-app-updater');
+const { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease } = require('../github-app-updater');
 
 test('accepts only canonical public GitHub repository URLs', () => {
   assert.deepEqual(parseGitHubRepo('https://github.com/Example/My-App.git'), { owner: 'Example', name: 'My-App', fullName: 'Example/My-App' });
@@ -124,4 +124,23 @@ test('selects the exact APK architecture and excludes signature sidecars', () =>
   assert.throws(() => selectApkAssetForAbis(assets, ['x86_64']), /پیدا نشد/);
   assert.equal(sameAbiSet(['x86', 'arm64-v8a'], ['arm64-v8a', 'x86']), true);
   assert.equal(sameAbiSet(['arm64-v8a'], ['armeabi-v7a']), false);
+});
+
+
+test('selects only stable releases by default and beta releases when requested', async () => {
+  const releases = [
+    { tag_name: 'v3.0.0-beta.2', prerelease: true, draft: false, published_at: '2026-12-30T10:00:00Z', assets: [] },
+    { tag_name: 'v2.9.0', prerelease: false, draft: false, published_at: '2026-12-20T10:00:00Z', assets: [] },
+    { tag_name: 'v3.1.0-beta.1', prerelease: true, draft: false, published_at: '2026-12-31T10:00:00Z', assets: [] },
+    { tag_name: 'v9.0.0-beta.9', prerelease: true, draft: true, published_at: '2026-12-31T11:00:00Z', assets: [] }
+  ];
+  const fakeFetch = async url => ({
+    ok: true,
+    json: async () => String(url).endsWith('/releases/latest') ? releases[1] : releases
+  });
+  const stable = await getLatestRelease('https://github.com/example/app', fakeFetch);
+  assert.equal(stable.version, '2.9.0');
+  const beta = await getLatestRelease('https://github.com/example/app', fakeFetch, 'beta');
+  assert.equal(beta.version, '3.1.0-beta.1');
+  assert.equal(beta.release.prerelease, true);
 });
