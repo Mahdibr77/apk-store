@@ -11,7 +11,7 @@
     'نسخه *':'Version *','۱. آپلود فایل از دستگاه':'1. Upload file from device','فایل را از گوشی یا رایانه انتخاب و ارسال کن.':'Choose a file from your phone or computer and upload it.',
     'آپلود تکه‌ای، توقف و ادامه و بازیابی پس از قطع اتصال فعال است.':'Chunked upload, pause, resume, and recovery after connection loss are supported.',
     '۲. دریافت از لینک':'2. Fetch from URL','آدرس فایل را بده تا سرور خودش دریافت کند.':'Provide the file URL and the server will fetch it.',
-    'آدرس دانلود فایل (HTTPS) *':'File download URL (HTTPS) *','پسوند فایل *':'File extension *','دریافت، بررسی و انتشار فایل':'Fetch, verify and publish file',
+    'آدرس دانلود فایل (HTTPS) *':'File download URL (HTTPS) *','لینک مستقیم دانلود (HTTPS)':'Direct download URL (HTTPS)','پسوند فایل *':'File extension *','دریافت، بررسی و انتشار فایل':'Fetch and publish from URL','دریافت و انتشار فایل':'Fetch and publish from URL',
     'فایل مستقیماً روی سرور دریافت می‌شود؛ مرورگر لازم نیست آن را دانلود و دوباره آپلود کند. لینک صفحه ورود یا صفحه وب به‌جای فایل پذیرفته نمی‌شود.':'The server downloads the file directly; your browser does not need to download and re-upload it. Login pages and webpages are not accepted as file downloads.',
     '۳. اتصال به GitHub':'3. Connect to GitHub','پسوند فایل انتشار (مثلاً apk یا exe)':'Release file extension (e.g. apk or exe)',
     'جایگزینی از لینک مستقیم سایت دیگر':'Replace from another website URL',
