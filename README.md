@@ -349,3 +349,11 @@ The worker rejects paths outside its fixed allowlist and does not permit AI edit
 AI DevOps can use one active provider at a time: OpenAI Responses API, Anthropic Claude Messages API, or Google Gemini generateContent API (including keys created in Google AI Studio). Select the provider in the manager panel, enter that provider's model ID and API key, save, and run its connection test. Each provider's key and model are stored independently in the encrypted settings file; switching providers does not overwrite other providers' credentials. Leaving the API key field blank preserves the selected provider's saved key. Clearing a key affects only the selected provider.
 
 The default model identifiers are editable suggestions, not guarantees of account access. Use a model ID currently enabled for the relevant API project. AI remains optional, and normal diagnostics/tests continue when no provider is configured.
+
+
+### Smart Update Center interface improvements
+
+- The Smart Update Engine remains in its own dedicated manager-panel section, separate from file upload, editing, and replacement workflows.
+- The interface now uses a dedicated hero, setting cards, modern toggle controls, an engine-status banner, and structured scan-report cards.
+- Responsive layouts for mobile and desktop, visible keyboard focus, and reduced-motion support have been added.
+- Existing control IDs, APIs, scheduling, and engine behavior are preserved. This visual update does not remove or replace the website backup features or workflows.
