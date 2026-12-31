@@ -331,6 +331,7 @@
 .devops-check .ops-state[data-state="passed"] { color:var(--ops-ok); }
 .devops-check .ops-state[data-state="failed"] { color:var(--ops-error); }
 .devops-analysis { margin-top:10px; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--ops-card); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.9; min-height:80px; font-size:13px; }
+.devops-report-actions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
 .devops-logs { display:grid; gap:7px; max-height:420px; overflow:auto; margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:12px; background:color-mix(in srgb,var(--bg) 70%,var(--surface)); }
 .devops-log { display:grid; grid-template-columns:78px minmax(0,1fr); gap:5px 10px; padding:8px 9px; border-inline-start:3px solid var(--ops-border); border-radius:7px; background:var(--ops-card); font-size:12px; }
 .devops-log time { color:var(--muted); direction:ltr; text-align:start; font:11px/1.8 ui-monospace,monospace; }
