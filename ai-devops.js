@@ -251,6 +251,130 @@ function createAiDevops(options) {
     return redact(text).slice(0, 12000);
   }
 
+  function safeRepairPath(relative) {
+    if (typeof relative !== 'string' || relative.length > 180 || relative.includes('\\') || relative.startsWith('/')) return false;
+    if (path.posix.normalize(relative) !== relative || relative.startsWith('../') || relative.includes('/../')) return false;
+    return /^public\/[A-Za-z0-9_./-]+\.(?:js|css|html)$/.test(relative) && !relative.split('/').some(part => !part || part.startsWith('.'));
+  }
+  function makeDiff(before, after) {
+    const a = String(before).split('\n'), b = String(after).split('\n');
+    if (a.length * b.length > 90000) return 'Diff is too large; inspect before/after source separately.';
+    const dp = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = []; let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) out.push(' ' + a[i++]), j++;
+      else if (j < b.length && (i === a.length || dp[i][j + 1] >= dp[i + 1][j])) out.push('+' + b[j++]);
+      else out.push('-' + a[i++]);
+      if (out.length > 1200) { out.push('… Diff truncated.'); break; }
+    }
+    return out.join('\n');
+  }
+  async function generateRepair(request) {
+    if (running) throw new Error('ابتدا عملیات جاری را تمام کنید.');
+    if (!aiSettings.enabled) throw new Error('ابتدا AI را در تنظیمات پنل فعال و اتصال را آزمایش کنید.');
+    const prompt = String(request && request.prompt || '').trim().slice(0, 4000);
+    if (!prompt) throw new Error('شرح باگ یا درخواست اصلاح الزامی است.');
+    running = true; controller = new AbortController();
+    const workspace = path.join(os.tmpdir(), 'apk-store-ai-repair-' + crypto.randomBytes(8).toString('hex'));
+    state = { id: crypto.randomBytes(12).toString('hex'), status: 'running', phase: 'ai-analysis', progress: 5, current: 'آماده‌سازی محیط اصلاح ایزوله', startedAt: Date.now(), finishedAt: null, updatedAt: Date.now(), logs: [], checks: [], analysis: '', error: '', proposal: null };
+    publish('started', snapshot());
+    try {
+      await fsp.mkdir(workspace, { recursive: true, mode: 0o700 });
+      await copyWorkspace(workspace);
+      await setPhase('ai-analysis', 18, 'تحلیل درخواست و فایل‌های رابط کاربری');
+      const files = (await collectReviewContext(workspace)).filter(file => file.path.startsWith('public/'));
+      if (!files.length) throw new Error('فایل‌های رابط کاربری برای تحلیل پیدا نشدند.');
+      const input = [
+        'You are a senior application engineer. Propose a minimal and safe source repair.',
+        'Return ONLY JSON: {"summary":"Persian summary","edits":[{"path":"public/file.js","content":"complete replacement file content"}]}.',
+        'Only edit existing files under public/. Only .js, .css and .html files. Never edit server-side code, package manifests, credentials, tests, deployment scripts or data.',
+        'Do not add dependencies. If no safe fix is supported, return an empty edits array.',
+        'MANAGER REQUEST:\n' + prompt,
+        'SOURCE FILES:\n' + JSON.stringify(files)
+      ].join('\n\n');
+      const raw = await callAI(input, 16000);
+      let parsed;
+      try { parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); }
+      catch (_) { throw new Error('پاسخ AI قالب JSON معتبر نداشت؛ هیچ فایلی تغییر نکرد.'); }
+      if (!parsed || !Array.isArray(parsed.edits) || parsed.edits.length > 10) throw new Error('ساختار اصلاحیه AI معتبر نیست.');
+      const edits = [];
+      for (const item of parsed.edits) {
+        const relative = item && item.path;
+        if (!safeRepairPath(relative) || typeof item.content !== 'string' || item.content.length > 250000) throw new Error('اصلاحیه شامل مسیر یا محتوای غیرمجاز است.');
+        const livePath = path.join(root, relative), stagedPath = path.join(workspace, relative);
+        const stat = await fsp.lstat(livePath);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('فایل هدف معتبر نیست: ' + relative);
+        const before = await fsp.readFile(stagedPath, 'utf8'), after = item.content;
+        if (before === after) continue;
+        await fsp.writeFile(stagedPath, after, { mode: stat.mode & 0o755 });
+        edits.push({ path: relative, before, after, beforeHash: crypto.createHash('sha256').update(before).digest('hex'), afterHash: crypto.createHash('sha256').update(after).digest('hex'), diff: makeDiff(before, after) });
+      }
+      if (!edits.length) throw new Error('AI اصلاحیه قابل اعمالی تولید نکرد؛ هیچ فایلی تغییر نکرد.');
+      state.proposal = { id: crypto.randomBytes(12).toString('hex'), status: 'testing', summary: redact(parsed.summary || 'اصلاحیه پیشنهادی AI'), createdAt: Date.now(), edits };
+      await persist();
+      await setPhase('staging-tests', 35, 'اجرای تست‌ها روی اصلاحیه در محیط جداگانه');
+      await command(workspace, 'npm ci (repair staging)', 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
+      await command(workspace, 'npm test (repair staging)', 'npm', ['test']);
+      for (const edit of edits.filter(x => x.path.endsWith('.js'))) await command(workspace, 'node --check ' + edit.path, process.execPath, ['--check', edit.path], 30000);
+      state.proposal.status = 'awaiting-approval'; state.proposal.testsPassed = true;
+      state.status = 'awaiting-approval'; state.phase = 'awaiting-approval'; state.progress = 100;
+      state.current = 'تست‌ها موفق بودند؛ منتظر تأیید مدیر برای انتشار'; state.finishedAt = Date.now();
+      state.analysis = redact(parsed.summary || 'اصلاحیه آماده بازبینی است.');
+      log('success', 'اصلاحیه در محیط ایزوله تست شد و برای تأیید مدیر آماده است.');
+      publish('proposal-ready', snapshot());
+      return snapshot();
+    } catch (error) {
+      state.status = controller && controller.signal.aborted ? 'canceled' : 'failed'; state.phase = state.status;
+      state.error = redact(error.message); state.current = ''; state.finishedAt = Date.now();
+      if (state.proposal) state.proposal.status = 'tests-failed';
+      log('error', state.error); publish('failed', snapshot()); throw error;
+    } finally {
+      await fsp.rm(workspace, { recursive: true, force: true }).catch(() => {});
+      controller = null; await persist().catch(() => {}); running = false;
+    }
+  }
+  async function approveRepair(proposalId) {
+    if (running) throw new Error('یک عملیات دیگر در حال اجراست.');
+    const proposal = state.proposal;
+    if (!proposal || proposal.id !== String(proposalId || '') || proposal.status !== 'awaiting-approval' || proposal.testsPassed !== true) throw new Error('اصلاحیه معتبر و آماده انتشار برای تأیید پیدا نشد.');
+    running = true; controller = new AbortController();
+    const backupDir = path.join(dataDir, 'ai-devops-backups', proposal.id);
+    const written = [];
+    try {
+      await fsp.mkdir(backupDir, { recursive: true, mode: 0o700 });
+      await setPhase('backup', 15, 'تهیه نسخه پشتیبان از فایل‌های هدف');
+      for (const edit of proposal.edits) {
+        if (!safeRepairPath(edit.path)) throw new Error('مسیر فایل در زمان انتشار معتبر نیست.');
+        const target = path.join(root, edit.path), stat = await fsp.lstat(target);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('فایل هدف تغییر کرده یا معتبر نیست: ' + edit.path);
+        const current = await fsp.readFile(target, 'utf8');
+        if (crypto.createHash('sha256').update(current).digest('hex') !== edit.beforeHash) throw new Error('فایل از زمان تولید اصلاحیه تغییر کرده است؛ اصلاحیه جدید تولید کن: ' + edit.path);
+        const backup = path.join(backupDir, edit.path); await fsp.mkdir(path.dirname(backup), { recursive: true, mode: 0o700 });
+        await fsp.copyFile(target, backup); await fsp.chmod(backup, 0o600);
+      }
+      await setPhase('deploy', 35, 'اعمال اصلاحیه تأییدشده');
+      for (const edit of proposal.edits) {
+        const target = path.join(root, edit.path), stat = await fsp.stat(target);
+        const temp = target + '.ai-devops-' + crypto.randomBytes(6).toString('hex') + '.tmp';
+        await fsp.writeFile(temp, edit.after, { mode: stat.mode & 0o777, flag: 'wx' }); await fsp.rename(temp, target); written.push(edit);
+      }
+      await setPhase('post-deploy-tests', 65, 'اجرای تست‌های پس از انتشار');
+      await command(root, 'npm test (post-deploy)', 'npm', ['test'], 10 * 60 * 1000);
+      for (const edit of proposal.edits.filter(x => x.path.endsWith('.js'))) await command(root, 'node --check ' + edit.path, process.execPath, ['--check', edit.path], 30000);
+      proposal.status = 'deployed'; proposal.deployedAt = Date.now(); proposal.backupPath = path.relative(root, backupDir);
+      state.status = 'completed'; state.phase = 'completed'; state.progress = 100; state.current = 'اصلاحیه منتشر شد؛ نسخه پشتیبان حفظ شده است.'; state.finishedAt = Date.now();
+      log('success', 'اصلاحیه تأییدشده منتشر شد و تست‌های پس از انتشار موفق بودند.'); publish('deployed', snapshot()); return snapshot();
+    } catch (error) {
+      log('error', 'انتشار ناموفق بود؛ بازگردانی خودکار آغاز می‌شود.', error.message);
+      for (const edit of written.reverse()) {
+        try { const backup = path.join(backupDir, edit.path), target = path.join(root, edit.path); const temp = target + '.rollback-' + crypto.randomBytes(6).toString('hex') + '.tmp'; await fsp.copyFile(backup, temp); await fsp.rename(temp, target); }
+        catch (rollbackError) { log('critical', 'بازگردانی خودکار فایل ناموفق بود: ' + edit.path, rollbackError.message); }
+      }
+      proposal.status = 'rolled-back'; proposal.rollbackAt = Date.now(); state.status = 'rolled-back'; state.phase = 'rolled-back'; state.error = redact(error.message); state.current = 'انتشار شکست خورد؛ بازگردانی خودکار انجام شد.'; state.finishedAt = Date.now();
+      publish('rolled-back', snapshot()); throw error;
+    } finally { controller = null; await persist().catch(() => {}); running = false; }
+  }
   async function run() {
     if (running) return;
     running = true;
@@ -314,6 +438,8 @@ function createAiDevops(options) {
     getSettings: publicSettings,
     saveSettings,
     testConnection,
+    generateRepair,
+    approveRepair,
     isRunning: () => running,
     start() {
       if (running || state.status === 'queued') return { accepted: false, status: snapshot() };
