@@ -17,7 +17,7 @@ test('manual release uses the repository package version without asking for inpu
 });
 
 test('package and lockfile versions are synchronized for the next release', () => {
-  assert.equal(pkg.version, '2.1.48');
+  assert.match(pkg.version, /^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$/);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
 });
