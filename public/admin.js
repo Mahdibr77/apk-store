@@ -868,6 +868,14 @@
     $('smartUpdateRun').disabled = !!status.running;
     $('smartUpdateRun').textContent = status.running ? 'بررسی در حال اجرا…' : 'بررسی نسخه‌ها اکنون';
   }
+  function renderSmartCleanupStatus(c) {
+    var locale = document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR';
+    var fmt = function (n) { return new Intl.NumberFormat(locale).format(Number(n) || 0); };
+    var when = c.lastRunAt ? new Date(c.lastRunAt).toLocaleString(locale) : smartUpdateText('هنوز اجرا نشده', 'Not run yet');
+    var bytes = Number(c.freedBytes) || 0;
+    var size = bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(2) + ' MB' : bytes >= 1024 ? (bytes / 1024).toFixed(1) + ' KB' : fmt(bytes) + ' B';
+    $('smartCleanupStatus').textContent = smartUpdateText('آخرین اجرا: ', 'Last run: ') + when + smartUpdateText(' · پوشه‌های حذف‌شده: ', ' · Folders removed: ') + fmt(c.removed) + smartUpdateText(' · فضای آزادشده: ', ' · Space freed: ') + size + smartUpdateText(' · خطاها: ', ' · Errors: ') + fmt(c.errors) + (c.running ? smartUpdateText(' · در حال اجرا', ' · Running') : '');
+  }
   function loadSmartUpdateSettings() {
     if (!smartUpdateActive()) return;
     api('GET', '/api/admin/smart-update/settings').then(function (data) {
@@ -880,6 +888,10 @@
       $('smartUpdateConcurrency').value = String(s.maxConcurrent || 1);
       $('smartUpdateRetries').value = String(s.retryLimit == null ? 2 : s.retryLimit);
       $('smartUpdateStartupScan').checked = s.startupScan !== false;
+      $('smartCleanupEnabled').checked = s.cleanupEnabled !== false;
+      $('smartCleanupInterval').value = String(s.cleanupIntervalHours || 6);
+      $('smartTempRetention').value = String(s.tempRetentionHours || 6);
+      renderSmartCleanupStatus((data.status || {}).cleanup || {});
       renderSmartUpdateStatus(data.status || {});
     }).catch(function (error) {
       $('smartUpdateMessage').textContent = 'دریافت تنظیمات ناموفق بود: ' + error.message;
@@ -897,7 +909,10 @@
       channel: $('smartUpdateChannel').value,
       maxConcurrent: Number($('smartUpdateConcurrency').value),
       retryLimit: Number($('smartUpdateRetries').value),
-      startupScan: $('smartUpdateStartupScan').checked
+      startupScan: $('smartUpdateStartupScan').checked,
+      cleanupEnabled: $('smartCleanupEnabled').checked,
+      cleanupIntervalHours: Number($('smartCleanupInterval').value),
+      tempRetentionHours: Number($('smartTempRetention').value)
     }).then(function (data) {
       $('smartUpdateMessage').textContent = smartUpdateText('تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.', 'Settings saved and applied successfully.');
       renderSmartUpdateStatus(data.status || {});
@@ -905,6 +920,18 @@
     }).catch(function (error) {
       $('smartUpdateMessage').textContent = 'ذخیره تنظیمات ناموفق بود: ' + error.message;
       saveToast('ذخیره تنظیمات ناموفق بود.', false);
+    }).finally(function () { button.disabled = false; });
+  };
+  $('smartCleanupNow').onclick = function () {
+    var button = this;
+    if (button.disabled) return;
+    button.disabled = true;
+    $('smartCleanupStatus').textContent = smartUpdateText('در حال پاک‌سازی فایل‌های موقت…', 'Cleaning temporary files…');
+    api('POST', '/api/admin/smart-update/cleanup', {}).then(function (data) {
+      renderSmartCleanupStatus(data.cleanup || {});
+      $('smartUpdateMessage').textContent = smartUpdateText('پاک‌سازی دستی انجام شد.', 'Manual cleanup completed.');
+    }).catch(function (error) {
+      $('smartCleanupStatus').textContent = smartUpdateText('پاک‌سازی ناموفق بود: ', 'Cleanup failed: ') + error.message;
     }).finally(function () { button.disabled = false; });
   };
   $('smartUpdateRun').onclick = function () {
