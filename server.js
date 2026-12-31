@@ -1323,6 +1323,7 @@ app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
     replaceId = target.id;
   }
   let githubSource = null;
+  if (b.githubSource && req.user.role !== 'manager') return res.status(403).json({ error: 'تنظیم منبع GitHub فقط برای مدیر اصلی مجاز است.' });
   if (b.githubSource) { try { githubSource = cleanGithubSource(b.githubSource); } catch (error) { return res.status(400).json({ error: error.message }); } }
   const wantPw = !replaceId && typeof b.password === 'string' && b.password !== '' ? b.password : null;
   if (wantPw) {
@@ -1568,6 +1569,7 @@ app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
   const name = clean(b.name, 80), version = clean(b.version, 30);
   if (!name) return res.status(400).json({ error: 'نام الزامی است.' });
   let githubSource;
+  if (Object.prototype.hasOwnProperty.call(b, 'githubSource') && req.user.role !== 'manager') return res.status(403).json({ error: 'تنظیم منبع GitHub فقط برای مدیر اصلی مجاز است.' });
   if (b.githubSource === null) githubSource = null;
   else if (b.githubSource !== undefined) {
     try { githubSource = cleanGithubSource(b.githubSource); }
