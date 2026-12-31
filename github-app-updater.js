@@ -36,8 +36,8 @@ async function inspectApkAbis(filePath) {
       const extraLength = central.readUInt16LE(offset + 30);
       const commentLength = central.readUInt16LE(offset + 32);
       if (offset + 46 + nameLength + extraLength + commentLength > central.length) throw new Error('نام فایل در فهرست APK ناقص است.');
-      const name = central.toString('utf8', offset + 46, offset + 46 + nameLength).replace(/\\/g, '/');
-      const match = name.match(/^lib\\/([^/]+)\\//);
+      const name = central.toString('utf8', offset + 46, offset + 46 + nameLength);
+      const match = name.match(/^lib\/([^/]+)\//);
       if (match && APK_ABIS.includes(match[1])) found.add(match[1]);
       offset += 46 + nameLength + extraLength + commentLength;
     }
@@ -58,14 +58,25 @@ function selectApkAssetForAbis(assets, targetAbis, pattern) {
     candidates = extAssets.filter(a => a.name.toLowerCase().includes(needle));
   } else if (abis.length > 1) {
     candidates = extAssets.filter(a => /(^|[._-])universal([._-]|$)/i.test(a.name));
-  } else if (abis[0] === 'arm64-v8a') {
-    candidates = extAssets.filter(a => /(^|[._-])arm64-v8a([._-]|$)/i.test(a.name));
-  } else if (abis[0] === 'armeabi-v7a') {
-    candidates = extAssets.filter(a => /(^|[._-])(armeabi-v7a|armv7)([._-]|$)/i.test(a.name));
-  } else if (abis[0] === 'armeabi') {
-    candidates = extAssets.filter(a => /(^|[._-])armeabi([._-]|$)/i.test(a.name));
   } else {
-    const abi = abis[0].replace(/[.*+?^${}()|[\]\\]/g, '\\function parseGitHubRepo(input) {');
+    const abi = abis[0];
+    candidates = extAssets.filter(a => a.name.toLowerCase().includes(abi.toLowerCase()));
+  }
+  if (!candidates.length) throw new Error('در انتشار جدید، APK متناظر با معماری ' + abis.join(', ') + ' پیدا نشد.');
+  if (candidates.length > 1) throw new Error('چند APK با معماری هدف پیدا شد؛ الگوی نام فایل را دقیق‌تر وارد کنید.');
+  const asset = candidates[0];
+  if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1) throw new Error('اندازه فایل انتشار معتبر نیست.');
+  if (!/^https:\/\/github\.com\//i.test(String(asset.browser_download_url || ''))) throw new Error('لینک فایل انتشار خارج از GitHub است.');
+  return asset;
+}
+
+function sameAbiSet(left, right) {
+  const a = Array.isArray(left) ? left.slice().sort() : [];
+  const b = Array.isArray(right) ? right.slice().sort() : [];
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function parseGitHubRepo(input) {');
     candidates = extAssets.filter(a => new RegExp('(^|[._-])' + abi + '([._-]|$)', 'i').test(a.name));
   }
   if (!candidates.length) throw new Error('در انتشار جدید، APK متناظر با معماری ' + abis.join(', ') + ' پیدا نشد.');
