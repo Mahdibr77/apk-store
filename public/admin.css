@@ -292,3 +292,18 @@
   .adm-mobile { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .adm-mobile > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* Separate and responsive upload methods. */
+.upload-method-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-block:12px}
+.upload-method{min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surface) 94%,var(--primary) 6%)}
+.upload-method-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.upload-method-head h3{margin:0 0 4px;font-size:16px}
+.upload-method-head p,.upload-method-note{margin:0;color:var(--muted);font-size:13px;line-height:1.7}
+.upload-method-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--primary) 14%,var(--surface));color:var(--primary);font-size:22px}
+.upload-method label{display:block;margin:10px 0 5px;font-weight:650;font-size:13px}
+.upload-method input{width:100%;min-width:0}
+.upload-method small{display:block;margin-top:9px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}
+.upload-method-fields{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:10px}
+.upload-method .msg{overflow-wrap:anywhere}
+#newDirectSection[hidden]{display:none!important}
+@media(max-width:700px){.upload-method-grid{grid-template-columns:minmax(0,1fr)}.upload-method{padding:13px}.upload-method-fields{grid-template-columns:minmax(0,1fr)}}
