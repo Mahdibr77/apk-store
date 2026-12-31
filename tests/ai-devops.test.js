@@ -91,10 +91,10 @@ test('AI DevOps can stop a running diagnostic command', async t => {
   assert.equal(engine.stop(), true);
   const status = await waitFor(engine.getStatus, 'canceled');
   assert.equal(status.phase, 'canceled');
-  assert.equal(engine.stop(), false);
   const end = Date.now() + 2000;
   while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(engine.isRunning(), false, 'runner cleanup must finish before removing its fixture');
+  assert.equal(engine.isRunning(), false, 'runner cleanup must finish before asserting stop state');
+  assert.equal(engine.stop(), false);
 });
 
 test('AI DevOps marks a persisted in-progress job as interrupted after restart', async t => {
@@ -126,7 +126,11 @@ test('failed command retains redacted stdout and stderr in a copyable diagnostic
     }
   });
   engine.start();
-  const status = await waitFor(engine.getStatus, 'failed');
+  await waitFor(engine.getStatus, 'failed');
+  const end = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
+  const status = engine.getStatus();
+  assert.equal(engine.isRunning(), false, 'runner cleanup and state persistence must finish before inspecting the report');
   assert.equal(status.lastFailure.command, 'npm test');
   assert.equal(status.lastFailure.exitCode, 1);
   assert.match(status.lastFailure.stdout, /not ok 1/);
