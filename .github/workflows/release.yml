@@ -154,12 +154,14 @@ jobs:
           required = {
               "apkstore-custom-build.json",
               "server.js",
+              "ai-devops.js",
               "uninstall.sh",
               "github-app-updater.js",
               "github-app-auto-updater.js", "external-file-downloader.js",
               "package.json",
               "package-lock.json",
               "ops/apk-store-update",
+              "ops/apk-store-ai-deploy",
               "ops/apk-store-version.py",
               "public/index.html",
           }
