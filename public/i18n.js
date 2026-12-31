@@ -465,7 +465,31 @@
     'معاون «':'Deputy “','» حذف شود؟':'” will be deleted?',
     'قالب «':'Theme “','» انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.':'” selected. Select Save Settings to apply it to the website.',
     '» آپلود و انتخاب شد؛ برای اعمال روی سایت «ذخیره تنظیمات» را بزن.':'” uploaded and selected. Select Save Settings to apply it to the website.',
-    'فایل فعلی: ':'Current file: ',' · از ':' · From ',' · تا ':' · Until '
+    'فایل فعلی: ':'Current file: ',' · از ':' · From ',' · تا ':' · Until ',
+    'اتصال به GitHub برای به‌روزرسانی خودکار':'Connect GitHub for automatic updates',
+    'آدرس مخزن GitHub (اختیاری)':'GitHub repository URL (optional)',
+    'الگوی نام فایل (اختیاری)':'Filename pattern (optional)',
+    'بررسی و نصب خودکار نسخه‌های پایدار جدید':'Automatically check and install new stable releases',
+    'با ثبت مخزن، سامانه هر ۶ ساعت انتشار پایدار را بررسی می‌کند. فایل فقط پس از تطبیق پسوند، اندازه، نوع محتوا و SHA-256 جایگزین می‌شود.':'After linking a repository, the system checks stable releases every 6 hours. A file is replaced only after its extension, size, content type, and SHA-256 are verified.',
+    'بررسی خودکار GitHub پس از راه‌اندازی سرویس فعال می‌شود.':'Automatic GitHub checks start when the service launches.',
+    'به‌روزرسانی هوشمند از GitHub':'Smart updates from GitHub',
+    'ذخیره منبع':'Save source',
+    'بررسی و بروزرسانی دستی':'Check and update manually',
+    'در حال دریافت تنظیمات منبع…':'Loading source settings…',
+    'منبع GitHub ذخیره شد.':'GitHub source saved.',
+    'منبع GitHub حذف شد.':'GitHub source removed.',
+    'بررسی خودکار GitHub: ':'Automatic GitHub check: ',
+    ' · بررسی‌شده: ':' · Checked: ',
+    ' · به‌روزرسانی موفق: ':' · Successful updates: ',
+    ' · خطا: ':' · Errors: ',
+    ' · آخرین اجرا: ':' · Last run: ',
+    ' · اجرای بعدی: ':' · Next run: ',
+    'هنوز اجرا نشده':'Not run yet',
+    'پس از راه‌اندازی':'After startup',
+    'وضعیت بررسی خودکار دریافت نشد: ':'Could not load automatic check status: ',
+    'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.':'A scan of all GitHub-linked apps has been queued.',
+    'بررسی خودکار هم‌اکنون در حال اجراست.':'An automatic scan is already running.',
+    'تنظیم منبع GitHub فقط برای مدیر اصلی مجاز است.':'Only the main manager can configure GitHub sources.'
 
   };
   var originalText = new WeakMap();
