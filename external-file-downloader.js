@@ -24,7 +24,23 @@ const blocked = new net.BlockList();
 
 function isPublicAddress(address) {
   const family = net.isIP(address);
-  return !!family && !blocked.check(address, family === 4 ? 'ipv4' : 'ipv6');
+  if (family === 4) {
+    const octets = address.split('.').map(Number);
+    const [a, b, c] = octets;
+    if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return false;
+    return !(
+      a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 0) || (a === 192 && b === 0 && c === 2) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 192 && b === 168) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51 && c === 100)) ||
+      (a === 203 && b === 0 && c === 113)
+    );
+  }
+  return family === 6 && !blocked.check(address, 'ipv6');
 }
 function validateExternalUrl(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new Error('آدرس دانلود معتبر نیست.');
