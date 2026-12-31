@@ -2045,25 +2045,7 @@ async function getInstalledAppVersion() {
   return 'نامشخص';
 }
 function compareAppVersions(current, latest) {
-  const parse = value => {
-    const match = String(value).replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
-    if (!match) return null;
-    return { core: match.slice(1, 4).map(Number), pre: match[4] ? match[4].split('.') : null };
-  };
-  const a = parse(current), b = parse(latest);
-  if (!a || !b) return null;
-  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return a.core[i] < b.core[i] ? -1 : 1;
-  if (!a.pre && !b.pre) return 0;
-  if (!a.pre) return 1;
-  if (!b.pre) return -1;
-  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
-    if (a.pre[i] === b.pre[i]) continue;
-    const an = /^\d+$/.test(a.pre[i]), bn = /^\d+$/.test(b.pre[i]);
-    if (an && bn) return Number(a.pre[i]) < Number(b.pre[i]) ? -1 : 1;
-    if (an !== bn) return an ? -1 : 1;
-    return a.pre[i] < b.pre[i] ? -1 : 1;
-  }
-  return Math.sign(a.pre.length - b.pre.length);
+  return githubAppUpdater.compareVersions(current, latest);
 }
 app.get('/api/admin/update/check', auth, managerOnly, async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
