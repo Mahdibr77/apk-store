@@ -1,0 +1,102 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = fs.promises;
+const os = require('node:os');
+const path = require('node:path');
+const { createAiDevops } = require('../ai-devops');
+
+async function fixture() {
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'ai-devops-test-'));
+  const root = path.join(base, 'project');
+  const dataDir = path.join(base, 'state');
+  await fsp.mkdir(root, { recursive: true });
+  await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', scripts: { test: 'node --test' } }));
+  await fsp.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
+  await fsp.writeFile(path.join(root, 'server.js'), "'use strict';\n");
+  await fsp.writeFile(path.join(root, 'install.sh'), '#!/bin/sh\n');
+  await fsp.writeFile(path.join(root, '.env'), 'SECRET_DO_NOT_COPY=hidden\n');
+  await fsp.mkdir(path.join(root, 'data'), { recursive: true });
+  await fsp.writeFile(path.join(root, 'data', 'users.json'), '[{"password":"private"}]');
+  await fsp.mkdir(path.join(root, 'uploads'), { recursive: true });
+  await fsp.writeFile(path.join(root, 'uploads', 'private.apk'), 'private');
+  return { base, root, dataDir };
+}
+
+async function waitFor(getStatus, expected, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const status = getStatus();
+    if (status.status === expected) return status;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('timed out waiting for ' + expected + '; got ' + getStatus().status);
+}
+
+test('AI DevOps runs fixed diagnostics in an isolated workspace and streams status', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  const calls = [];
+  const engine = createAiDevops({
+    root: f.root,
+    dataDir: f.dataDir,
+    runCommand: async (command, args, options) => {
+      calls.push({ command, args, cwd: options.cwd });
+      assert.equal(fs.existsSync(path.join(options.cwd, '.env')), false);
+      assert.equal(fs.existsSync(path.join(options.cwd, 'data', 'users.json')), false);
+      assert.equal(fs.existsSync(path.join(options.cwd, 'uploads', 'private.apk')), false);
+      return { stdout: 'ok', stderr: '' };
+    }
+  });
+  const events = [];
+  const unsubscribe = engine.subscribe(event => events.push(event));
+  t.after(unsubscribe);
+  assert.equal(engine.start().accepted, true);
+  assert.equal(engine.start().accepted, false, 'concurrent start must be rejected');
+  const status = await waitFor(engine.getStatus, 'completed');
+  assert.equal(status.progress, 100);
+  assert.ok(status.checks.length >= 4);
+  assert.ok(status.checks.every(x => x.status === 'passed'));
+  assert.ok(calls.some(x => x.command === 'npm' && x.args[0] === 'ci'));
+  assert.ok(calls.some(x => x.command === 'npm' && x.args[0] === 'test'));
+  assert.ok(calls.some(x => x.command === 'bash' && x.args[0] === '-n'));
+  assert.ok(events.some(x => x.type === 'progress'));
+  assert.ok(events.some(x => x.type === 'completed'));
+  assert.equal(status.releasePolicy, 'approval-required');
+});
+
+test('AI DevOps can stop a running diagnostic command', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const engine = createAiDevops({
+    root: f.root,
+    dataDir: f.dataDir,
+    runCommand: (_command, _args, options) => new Promise((_resolve, reject) => {
+      started();
+      options.signal.addEventListener('abort', () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    })
+  });
+  engine.start();
+  await startedPromise;
+  assert.equal(engine.stop(), true);
+  const status = await waitFor(engine.getStatus, 'canceled');
+  assert.equal(status.phase, 'canceled');
+  assert.equal(engine.stop(), false);
+});
+
+test('AI DevOps marks a persisted in-progress job as interrupted after restart', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  await fsp.mkdir(f.dataDir, { recursive: true });
+  await fsp.writeFile(path.join(f.dataDir, 'ai-devops-state.json'), JSON.stringify({ status: 'running', phase: 'tests', logs: [], checks: [] }));
+  const engine = createAiDevops({ root: f.root, dataDir: f.dataDir, runCommand: async () => ({ stdout: '', stderr: '' }) });
+  assert.equal(engine.getStatus().status, 'interrupted');
+  assert.match(engine.getStatus().error, /راه‌اندازی مجدد/);
+});
