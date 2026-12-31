@@ -307,9 +307,11 @@ function createAiDevops(options) {
       catch (_) { throw new Error('پاسخ AI قالب JSON معتبر نداشت؛ هیچ فایلی تغییر نکرد.'); }
       if (!parsed || !Array.isArray(parsed.edits) || parsed.edits.length > 10) throw new Error('ساختار اصلاحیه AI معتبر نیست.');
       const edits = [];
+      const editedPaths = new Set();
       for (const item of parsed.edits) {
         const relative = item && item.path;
-        if (!safeRepairPath(relative) || typeof item.content !== 'string' || item.content.length > 250000) throw new Error('اصلاحیه شامل مسیر یا محتوای غیرمجاز است.');
+        if (!safeRepairPath(relative) || typeof item.content !== 'string' || item.content.length > 250000 || editedPaths.has(relative)) throw new Error('اصلاحیه شامل مسیر تکراری، غیرمجاز یا محتوای بیش از حد است.');
+        editedPaths.add(relative);
         const livePath = path.join(root, relative), stagedPath = path.join(workspace, relative);
         const stat = await fsp.lstat(livePath);
         if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('فایل هدف معتبر نیست: ' + relative);
