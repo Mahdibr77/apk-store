@@ -158,6 +158,32 @@ function createAiDevops(options) {
     }
   }
 
+  async function collectReviewContext(workspace) {
+    const candidates = [
+      'server.js', 'ai-devops.js', 'github-app-updater.js', 'github-app-auto-updater.js',
+      'backup-automation.js', 'external-file-downloader.js', 'public/admin.js',
+      'public/admin-tabs.js', 'public/admin.html', 'public/admin.css',
+      'package.json', 'install.sh', 'uninstall.sh', 'ops/apk-store-update'
+    ];
+    let budget = 100000;
+    const files = [];
+    for (const relative of candidates) {
+      if (budget <= 0) break;
+      const full = path.join(workspace, relative);
+      try {
+        const stat = await fsp.lstat(full);
+        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 200000) continue;
+        const raw = await fsp.readFile(full, 'utf8');
+        const text = redact(raw).slice(0, budget);
+        if (text) {
+          files.push({ path: relative, content: text });
+          budget -= text.length;
+        }
+      } catch (_) {}
+    }
+    return files;
+  }
+
   async function aiReview(report) {
     const key = process.env.AI_DEVOPS_API_KEY;
     const model = process.env.AI_DEVOPS_MODEL;
@@ -213,7 +239,7 @@ function createAiDevops(options) {
         if (fs.existsSync(path.join(workspace, file))) await command(workspace, 'bash -n ' + file, 'bash', ['-n', file], 30000);
       }
       await setPhase('ai-review', 92, 'تحلیل گزارش تست‌ها');
-      const report = { checks: state.checks, completedAt: Date.now(), project: 'apk-store', mode: 'isolated-read-only-diagnostics' };
+      const report = { checks: state.checks, sourceContext: await collectReviewContext(workspace), completedAt: Date.now(), project: 'apk-store', mode: 'isolated-read-only-diagnostics' };
       try { state.analysis = await aiReview(report); }
       catch (error) { state.analysis = 'تحلیل هوش مصنوعی انجام نشد: ' + redact(error.message); log('warning', state.analysis); }
       state.status = 'completed';
