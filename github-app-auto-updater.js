@@ -32,8 +32,8 @@ function normalizeConfig(input, fallbackInterval) {
     retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
     startupScan: value.startupScan !== false,
     cleanupEnabled: value.cleanupEnabled !== false,
-    cleanupIntervalHours: [1, 3, 6, 12, 24].includes(Number(value.cleanupIntervalHours)) ? Number(value.cleanupIntervalHours) : 6,
-    tempRetentionHours: [1, 6, 24, 168].includes(Number(value.tempRetentionHours)) ? Number(value.tempRetentionHours) : 6,
+    cleanupIntervalSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.cleanupIntervalSeconds) || (Number(value.cleanupIntervalHours) || 6) * 3600))),
+    tempRetentionSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.tempRetentionSeconds) || (Number(value.tempRetentionHours) || 6) * 3600))),
   };
 }
 
@@ -66,7 +66,7 @@ function createAutomaticGithubUpdates(options) {
     failed: 0,
     skipped: 0,
     apps: [],
-    cleanup: { enabled: config.cleanupEnabled, intervalHours: config.cleanupIntervalHours, retentionHours: config.tempRetentionHours, lastRunAt: null, removed: 0, freedBytes: 0, errors: 0, running: false }
+    cleanup: { enabled: config.cleanupEnabled, intervalSeconds: config.cleanupIntervalSeconds, retentionSeconds: config.tempRetentionSeconds, lastRunAt: null, removed: 0, freedBytes: 0, errors: 0, running: false }
   };
 
   function publish(patch) {
@@ -92,7 +92,7 @@ function createAutomaticGithubUpdates(options) {
     if (state.cleanup.running) return getStatus().cleanup;
     state.cleanup.running = true;
     let removed = 0, freedBytes = 0, errors = 0;
-    const cutoff = Date.now() - config.tempRetentionHours * 60 * 60 * 1000;
+    const cutoff = Date.now() - config.tempRetentionSeconds * 1000;
     try {
       const entries = await fsp.readdir(tempRoot, { withFileTypes: true });
       for (const entry of entries) {
@@ -109,7 +109,7 @@ function createAutomaticGithubUpdates(options) {
         } catch (error) { errors++; console.error('GitHub update temp cleanup:', error); }
       }
     } catch (error) { errors++; console.error('GitHub update temp cleanup scan:', error); }
-    state.cleanup = Object.assign({}, state.cleanup, { enabled: config.cleanupEnabled, intervalHours: config.cleanupIntervalHours, retentionHours: config.tempRetentionHours, lastRunAt: new Date().toISOString(), removed, freedBytes, errors, running: false });
+    state.cleanup = Object.assign({}, state.cleanup, { enabled: config.cleanupEnabled, intervalSeconds: config.cleanupIntervalSeconds, retentionSeconds: config.tempRetentionSeconds, lastRunAt: new Date().toISOString(), removed, freedBytes, errors, running: false });
     publish({ cleanup: state.cleanup });
     return getStatus().cleanup;
   }
@@ -119,7 +119,7 @@ function createAutomaticGithubUpdates(options) {
     cleanupTimer = null;
     if (!config.cleanupEnabled) { state.cleanup.enabled = false; publish({ cleanup: state.cleanup }); return; }
     state.cleanup.enabled = true;
-    cleanupTimer = setInterval(() => cleanupTempFiles(false).catch(error => console.error('GitHub update cleanup:', error)), config.cleanupIntervalHours * 60 * 60 * 1000);
+    cleanupTimer = setInterval(() => cleanupTempFiles(false).catch(error => console.error('GitHub update cleanup:', error)), config.cleanupIntervalSeconds * 1000);
     cleanupTimer.unref();
   }
 

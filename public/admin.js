@@ -876,6 +876,23 @@
     var size = bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(2) + ' MB' : bytes >= 1024 ? (bytes / 1024).toFixed(1) + ' KB' : fmt(bytes) + ' B';
     $('smartCleanupStatus').textContent = smartUpdateText('آخرین اجرا: ', 'Last run: ') + when + smartUpdateText(' · پوشه‌های حذف‌شده: ', ' · Folders removed: ') + fmt(c.removed) + smartUpdateText(' · فضای آزادشده: ', ' · Space freed: ') + size + smartUpdateText(' · خطاها: ', ' · Errors: ') + fmt(c.errors) + (c.running ? smartUpdateText(' · در حال اجرا', ' · Running') : '');
   }
+  function setSmartDuration(valueId, unitId, seconds) {
+    var value = Math.max(10, Number(seconds) || 21600);
+    var units = [86400, 3600, 60, 1];
+    var chosen = units.find(function (unit) { return value % unit === 0; }) || 1;
+    $(unitId).value = String(chosen);
+    $(valueId).value = String(value / chosen);
+  }
+  function readSmartDuration(valueId, unitId) {
+    var value = Number($(valueId).value), unit = Number($(unitId).value);
+    if (!Number.isFinite(value) || value < 1 || !Number.isFinite(unit)) throw new Error('مقدار زمان‌بندی معتبر نیست.');
+    var seconds = Math.round(value * unit);
+    if (!Number.isSafeInteger(seconds) || seconds < 10 || seconds > 31536000) throw new Error('زمان باید بین ۱۰ ثانیه تا ۳۶۵ روز باشد.');
+    return seconds;
+  }
+  function smartUpdateSettingsPayload() {
+    return { enabled: $('smartUpdateEnabled').checked, mode: $('smartUpdateMode').value, intervalMinutes: Number($('smartUpdateInterval').value), channel: $('smartUpdateChannel').value, maxConcurrent: Number($('smartUpdateConcurrency').value), retryLimit: Number($('smartUpdateRetries').value), startupScan: $('smartUpdateStartupScan').checked, cleanupEnabled: $('smartCleanupEnabled').checked, cleanupIntervalSeconds: readSmartDuration('smartCleanupIntervalValue', 'smartCleanupIntervalUnit'), tempRetentionSeconds: readSmartDuration('smartTempRetentionValue', 'smartTempRetentionUnit') };
+  }
   function loadSmartUpdateSettings() {
     if (!smartUpdateActive()) return;
     api('GET', '/api/admin/smart-update/settings').then(function (data) {
@@ -889,8 +906,8 @@
       $('smartUpdateRetries').value = String(s.retryLimit == null ? 2 : s.retryLimit);
       $('smartUpdateStartupScan').checked = s.startupScan !== false;
       $('smartCleanupEnabled').checked = s.cleanupEnabled !== false;
-      $('smartCleanupInterval').value = String(s.cleanupIntervalHours || 6);
-      $('smartTempRetention').value = String(s.tempRetentionHours || 6);
+      setSmartDuration('smartCleanupIntervalValue', 'smartCleanupIntervalUnit', s.cleanupIntervalSeconds || ((s.cleanupIntervalHours || 6) * 3600));
+      setSmartDuration('smartTempRetentionValue', 'smartTempRetentionUnit', s.tempRetentionSeconds || ((s.tempRetentionHours || 6) * 3600));
       renderSmartCleanupStatus((data.status || {}).cleanup || {});
       renderSmartUpdateStatus(data.status || {});
     }).catch(function (error) {
@@ -902,24 +919,31 @@
     if (button.disabled) return;
     button.disabled = true;
     $('smartUpdateMessage').textContent = 'در حال ذخیره تنظیمات…';
-    api('PUT', '/api/admin/smart-update/settings', {
-      enabled: $('smartUpdateEnabled').checked,
-      mode: $('smartUpdateMode').value,
-      intervalMinutes: Number($('smartUpdateInterval').value),
-      channel: $('smartUpdateChannel').value,
-      maxConcurrent: Number($('smartUpdateConcurrency').value),
-      retryLimit: Number($('smartUpdateRetries').value),
-      startupScan: $('smartUpdateStartupScan').checked,
-      cleanupEnabled: $('smartCleanupEnabled').checked,
-      cleanupIntervalHours: Number($('smartCleanupInterval').value),
-      tempRetentionHours: Number($('smartTempRetention').value)
-    }).then(function (data) {
+    var payload;
+    try { payload = smartUpdateSettingsPayload(); } catch (error) { $('smartUpdateMessage').textContent = error.message; button.disabled = false; return; }
+    api('PUT', '/api/admin/smart-update/settings', payload).then(function (data) {
       $('smartUpdateMessage').textContent = smartUpdateText('تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.', 'Settings saved and applied successfully.');
       renderSmartUpdateStatus(data.status || {});
       saveToast('تنظیمات به‌روزرسانی هوشمند ذخیره شد.', true);
     }).catch(function (error) {
       $('smartUpdateMessage').textContent = 'ذخیره تنظیمات ناموفق بود: ' + error.message;
       saveToast('ذخیره تنظیمات ناموفق بود.', false);
+    }).finally(function () { button.disabled = false; });
+  };
+  $('smartCleanupSave').onclick = function () {
+    var button = this;
+    if (button.disabled) return;
+    var payload;
+    try { payload = smartUpdateSettingsPayload(); } catch (error) { $('smartCleanupMessage').textContent = error.message; return; }
+    button.disabled = true;
+    $('smartCleanupMessage').textContent = 'در حال ذخیره و اعمال تنظیمات…';
+    api('PUT', '/api/admin/smart-update/settings', payload).then(function (data) {
+      renderSmartCleanupStatus((data.status || {}).cleanup || {});
+      $('smartCleanupMessage').textContent = 'تنظیمات ذخیره و روی موتور اعمال شد.';
+      saveToast('تنظیمات پاک‌سازی ذخیره و اعمال شد.', true);
+    }).catch(function (error) {
+      $('smartCleanupMessage').textContent = 'ذخیره ناموفق بود: ' + error.message;
+      saveToast('ذخیره تنظیمات پاک‌سازی ناموفق بود.', false);
     }).finally(function () { button.disabled = false; });
   };
   $('smartCleanupNow').onclick = function () {

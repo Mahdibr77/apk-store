@@ -1,0 +1,6 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createAutomaticGithubUpdates } = require('../github-app-auto-updater');
+test('custom cleanup durations are accepted in seconds', () => { const c=createAutomaticGithubUpdates({apps:[],maxBytes:1024,updater:{},replaceApp:async()=>{},smartSettings:{enabled:true,mode:'manual',cleanupEnabled:true,cleanupIntervalSeconds:30,tempRetentionSeconds:300}}).getConfig(); assert.equal(c.cleanupIntervalSeconds,30); assert.equal(c.tempRetentionSeconds,300); });
+test('legacy hour settings and duration bounds remain compatible', () => { const c=createAutomaticGithubUpdates({apps:[],maxBytes:1024,updater:{},replaceApp:async()=>{},smartSettings:{enabled:true,mode:'manual',cleanupIntervalHours:3,tempRetentionHours:24}}).getConfig(); assert.equal(c.cleanupIntervalSeconds,10800); assert.equal(c.tempRetentionSeconds,86400); const b=createAutomaticGithubUpdates({apps:[],maxBytes:1024,updater:{},replaceApp:async()=>{},smartSettings:{enabled:true,mode:'manual',cleanupIntervalSeconds:1,tempRetentionSeconds:999999999}}).getConfig(); assert.equal(b.cleanupIntervalSeconds,10); assert.equal(b.tempRetentionSeconds,31536000); });

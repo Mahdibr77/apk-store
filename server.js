@@ -1714,7 +1714,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
 }
 
 const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
-const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true, cleanupEnabled: true, cleanupIntervalHours: 6, tempRetentionHours: 6 };
+const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true, cleanupEnabled: true, cleanupIntervalSeconds: 21600, tempRetentionSeconds: 21600 };
 const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
 function normalizeSmartUpdateSettings(input) {
   const value = input && typeof input === 'object' ? input : {};
@@ -1729,8 +1729,8 @@ function normalizeSmartUpdateSettings(input) {
     retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
     startupScan: value.startupScan !== false,
     cleanupEnabled: value.cleanupEnabled !== false,
-    cleanupIntervalHours: [1, 3, 6, 12, 24].includes(Number(value.cleanupIntervalHours)) ? Number(value.cleanupIntervalHours) : SMART_UPDATE_DEFAULTS.cleanupIntervalHours,
-    tempRetentionHours: [1, 6, 24, 168].includes(Number(value.tempRetentionHours)) ? Number(value.tempRetentionHours) : SMART_UPDATE_DEFAULTS.tempRetentionHours
+    cleanupIntervalSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.cleanupIntervalSeconds) || (Number(value.cleanupIntervalHours) || 6) * 3600))),
+    tempRetentionSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.tempRetentionSeconds) || (Number(value.tempRetentionHours) || 6) * 3600)))
   };
 }
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
