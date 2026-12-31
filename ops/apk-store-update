@@ -138,7 +138,7 @@ if data.get("channelId")!="apk-store-custom-site-v1" or data.get("version")!=ver
     raise SystemExit("Custom channel/version mismatch")
 PY
   then fail "ساختار، کانال سفارشی یا نسخه بسته انتشار معتبر نیست."; fi
-  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/github-app-updater.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
+  [ -f "$TMP/package/server.js" ] && [ -f "$TMP/package/github-app-updater.js" ] && [ -f "$TMP/package/github-app-auto-updater.js" ] && [ -f "$TMP/package/package.json" ] && [ -f "$TMP/package/package-lock.json" ] && [ -d "$TMP/package/public" ] && [ -f "$TMP/package/ops/apk-store-update" ] || fail "فایل‌های ضروری بسته انتشار وجود ندارند."
   tar -C "$DIR" -cf "$TMP/old-code.tar" --exclude='./data' --exclude='./uploads' --exclude='./.env' --exclude='./node_modules' .
   PHASE=installing; write_status running "در حال نصب فایل‌ها و وابستگی‌ها..." "$TARGET_VERSION"
   tar -C "$TMP/package" -cf - . | tar -C "$DIR" --no-same-owner -xf -
