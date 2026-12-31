@@ -357,3 +357,12 @@ The default model identifiers are editable suggestions, not guarantees of accoun
 - The interface now uses a dedicated hero, setting cards, modern toggle controls, an engine-status banner, and structured scan-report cards.
 - Responsive layouts for mobile and desktop, visible keyboard focus, and reduced-motion support have been added.
 - Existing control IDs, APIs, scheduling, and engine behavior are preserved. This visual update does not remove or replace the website backup features or workflows.
+
+
+### Live GitHub download and replacement progress
+
+- Publishing a new app from GitHub in the Upload section now runs as a server-side job with its own tracking ID; job status remains queryable after a page refresh.
+- The interface reports download progress from actual received bytes, followed by SHA-256 and file-type/ABI verification, icon preparation, and final store publication.
+- GitHub release replacement in the Edit dialog also displays real byte-level download progress and each verification/replacement phase.
+- Progress panels are responsive on mobile and desktop. The current file remains available until the new asset passes validation and safe replacement completes.
+- Manual uploads, resumable upload queues, and all website backup and restore capabilities remain intact.
