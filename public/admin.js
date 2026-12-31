@@ -355,7 +355,7 @@
       : 'برای فعال شدن تحلیل و اصلاح هوشمند، AI را در تنظیمات همین پنل فعال کن. بدون API، بررسی‌ها و تست‌های معمول فعال می‌مانند.');
     $('devopsLogs').replaceChildren();
     (Array.isArray(data.logs) ? data.logs : []).slice(0, 100).forEach(appendDevopsLog);
-    renderDevopsProposal(data.proposal);
+    renderDevopsProposal(data.proposal, busy);
   }
   function appendDevopsLog(item) {
     if (!item || !$('devopsLogs')) return;
@@ -427,7 +427,7 @@
       $('devopsApiState').dataset.state = s.enabled && s.configured ? 'success' : 'warning';
     }).catch(function (e) { $('devopsSettingsMessage').textContent = 'دریافت تنظیمات ناموفق بود: ' + e.message; });
   }
-  function renderDevopsProposal(proposal) {
+  function renderDevopsProposal(proposal, busy) {
     var panel = $('devopsProposal');
     if (!proposal) { panel.hidden = true; return; }
     window.__devopsCurrentProposal = proposal;
@@ -443,8 +443,9 @@
       card.append(head, pre);
       $('devopsDiffFiles').appendChild(card);
     });
-    var ready = proposal.status === 'awaiting-approval' && proposal.testsPassed === true;
+    var ready = proposal.status === 'awaiting-approval' && proposal.testsPassed === true && !busy;
     $('devopsApproveRepair').disabled = !ready;
+    $('devopsDiscardRepair').disabled = !ready;
     $('devopsApprovalMessage').textContent = ready ? 'تست‌های محیط جداگانه موفق بوده‌اند؛ انتشار نیازمند تأیید توست.' :
       proposal.status === 'deployed' ? 'اصلاحیه منتشر شده است.' :
       proposal.status === 'rolled-back' ? 'انتشار ناموفق بود و فایل‌ها بازگردانی شدند.' :
@@ -522,6 +523,7 @@
     var proposal = window.__devopsCurrentProposal;
     if (!proposal || !proposal.id) { $('devopsApprovalMessage').textContent = 'شناسه اصلاحیه در دسترس نیست؛ تازه‌سازی کن.'; return; }
     $('devopsApproveRepair').disabled = true;
+    $('devopsDiscardRepair').disabled = true;
     $('devopsApprovalMessage').textContent = 'در حال تهیه بکاپ، انتشار و اجرای تست‌های نهایی…';
     api('POST', '/api/admin/devops/repair/approve', { proposalId: proposal.id }).then(function (data) {
       renderDevops(data); $('devopsApprovalMessage').textContent = 'انتشار با موفقیت انجام شد.';
