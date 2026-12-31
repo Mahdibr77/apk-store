@@ -272,6 +272,31 @@ Example backup:
 tar -czf ~/apk-store-backup.tar.gz -C /var/www/apk-store data uploads .env
 ```
 
+## ⚙️ Smart Update Center
+
+The manager-only **Smart Updates** tab is a separate control center for the GitHub release scanner. It does not replace the existing manual upload, edit, file-replacement, or backup sections.
+
+### Engine modes
+
+- **Manual:** disables scheduled scans. A manager can start a scan from the Smart Updates tab.
+- **Hybrid (default):** checks configured GitHub app sources on a schedule and reports newer releases in the panel; it does not replace installed files.
+- **Automatic:** checks on a schedule and uses the existing GitHub download, SHA-256 verification, compatibility checks, and app replacement pipeline when a newer release is found.
+
+### Settings
+
+- **Engine switch:** when disabled, scheduled scans and the manual scan action are both blocked.
+- **Check interval:** 15 minutes, 30 minutes, 1 hour, 3 hours, 6 hours, 12 hours, daily, or weekly. Used by Hybrid and Automatic modes.
+- **Default release channel:** Stable or Beta. An app-specific channel setting takes precedence.
+- **Concurrent checks:** 1–3 apps at a time; the default is 1 to limit server and network load.
+- **GitHub metadata retries:** 0–5 retries for temporary read-only release lookup failures, with bounded backoff.
+- **Startup scan:** optionally run an initial scan 45 seconds after service startup.
+
+Settings are saved on the server in `data/smart-update-settings.json` and restored when the service restarts. Only the main manager can view or change them. The panel shows scan progress, last results, detected releases, successful updates, failures, and the next scheduled check.
+
+**Backup behavior:** Smart Update automatic replacements do not create an additional old-app-file backup. This is separate from the site's Backup and Restore feature and from the existing manual replacement workflow. If you need a full site backup, create one from Backup and Restore before enabling automatic replacement.
+
+**Compatibility note:** The Smart Update Center controls the existing GitHub app updater. It does not update APK Store itself, alter the server installer, or publish a GitHub Release.
+
 ## 🛠 Troubleshooting
 
 | Problem | What to check |

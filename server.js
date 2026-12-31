@@ -1674,14 +1674,17 @@ async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, 
     if (!githubAppUpdater.sameAbiSet(currentAbis, incomingAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد؛ جایگزینی لغو شد.');
   }
   const oldFile = current.file, oldIcon = current.icon;
-  if (!oldFile) throw new Error('فایل فعلی برای تهیه نسخه پشتیبان پیدا نشد.');
+  if (!oldFile) throw new Error('فایل فعلی برای جایگزینی پیدا نشد.');
   const oldPath = path.join(APK_DIR, oldFile);
   await fsp.access(oldPath);
-  await fsp.mkdir(APP_UPDATE_BACKUP_DIR, { recursive: true, mode: 0o700 });
-  const backupName = current.id + '-' + Date.now() + '-' + oldFile;
-  const backupPath = path.join(APP_UPDATE_BACKUP_DIR, backupName);
-  await fsp.copyFile(oldPath, backupPath, fs.constants.COPYFILE_EXCL);
-  await fsp.chmod(backupPath, 0o600);
+  const skipBackup = metadata.skipBackup === true;
+  if (!skipBackup) {
+    await fsp.mkdir(APP_UPDATE_BACKUP_DIR, { recursive: true, mode: 0o700 });
+    const backupName = current.id + '-' + Date.now() + '-' + oldFile;
+    const backupPath = path.join(APP_UPDATE_BACKUP_DIR, backupName);
+    await fsp.copyFile(oldPath, backupPath, fs.constants.COPYFILE_EXCL);
+    await fsp.chmod(backupPath, 0o600);
+  }
   const newId = rid(), newFile = newId + '.' + ext, newPath = path.join(APK_DIR, newFile);
   let newIcon = null, newIconBg = null;
   const before = Object.assign({}, current);
@@ -1708,9 +1711,11 @@ async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, 
   }
   await rm(oldPath);
   if (newIcon && oldIcon && oldIcon !== newIcon) await rm(path.join(ICON_DIR, oldIcon));
-  const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
-  await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
-  console.log('GitHub app updated:', current.name, before.version, '->', version, 'backup:', backupName);
+  if (!skipBackup) {
+    const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
+    await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
+  }
+  console.log('GitHub app updated:', current.name, before.version, '->', version, skipBackup ? '(no backup)' : '(backup retained)');
 }
 async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, metadata = {}) {
   const id = appRecord && appRecord.id;
@@ -1721,18 +1726,54 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
   finally { appReplacementLocks.delete(id); }
 }
 
+const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
+const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true };
+const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
+function normalizeSmartUpdateSettings(input) {
+  const value = input && typeof input === 'object' ? input : {};
+  const allowedIntervals = [15, 30, 60, 180, 360, 720, 1440, 10080];
+  const interval = Number(value.intervalMinutes);
+  return {
+    enabled: value.enabled !== false,
+    mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : SMART_UPDATE_DEFAULTS.mode,
+    intervalMinutes: allowedIntervals.includes(interval) ? interval : SMART_UPDATE_DEFAULTS.intervalMinutes,
+    channel: value.channel === 'beta' ? 'beta' : 'stable',
+    maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
+    retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
+    startupScan: value.startupScan !== false
+  };
+}
+let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
 const githubAutoUpdater = createAutomaticGithubUpdates({
-  apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub,
+  apps, maxBytes: MAX_APK, replaceApp: (appRecord, downloadedPath, version, asset) => replaceAppFromGithub(appRecord, downloadedPath, version, asset, { skipBackup: true }), smartSettings: smartUpdateSettings,
   getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
   onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
+});
+app.get('/api/admin/smart-update/settings', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({ settings: smartUpdateSettings, status: githubAutoUpdater.getStatus() });
+});
+app.put('/api/admin/smart-update/settings', auth, managerOnly, async (req, res) => {
+  const next = normalizeSmartUpdateSettings(req.body || {});
+  smartUpdateSettings = next;
+  smartUpdateSettingsDB.arr.splice(0, smartUpdateSettingsDB.arr.length, next);
+  try {
+    await smartUpdateSettingsDB.save();
+    githubAutoUpdater.configure(next);
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ ok: true, settings: next, status: githubAutoUpdater.getStatus() });
+  } catch (error) {
+    res.status(500).json({ error: 'ذخیره تنظیمات به‌روزرسانی هوشمند ناموفق بود.' });
+  }
 });
 app.get('/api/admin/github-auto-updates/status', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json(githubAutoUpdater.getStatus());
 });
 app.post('/api/admin/github-auto-updates/run', auth, managerOnly, async (_req, res) => {
+  if (!smartUpdateSettings.enabled) return res.status(409).json({ error: 'موتور به‌روزرسانی هوشمند غیرفعال است.' });
   if (githubAutoUpdater.isRunning()) return res.status(409).json({ error: 'بررسی خودکار هم‌اکنون در حال اجراست.' });
   res.status(202).json({ ok: true, message: 'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.' });
   githubAutoUpdater.runNow().catch(error => console.error('GitHub automatic update:', error));

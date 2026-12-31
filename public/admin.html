@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/style.css?v=312">
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
-<link rel="stylesheet" href="/admin.css?v=2">
+<link rel="stylesheet" href="/admin.css?v=3">
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
@@ -221,6 +221,25 @@
       </div>
       <div id="updateProgressTrack" class="updater-progress-track" hidden><div id="updateProgress"></div></div>
       <p class="meta updater-footnote">به‌روزرسانی بدون تهیه بکاپ خودکار انجام می‌شود. در صورت نیاز، پیش از شروع از بخش «بکاپ دستی» نسخه پشتیبان بگیر. هنگام نصب ممکن است سایت برای مدت کوتاهی در دسترس نباشد؛ پنل پس از راه‌اندازی مجدد وضعیت را بررسی می‌کند.</p>
+    </section>
+
+    <section class="panel smart-update-panel" id="smartUpdatePanel" hidden aria-labelledby="smartUpdateTitle">
+      <header class="updater-heading">
+        <div><span class="eyebrow">SMART UPDATE ENGINE</span><h2 id="smartUpdateTitle">مرکز مدیریت به‌روزرسانی هوشمند</h2><p class="muted">مدیریت مستقل اتصال GitHub، زمان‌بندی بررسی نسخه‌ها و سیاست نصب برنامه‌ها.</p></div>
+      </header>
+      <div class="smart-update-summary" id="smartUpdateSummary" role="status">در حال دریافت وضعیت موتور…</div>
+      <div class="smart-update-grid">
+        <label class="smart-update-setting"><span>وضعیت موتور</span><span class="meta">فعال یا متوقف کردن بررسی خودکار نسخه‌ها</span><input id="smartUpdateEnabled" type="checkbox" checked></label>
+        <label class="smart-update-setting" for="smartUpdateMode"><span>سیاست اجرا</span><span class="meta">تعیین نحوه بررسی و نصب نسخه‌ها</span><select id="smartUpdateMode"><option value="manual">دستی؛ فقط با فرمان مدیر</option><option value="hybrid" selected>نیمه‌خودکار؛ شناسایی و اعلام نسخه جدید</option><option value="auto">خودکار؛ شناسایی و نصب نسخه جدید</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateInterval"><span>فاصله بررسی خودکار</span><span class="meta">فقط در حالت نیمه‌خودکار و خودکار</span><select id="smartUpdateInterval"><option value="15">هر ۱۵ دقیقه</option><option value="30">هر ۳۰ دقیقه</option><option value="60" selected>هر ۱ ساعت</option><option value="180">هر ۳ ساعت</option><option value="360">هر ۶ ساعت</option><option value="720">هر ۱۲ ساعت</option><option value="1440">روزانه</option><option value="10080">هفتگی</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateChannel"><span>کانال انتشار پیش‌فرض</span><span class="meta">برای برنامه‌هایی که کانال اختصاصی ندارند</span><select id="smartUpdateChannel"><option value="stable" selected>Stable فقط نسخه پایدار</option><option value="beta">Beta نسخه آزمایشی</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateConcurrency"><span>تعداد بررسی هم‌زمان</span><span class="meta">برای کنترل فشار شبکه و منابع سرور</span><select id="smartUpdateConcurrency"><option value="1">۱ برنامه هم‌زمان</option><option value="2">۲ برنامه هم‌زمان</option><option value="3">۳ برنامه هم‌زمان</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateRetries"><span>تلاش مجدد دریافت اطلاعات GitHub</span><span class="meta">فقط درخواست‌های خواندنی انتشار؛ نصب تکراری انجام نمی‌شود</span><select id="smartUpdateRetries"><option value="0">بدون تلاش مجدد</option><option value="1">۱ بار</option><option value="2" selected>۲ بار</option><option value="3">۳ بار</option><option value="4">۴ بار</option><option value="5">۵ بار</option></select></label>
+        <label class="smart-update-setting"><span>بررسی پس از راه‌اندازی سرور</span><span class="meta">۴۵ ثانیه پس از شروع سرویس، یک بررسی اولیه اجرا شود</span><input id="smartUpdateStartupScan" type="checkbox" checked></label>
+      </div>
+      <div class="smart-update-actions"><button class="btn" id="smartUpdateSave" type="button">ذخیره تنظیمات</button><button class="btn sec" id="smartUpdateRun" type="button">بررسی نسخه‌ها اکنون</button><span id="smartUpdateMessage" class="meta" role="status" aria-live="polite"></span></div>
+      <section class="ops-section"><h3>وضعیت و گزارش آخرین بررسی</h3><div id="smartUpdateResults" class="ops-results"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
+      <p class="ops-disclaimer">در حالت نیمه‌خودکار، نسخه‌های جدید شناسایی و گزارش می‌شوند و نصب باید از مسیر مدیریت همان برنامه انجام شود. این بخش هیچ عملیات بکاپی اجرا نمی‌کند و تنظیمات آپلود، ویرایش و جایگزینی فایل را تغییر نمی‌دهد.</p>
     </section>
 
     <section class="panel backup-panel" id="backupPanel" hidden>
@@ -500,9 +519,9 @@
 <script src="/banner.js?v=2"></script>
 <script src="/templates.js?v=8" defer></script>
 <script src="/live-upload.js?v=130"></script>
-<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=169"></script>
-<script src="/admin-tabs.js?v=162" defer></script>
+<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=172"></script>
+<script src="/admin-tabs.js?v=163" defer></script>
 <script src="/texts.js?v=40" defer></script><script src="/logos.js?v=50" defer></script><script src="/colors.js?v=100" defer></script><script src="/panel-layout.js?v=100" defer></script><script src="/dl-click.js?v=306" defer></script><script src="/dl-click-panel.js?v=306" defer></script><script src="/dl-panel.js?v=306" defer></script><script src="/txt.js?v=40" defer></script>
-<script src="/i18n.js?v=4" defer></script>
+<script src="/i18n.js?v=6" defer></script>
 </body>
 </html>
