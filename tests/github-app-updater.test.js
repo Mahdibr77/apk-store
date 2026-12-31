@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease } = require('../github-app-updater');
+const { Readable } = require('stream');
+const { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease, downloadReleaseAsset } = require('../github-app-updater');
 
 test('accepts only canonical public GitHub repository URLs', () => {
   assert.deepEqual(parseGitHubRepo('https://github.com/Example/My-App.git'), { owner: 'Example', name: 'My-App', fullName: 'Example/My-App' });
@@ -152,4 +153,30 @@ test('selects only stable releases by default and beta releases when requested',
   const beta = await getLatestRelease('https://github.com/example/app', fakeFetch, 'beta');
   assert.equal(beta.version, '3.1.0-beta.1');
   assert.equal(beta.release.prerelease, true);
+});
+
+test('GitHub asset downloader reports monotonic byte progress while streaming', async t => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'github-progress-test-'));
+  t.after(() => fs.promises.rm(dir, { recursive: true, force: true }));
+  const destination = path.join(dir, 'asset.apk');
+  const chunks = [Buffer.from('first-'), Buffer.from('second-'), Buffer.from('third')];
+  const expected = Buffer.concat(chunks);
+  const asset = {
+    size: expected.length,
+    browser_download_url: 'https://github.com/example/app/releases/download/v1/asset.apk'
+  };
+  const fakeFetch = async () => ({
+    ok: true,
+    url: asset.browser_download_url,
+    headers: new Headers({ 'content-length': String(expected.length) }),
+    body: Readable.toWeb(Readable.from(chunks))
+  });
+  const progress = [];
+  const received = await downloadReleaseAsset(asset, destination, 1024, fakeFetch, (done, total) => progress.push({ done, total }));
+  assert.equal(received, expected.length);
+  assert.deepEqual(await fs.promises.readFile(destination), expected);
+  assert.ok(progress.length >= 1);
+  assert.equal(progress.at(-1).done, expected.length);
+  assert.equal(progress.at(-1).total, expected.length);
+  for (let i = 1; i < progress.length; i++) assert.ok(progress[i].done >= progress[i - 1].done);
 });
