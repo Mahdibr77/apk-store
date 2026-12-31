@@ -17,6 +17,25 @@ function digestFile(file) {
   });
 }
 
+function normalizeConfig(input, fallbackInterval) {
+  const value = input && typeof input === 'object' ? input : {};
+  const allowedIntervals = [15, 30, 60, 180, 360, 720, 1440, 10080];
+  const requested = Number(value.intervalMinutes);
+  const intervalMinutes = allowedIntervals.includes(requested) ? requested : Math.round(fallbackInterval / 60000);
+  return {
+    enabled: value.enabled !== false,
+    mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : 'hybrid',
+    intervalMs: intervalMinutes * 60 * 1000,
+    intervalMinutes,
+    channel: value.channel === 'beta' ? 'beta' : 'stable',
+    maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
+    downloadTimeoutMs: Math.max(30000, Math.min(900000, Number(value.downloadTimeoutMs) || 300000)),
+    retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
+    maintenanceStart: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value.maintenanceStart || '')) ? value.maintenanceStart : '00:00',
+    maintenanceEnd: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value.maintenanceEnd || '')) ? value.maintenanceEnd : '05:00'
+  };
+}
+
 function createAutomaticGithubUpdates(options) {
   const apps = options.apps;
   const github = options.updater || updater;
@@ -24,14 +43,16 @@ function createAutomaticGithubUpdates(options) {
   const replaceApp = options.replaceApp;
   const getAppFile = options.getAppFile;
   const persistApp = options.persistApp || (async () => {});
-  const intervalMs = Math.max(60 * 60 * 1000, Math.min(7 * 24 * 60 * 60 * 1000, Number(options.intervalMs) || 6 * 60 * 60 * 1000));
+  const intervalMsDefault = Math.max(15 * 60 * 1000, Math.min(7 * 24 * 60 * 60 * 1000, Number(options.intervalMs) || 6 * 60 * 60 * 1000));
+  let config = normalizeConfig(options.smartSettings, intervalMsDefault);
   const onStatus = options.onStatus || (() => {});
   const locks = new Set();
   let running = false;
   let timer = null;
   const state = {
-    enabled: true,
-    intervalMs,
+    enabled: config.enabled,
+    mode: config.mode,
+    intervalMs: config.intervalMs,
     running: false,
     lastStartedAt: null,
     lastFinishedAt: null,
@@ -66,6 +87,12 @@ function createAutomaticGithubUpdates(options) {
         app.githubLastError = '';
         await persistApp();
         return { appId: app.id, name: app.name, state: 'up-to-date', currentVersion: app.version, latestVersion: latest.version };
+      }
+      if (config.mode !== 'auto') {
+        app.githubLastCheckedAt = new Date().toISOString();
+        app.githubLastError = '';
+        await persistApp();
+        return { appId: app.id, name: app.name, state: 'update-available', currentVersion: previousVersion, latestVersion: latest.version, releaseUrl: latest.release && latest.release.html_url || '' };
       }
       let targetAbis = null;
       let asset;
@@ -132,11 +159,16 @@ function createAutomaticGithubUpdates(options) {
   }
 
   function start() {
-    if (timer) return;
-    publish({ nextRunAt: new Date(Date.now() + intervalMs).toISOString() });
-    timer = setInterval(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, intervalMs);
+    if (timer) clearInterval(timer);
+    timer = null;
+    if (!config.enabled || config.mode === 'manual') {
+      publish({ enabled: config.enabled, mode: config.mode, intervalMs: config.intervalMs, nextRunAt: null });
+      return;
+    }
+    publish({ enabled: true, mode: config.mode, intervalMs: config.intervalMs, nextRunAt: new Date(Date.now() + config.intervalMs).toISOString() });
+    timer = setInterval(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, config.intervalMs);
     timer.unref();
-    const warmup = setTimeout(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, 45000);
+    const warmup = setTimeout(() => { if (config.enabled && config.mode !== 'manual') runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, 45000);
     warmup.unref();
   }
 
@@ -144,7 +176,21 @@ function createAutomaticGithubUpdates(options) {
     return JSON.parse(JSON.stringify(state));
   }
 
-  return { start, runNow, getStatus, isRunning: () => running };
+  function configure(input) {
+    config = normalizeConfig(input, intervalMsDefault);
+    publish({ enabled: config.enabled, mode: config.mode, intervalMs: config.intervalMs, nextRunAt: null });
+    if (timer) { clearInterval(timer); timer = null; }
+    if (config.enabled && config.mode !== 'manual') {
+      timer = setInterval(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, config.intervalMs);
+      timer.unref();
+      publish({ nextRunAt: new Date(Date.now() + config.intervalMs).toISOString() });
+    }
+    return getConfig();
+  }
+
+  function getConfig() { return Object.assign({}, config); }
+
+  return { start, runNow, getStatus, getConfig, configure, isRunning: () => running };
 }
 
 module.exports = { createAutomaticGithubUpdates, digestFile };
