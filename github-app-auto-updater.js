@@ -128,6 +128,7 @@ function createAutomaticGithubUpdates(options) {
   }
 
   async function runNow() {
+    if (!config.enabled) throw new Error('موتور به‌روزرسانی هوشمند غیرفعال است.');
     if (running) return JSON.parse(JSON.stringify(state));
     running = true;
     publish({ running: true, lastStartedAt: new Date().toISOString(), checked: 0, updated: 0, failed: 0, skipped: 0, apps: [] });
