@@ -1729,8 +1729,8 @@ function normalizeSmartUpdateSettings(input) {
     retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
     startupScan: value.startupScan !== false,
     cleanupEnabled: value.cleanupEnabled !== false,
-    cleanupIntervalSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.cleanupIntervalSeconds) || (Number(value.cleanupIntervalHours) || 6) * 3600))),
-    tempRetentionSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.tempRetentionSeconds) || (Number(value.tempRetentionHours) || 6) * 3600)))
+    cleanupIntervalSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.cleanupIntervalSeconds) || ([1, 3, 6, 12, 24].includes(Number(value.cleanupIntervalHours)) ? Number(value.cleanupIntervalHours) * 3600 : 21600)))),
+    tempRetentionSeconds: Math.max(10, Math.min(31536000, Math.round(Number(value.tempRetentionSeconds) || ([1, 6, 24, 168].includes(Number(value.tempRetentionHours)) ? Number(value.tempRetentionHours) * 3600 : 21600))))
   };
 }
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
