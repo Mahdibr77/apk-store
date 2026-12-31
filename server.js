@@ -1284,7 +1284,8 @@ function cleanGithubSource(input) {
   if (assetPattern.length > 100 || /[\\/]/.test(assetPattern)) throw new Error('الگوی نام فایل حداکثر ۱۰۰ نویسه و بدون مسیر باشد.');
   return { repo: 'https://github.com/' + repo.fullName, assetPattern, autoUpdate: input.autoUpdate !== false };
 }
-\n// --- آپلود تکه‌ای ---
+
+// --- آپلود تکه‌ای ---
 const AUTO_ICON_EXT = ['apk', 'exe'];
 const partPath = id => path.join(PART_DIR, id + '.part');
 const iconPart = s => path.join(PART_DIR, s.id + '.icon' + s.icon);
@@ -1478,7 +1479,8 @@ app.post('/api/admin/github-auto-updates/run', auth, managerOnly, async (_req, r
   res.status(202).json({ ok: true, message: 'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.' });
   githubAutoUpdater.runNow().catch(error => console.error('GitHub automatic update:', error));
 });
-\napp.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
+
+app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
   const s = getSess(req, res); if (!s) return;
   await dropSession(s); res.json({ ok: true });
 });
