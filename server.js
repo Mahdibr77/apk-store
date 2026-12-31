@@ -1534,7 +1534,7 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
   try {
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
     const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
     const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
