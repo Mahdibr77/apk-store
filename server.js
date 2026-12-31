@@ -1080,11 +1080,11 @@ app.get('/api/admin/devops/events', auth, managerOnly, (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders && res.flushHeaders();
   const send = payload => {
-    if (!res.writableEnded) res.write('event: update\\ndata: ' + JSON.stringify(payload) + '\\n\\n');
+    if (!res.writableEnded) res.write('event: update\ndata: ' + JSON.stringify(payload) + '\n\n');
   };
   send({ type: 'snapshot', at: Date.now(), data: aiDevops.getStatus() });
   const unsubscribe = aiDevops.subscribe(send);
-  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\\n\\n'); }, 20000);
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
   req.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
 });
 app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
