@@ -35,6 +35,8 @@ test('scheduled scanner updates only configured apps with a newer stable release
   assert.deepEqual(updated, ['a']);
   assert.equal(apps[0].version, '1.1.0');
   assert.equal(result.updated, 1);
+  assert.equal(result.apps[0].previousVersion, '1.0.0');
+  assert.equal(result.apps[0].latestVersion, '1.1.0');
   assert.equal(result.failed, 0);
   assert.equal(result.checked, 2);
 });
