@@ -83,7 +83,7 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           STAGE="release-stage"
           mkdir -p "$STAGE"
-          cp -a install.sh server.js ai-devops.js backup-automation.js icon-extract.js github-app-updater.js github-app-auto-updater.js external-file-downloader.js uninstall.sh package.json package-lock.json env.example README.md README.fa.md public docs ops "$STAGE/" tests
+          cp -a install.sh server.js ai-devops.js backup-automation.js icon-extract.js github-app-updater.js github-app-auto-updater.js external-file-downloader.js uninstall.sh package.json package-lock.json env.example README.md README.fa.md public docs ops tests "$STAGE/"
           python3 - "$STAGE" "$VERSION" <<'PY'
           import json, pathlib, sys
           root, version = pathlib.Path(sys.argv[1]), sys.argv[2]
