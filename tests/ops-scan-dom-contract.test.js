@@ -22,5 +22,5 @@ test('scan progress counter exists beside percentage and is available to rendere
 });
 
 test('refreshes cached admin stylesheet after the scan markup fix', () => {
-  assert.ok(html.includes('style.css?v=310'));
+  assert.ok(html.includes('style.css?v=311'));
 });
