@@ -8,7 +8,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="alternate icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/fonts.css">\n<link rel="stylesheet" href="/i18n.css?v=2">
-<link rel="stylesheet" href="/style.css?v=306">
+<link rel="stylesheet" href="/style.css?v=307">
 <style>
 .ops-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:5px 0 18px}.ops-hero h2{margin:4px 0}.ops-hero p,.ops-scan-head p{margin:4px 0;color:var(--muted);font-size:12px;line-height:1.9}
 .ops-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:14px 0 20px}.ops-metric{display:grid;gap:7px;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface,rgba(120,130,150,.06))}.ops-metric strong{font-size:1.18rem;overflow-wrap:anywhere}
@@ -26,6 +26,30 @@
 
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
+<style>
+/* Admin UI polish v2.1.41 */
+.admin-wrap{max-width:1120px;padding-top:22px}
+.dashboard-heading{padding:8px 2px 17px;margin-bottom:12px}
+.adm-tabs{position:sticky;top:0;z-index:30;gap:8px;padding:12px 4px;margin:0 -2px 18px;scrollbar-width:thin;overscroll-behavior-inline:contain}
+.adm-tabs button{min-height:42px;padding:9px 15px;border-radius:13px;font-size:12px;font-weight:700;white-space:nowrap;transition:background .18s,border-color .18s,transform .18s}
+.adm-tabs button:active{transform:scale(.97)}
+.adm-tabs button.on{box-shadow:0 5px 14px color-mix(in srgb,var(--primary) 22%,transparent)}
+#dash>[data-tab]{animation:adminPanelIn .2s ease both}
+@keyframes adminPanelIn{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.admin-wrap>.panel{border-radius:22px;padding:clamp(16px,2.5vw,26px);box-shadow:0 12px 32px rgba(25,20,45,.045)}
+.admin-wrap>.panel h2{font-size:clamp(18px,2vw,23px);letter-spacing:-.25px}
+.admin-wrap>.panel .muted{line-height:1.9}
+.updater-panel,.backup-panel,.ops-panel{overflow:hidden}
+.updater-heading,.backup-hero,.ops-hero{gap:18px}
+@media(max-width:700px){
+ .admin-wrap{padding-top:12px;padding-bottom:34px;width:calc(100% - 20px)}
+ .dashboard-heading{align-items:flex-start;gap:8px;margin-bottom:8px}
+ .adm-tabs{margin-inline:-10px;padding:10px 10px 12px;gap:7px}
+ .adm-tabs button{min-height:40px;padding:8px 12px;font-size:11px}
+ .admin-wrap>.panel{padding:15px;border-radius:18px;margin-bottom:13px}
+}
+</style>
+
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
