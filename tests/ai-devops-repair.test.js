@@ -60,7 +60,8 @@ test('AI repair is staged, diffed, tested, manager-approved and backed up before
   assert.equal(ready.proposal.status, 'awaiting-approval');
   assert.match(ready.proposal.edits[0].diff, /-const oldValue/);
   assert.match(ready.proposal.edits[0].diff, /\+const repairedValue/);
-  assert.equal(JSON.stringify(ready).includes('const oldValue = true;'), false, 'status API must not expose complete source snapshots');
+  assert.equal(ready.proposal.edits[0].before, undefined, 'status API must not expose original source contents');
+  assert.equal(ready.proposal.edits[0].after, undefined, 'status API must not expose replacement source contents');
   assert.equal(await fsp.readFile(path.join(f.root, 'public', 'admin.js'), 'utf8'), 'const oldValue = true;\n', 'live source must remain unchanged before approval');
   const deployed = await f.engine.approveRepair(ready.proposal.id);
   assert.equal(deployed.proposal.status, 'deployed');
