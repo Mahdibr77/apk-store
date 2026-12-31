@@ -24,7 +24,7 @@ function normalizeConfig(input, fallbackInterval) {
   const intervalMinutes = allowedIntervals.includes(requested) ? requested : Math.round(fallbackInterval / 60000);
   return {
     enabled: value.enabled !== false,
-    mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : 'hybrid',
+    mode: ['manual', 'hybrid', 'auto'].includes(value.mode) ? value.mode : (input ? 'hybrid' : 'auto'),
     intervalMs: intervalMinutes * 60 * 1000,
     intervalMinutes,
     channel: value.channel === 'beta' ? 'beta' : 'stable',
