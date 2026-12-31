@@ -327,6 +327,8 @@
     $('devopsStatus').textContent = devopsLabel(data.status);
     $('devopsAgentState').textContent = devopsLabel(data.status);
     $('devopsAgentState').dataset.state = busy ? 'running' : data.status;
+    $('devopsApiState').textContent = data.aiConfigured ? 'AI API آماده' : 'API تنظیم نشده';
+    $('devopsApiState').dataset.state = data.aiConfigured ? 'success' : 'warning';
     $('devopsProgressText').textContent = (Number(data.progress) || 0) + '٪';
     $('devopsProgress').setAttribute('aria-valuenow', String(Number(data.progress) || 0));
     $('devopsProgressFill').style.width = Math.max(0, Math.min(100, Number(data.progress) || 0)) + '%';
