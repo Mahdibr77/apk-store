@@ -16,6 +16,8 @@ async function fixture() {
   await fsp.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
   await fsp.writeFile(path.join(root, 'server.js'), "'use strict';\n");
   await fsp.writeFile(path.join(root, 'install.sh'), '#!/bin/sh\n');
+  await fsp.mkdir(path.join(root, '.github', 'workflows'), { recursive: true });
+  await fsp.writeFile(path.join(root, '.github', 'workflows', 'release.yml'), 'name: Publish Release\\non: workflow_dispatch\\n');
   await fsp.writeFile(path.join(root, '.env'), 'SECRET_DO_NOT_COPY=hidden\n');
   await fsp.mkdir(path.join(root, 'data'), { recursive: true });
   await fsp.writeFile(path.join(root, 'data', 'users.json'), '[{"password":"private"}]');
@@ -46,6 +48,7 @@ test('AI DevOps runs fixed diagnostics in an isolated workspace and streams stat
       assert.equal(fs.existsSync(path.join(options.cwd, '.env')), false);
       assert.equal(fs.existsSync(path.join(options.cwd, 'data', 'users.json')), false);
       assert.equal(fs.existsSync(path.join(options.cwd, 'uploads', 'private.apk')), false);
+      assert.equal(fs.existsSync(path.join(options.cwd, '.github', 'workflows', 'release.yml')), true, 'hidden GitHub workflow must be copied into the isolated workspace');
       return { stdout: 'ok', stderr: '' };
     }
   });
@@ -95,6 +98,43 @@ test('AI DevOps can stop a running diagnostic command', async t => {
   while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(engine.isRunning(), false, 'runner cleanup must finish before asserting stop state');
   assert.equal(engine.stop(), false);
+});
+
+test('AI DevOps clears only diagnostic history and preserves settings and project data', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  const engine = createAiDevops({ root: f.root, dataDir: f.dataDir, runCommand: async (command, args) => {
+    if (command === 'npm' && args[0] === 'test') { const error = new Error('test failure'); error.code = 1; error.stdout = 'not ok 1 - example'; throw error; }
+    return { stdout: 'ok', stderr: '' };
+  } });
+  engine.start();
+  await waitFor(engine.getStatus, 'failed');
+  const end = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(engine.getStatus().status, 'failed');
+  const cleared = await engine.clearHistory();
+  assert.equal(cleared.status, 'idle');
+  assert.equal(cleared.progress, 0);
+  assert.equal(cleared.checks.length, 0);
+  assert.equal(cleared.logs.length, 0);
+  assert.equal(cleared.lastFailure, null);
+  assert.equal(cleared.analysis, '');
+  assert.equal(fs.existsSync(path.join(f.root, '.env')), true);
+  assert.equal(fs.existsSync(path.join(f.root, 'data', 'users.json')), true);
+  assert.equal(fs.existsSync(path.join(f.root, 'uploads', 'private.apk')), true);
+});
+
+test('AI DevOps refuses to clear diagnostic history while a run is active', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const engine = createAiDevops({ root: f.root, dataDir: f.dataDir, runCommand: (_command, _args, options) => new Promise((_resolve, reject) => {
+    started(); options.signal.addEventListener('abort', () => { const error = new Error('aborted'); error.name = 'AbortError'; reject(error); }, { once: true });
+  }) });
+  engine.start(); await startedPromise;
+  await assert.rejects(engine.clearHistory(), /امکان پاک‌سازی گزارش/);
+  engine.stop(); await waitFor(engine.getStatus, 'canceled');
 });
 
 test('AI DevOps marks a persisted in-progress job as interrupted after restart', async t => {
