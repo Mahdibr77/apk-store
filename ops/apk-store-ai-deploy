@@ -153,7 +153,7 @@ PY
   OK=0
   for _ in $(seq 1 30); do if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi; sleep 2; done
   if [ "$OK" -ne 1 ]; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
-  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
+  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=complete; write_status success "اصلاحیه پس از بکاپ، راه‌اندازی مجدد و تست سلامت با موفقیت منتشر شد."
   rm -rf -- "$JOB"
 }
