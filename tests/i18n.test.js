@@ -103,9 +103,9 @@ test('Persian translation dictionary has no duplicate keys', () => {
 
 test('public index contains no literal escaped newline text and uses refreshed translation assets', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.doesNotMatch(html, /\\\\n<link/);
-  assert.match(html, /i18n\\.js\\?v=4/);
-  assert.match(html, /i18n\\.css\\?v=3/);
+  assert.doesNotMatch(html, /\\n<link/);
+  assert.match(html, /i18n\.js\?v=4/);
+  assert.match(html, /i18n\.css\?v=3/);
 });
 
 test('restore sessions JSON is valid and interrupted GitHub jobs are recoverable', () => {
