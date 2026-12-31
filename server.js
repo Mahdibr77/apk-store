@@ -1054,32 +1054,84 @@ app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
     backups: backupAutomation.getStatus()
   });
 });
+const opsScanDB = store(path.join(DATA_DIR, 'ops-scan-state.json'));
+let opsScan = opsScanDB.arr[0] || { id: null, state: 'idle', phase: 'idle', progress: 0, scanned: 0, total: 0, current: '', results: [], startedAt: null, finishedAt: null, message: 'هنوز اسکن اجرا نشده است.' };
+let opsScanRunning = false;
+if (opsScan.state === 'running' || opsScan.state === 'queued') { opsScan.state = 'failed'; opsScan.phase = 'interrupted'; opsScan.message = 'سرور هنگام اسکن قبلی متوقف شده بود؛ برای اطمینان اسکن را دوباره اجرا کنید.'; opsScan.finishedAt = Date.now(); }
+function publicOpsScan() {
+  return { id: opsScan.id, state: opsScan.state, phase: opsScan.phase, progress: opsScan.progress, scanned: opsScan.scanned, total: opsScan.total, current: opsScan.current, results: opsScan.results, startedAt: opsScan.startedAt, finishedAt: opsScan.finishedAt, message: opsScan.message, summary: opsScan.summary || null };
+}
+async function saveOpsScan() {
+  opsScanDB.arr.splice(0, opsScanDB.arr.length, JSON.parse(JSON.stringify(opsScan)));
+  await opsScanDB.save();
+}
+async function runOpsScan() {
+  if (opsScanRunning) return;
+  opsScanRunning = true;
+  const list = apps.slice();
+  opsScan.state = 'running'; opsScan.phase = 'preparing'; opsScan.total = list.length;
+  opsScan.scanned = 0; opsScan.progress = 0; opsScan.results = []; opsScan.current = '';
+  opsScan.message = 'اسکن کامل فایل‌ها روی سرور آغاز شد.'; await saveOpsScan();
+  try {
+    for (const appRecord of list) {
+      const filename = String(appRecord.file || '');
+      opsScan.current = appRecord.name || filename || 'فایل بدون نام';
+      opsScan.phase = 'checking-file';
+      await saveOpsScan();
+      let result;
+      try {
+        if (!filename || filename !== path.basename(filename) || filename.includes('/') || filename.includes('\\') || filename.includes('\0')) {
+          throw new Error('نام یا مسیر فایل ناامن است.');
+        }
+        const fp = path.resolve(APK_DIR, filename);
+        if (!fp.startsWith(path.resolve(APK_DIR) + path.sep)) throw new Error('مسیر فایل خارج از پوشه مجاز است.');
+        const st = await fsp.lstat(fp);
+        if (!st.isFile() || st.isSymbolicLink()) throw new Error('فایل معمولی نیست یا لینک نمادین است.');
+        if (st.size < 1 || st.size > MAX_APK) throw new Error('اندازه فایل خالی یا بیشتر از سقف مجاز است.');
+        const ext = String(appRecord.ext || path.extname(filename).slice(1)).toLowerCase();
+        if (!ext || ext !== path.extname(filename).slice(1).toLowerCase()) throw new Error('پسوند فایل با نوع ثبت‌شده برنامه مطابقت ندارد.');
+        if (!typeOk(ext)) throw new Error('این پسوند در تنظیمات سرور مجاز نیست.');
+        const ft = FILE_TYPES[ext];
+        if (ft && ft.ok && !ft.ok(await magic(fp))) throw new Error('محتوای واقعی فایل با پسوند آن مطابقت ندارد.');
+        opsScan.phase = 'hashing'; await saveOpsScan();
+        const digest = await sha256(fp);
+        const storedHash = String(appRecord.sha256 || '').replace(/^sha256:/i, '').toLowerCase();
+        if (storedHash && !/^[a-f0-9]{64}$/.test(storedHash)) throw new Error('SHA-256 ثبت‌شده در اطلاعات برنامه معتبر نیست.');
+        if (storedHash && storedHash !== digest) throw new Error('مغایرت SHA-256: محتوای فایل با هش ثبت‌شده متفاوت است.');
+        result = { id: appRecord.id, name: appRecord.name, status: storedHash ? 'ok' : 'warning', message: storedHash ? 'فایل، مسیر، اندازه، نوع محتوا و SHA-256 تأیید شدند.' : 'فایل و نوع آن سالم است؛ هش SHA-256 قبلی در اطلاعات برنامه ثبت نشده بود.', size: st.size, sha256: digest, storedHash: !!storedHash };
+      } catch (error) {
+        result = { id: appRecord.id, name: appRecord.name, status: 'error', message: String(error.message || 'بررسی فایل ناموفق بود.').slice(0, 220) };
+        addOpsEvent('file-scan', 'مشکل در بررسی فایل: ' + (appRecord.name || ''), result.message, 'warning');
+      }
+      opsScan.results.push(result);
+      opsScan.scanned += 1;
+      opsScan.progress = opsScan.total ? Math.floor(opsScan.scanned / opsScan.total * 100) : 100;
+      opsScan.phase = 'checking-file';
+      opsScan.message = 'بررسی ' + opsScan.scanned + ' از ' + opsScan.total + ' فایل کامل شد.';
+      await saveOpsScan();
+    }
+    const summary = { total: opsScan.total, ok: opsScan.results.filter(x => x.status === 'ok').length, warning: opsScan.results.filter(x => x.status === 'warning').length, error: opsScan.results.filter(x => x.status === 'error').length };
+    opsScan.summary = summary; opsScan.state = 'completed'; opsScan.phase = 'complete'; opsScan.progress = 100;
+    opsScan.current = ''; opsScan.message = 'اسکن کامل شد.'; opsScan.finishedAt = Date.now();
+    addOpsEvent('security-scan', 'بررسی سلامت فایل‌ها انجام شد', summary.ok + ' سالم، ' + summary.warning + ' هشدار، ' + summary.error + ' خطا', summary.error ? 'warning' : summary.warning ? 'warning' : 'success');
+    await saveOpsScan();
+  } catch (error) {
+    opsScan.state = 'failed'; opsScan.phase = 'failed'; opsScan.message = String(error.message || 'خطای اسکن').slice(0, 200); opsScan.finishedAt = Date.now();
+    await saveOpsScan();
+  } finally { opsScanRunning = false; }
+}
 app.post('/api/admin/ops/scan', auth, managerOnly, async (_req, res) => {
-  const results = [];
-  for (const appRecord of apps) {
-    const filename = String(appRecord.file || '');
-    if (!/^[a-f0-9]{24}\.[a-z0-9]{1,10}$/i.test(filename)) {
-      results.push({ id: appRecord.id, name: appRecord.name, status: 'warning', message: 'نام فایل با الگوی ذخیره‌سازی معتبر مطابقت ندارد.' });
-      continue;
-    }
-    const fp = path.join(APK_DIR, filename);
-    try {
-      const st = await fsp.lstat(fp);
-      if (!st.isFile() || st.isSymbolicLink()) throw new Error('مسیر فایل امن نیست.');
-      const ext = String(appRecord.ext || path.extname(filename).slice(1)).toLowerCase();
-      const ft = FILE_TYPES[ext];
-      if (!ft || (ft.ok && !ft.ok(await magic(fp)))) throw new Error('محتوای فایل با نوع ثبت‌شده مطابقت ندارد.');
-      const digest = await sha256(fp);
-      results.push({ id: appRecord.id, name: appRecord.name, status: 'ok', size: st.size, sha256: digest, message: 'فایل موجود است و نوع محتوا با پسوند ثبت‌شده مطابقت دارد.' });
-    } catch (error) {
-      results.push({ id: appRecord.id, name: appRecord.name, status: 'error', message: String(error.message || 'فایل قابل بررسی نیست.').slice(0, 180) });
-      addOpsEvent('file-scan', 'مشکل در بررسی فایل: ' + appRecord.name, error.message, 'warning');
-    }
-  }
-  const summary = { scannedAt: Date.now(), total: results.length, ok: results.filter(x => x.status === 'ok').length, warning: results.filter(x => x.status === 'warning').length, error: results.filter(x => x.status === 'error').length, results };
-  addOpsEvent('security-scan', 'بررسی سلامت فایل‌ها انجام شد', summary.ok + ' سالم، ' + summary.warning + ' هشدار، ' + summary.error + ' خطا', summary.error ? 'warning' : 'success');
-  res.json(summary);
+  if (opsScanRunning) return res.status(202).json(publicOpsScan());
+  opsScan = { id: rid(), state: 'queued', phase: 'queued', progress: 0, scanned: 0, total: apps.length, current: '', results: [], startedAt: Date.now(), finishedAt: null, message: 'اسکن در صف اجرا قرار گرفت.' };
+  await saveOpsScan();
+  res.status(202).json(publicOpsScan());
+  setImmediate(() => runOpsScan());
 });
+app.get('/api/admin/ops/scan', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json(publicOpsScan());
+});
+
 app.get('/api/admin/ops/notifications', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json({ items: opsEvents.slice(0, 100), unread: opsEvents.filter(x => !x.readAt).length });
