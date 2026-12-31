@@ -1418,6 +1418,8 @@ const APP_UPDATE_BACKUP_DIR = path.join(DATA_DIR, 'github-app-backups');
 async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
   const current = apps.find(item => item.id === appRecord.id);
   if (!current || current !== appRecord) throw new Error('برنامه هنگام به‌روزرسانی تغییر کرده یا حذف شده است.');
+  if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، به‌روزرسانی خودکار موقتاً متوقف شد.');
+  if (sessions.some(session => session.replaceId === current.id)) throw new Error('برای این برنامه یک جایگزینی دستی نیمه‌تمام وجود دارد؛ ابتدا آن را تعیین تکلیف کن.');
   const ext = String(current.ext || '').toLowerCase();
   const ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
   if (!ft) throw new Error('نوع فایل برنامه دیگر مجاز نیست.');
