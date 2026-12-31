@@ -352,7 +352,7 @@
     });
     $('devopsAnalysis').textContent = data.analysis || (data.aiConfigured
       ? 'پس از پایان بررسی، تحلیل هوش مصنوعی اینجا نمایش داده می‌شود.'
-      : 'برای تحلیل هوش مصنوعی، AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL را در فایل .env سرور تنظیم کن.');
+      : 'برای فعال شدن تحلیل و اصلاح هوشمند، AI را در تنظیمات همین پنل فعال کن. بدون API، بررسی‌ها و تست‌های معمول فعال می‌مانند.');
     $('devopsLogs').replaceChildren();
     (Array.isArray(data.logs) ? data.logs : []).slice(0, 100).forEach(appendDevopsLog);
     renderDevopsProposal(data.proposal);
