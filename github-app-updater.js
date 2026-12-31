@@ -51,7 +51,8 @@ async function inspectApkAbis(filePath) {
       if (match && APK_ABIS.includes(match[1])) found.add(match[1]);
       offset += 46 + nameLength + extraLength + commentLength;
     }
-    return Array.from(found).sort();
+    // APKs without native libraries are architecture-independent (universal).
+    return found.size ? Array.from(found).sort() : ['universal'];
   } finally {
     await handle.close();
   }
