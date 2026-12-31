@@ -1533,7 +1533,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
 const GITHUB_JOB_FILE = path.join(DATA_DIR, 'github-update-jobs.json');
 let githubJobs = [];
 try {
-  const savedJobs = JSON.parse(await fsp.readFile(GITHUB_JOB_FILE, 'utf8'));
+  const savedJobs = JSON.parse(fs.readFileSync(GITHUB_JOB_FILE, 'utf8'));
   if (Array.isArray(savedJobs)) githubJobs = savedJobs;
 } catch (_) {}
 const githubJobLocks = new Set();
