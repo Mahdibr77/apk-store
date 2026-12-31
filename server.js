@@ -1077,6 +1077,11 @@ app.post('/api/admin/devops/repair/generate', auth, managerOnly, async (req, res
     res.status(202).json(result);
   } catch (error) { res.status(400).json({ error: error.message || 'تولید اصلاحیه ناموفق بود.' }); }
 });
+app.post('/api/admin/devops/repair/discard', auth, managerOnly, async (req, res) => {
+  try { res.json(await aiDevops.discardRepair(req.body && req.body.proposalId)); }
+  catch (error) { res.status(409).json({ error: error.message || 'رد اصلاحیه ناموفق بود.' }); }
+});
+
 app.post('/api/admin/devops/repair/approve', auth, managerOnly, async (req, res) => {
   try {
     const result = await aiDevops.approveRepair(req.body && req.body.proposalId);
