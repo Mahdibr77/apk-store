@@ -49,6 +49,8 @@ run_update(){
   mkdir -p "$STATE"
   exec 9>"$STATE/update.lock"
   if ! flock -n 9; then PHASE=failed; write_status failed "یک به‌روزرسانی دیگر در حال اجراست؛ درخواست جدید اجرا نشد." "$TARGET_VERSION" || true; exit 1; fi
+  exec 8>/var/lock/apk-store-deploy.lock
+  flock 8
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
   for cmd in curl python3 sha256sum tar systemctl systemd-run flock npm awk sed tail tr seq sleep find install chown chmod grep visudo; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   TMP="$(mktemp -d "$STATE/work.XXXXXX")"
