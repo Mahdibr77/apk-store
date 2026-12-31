@@ -387,12 +387,16 @@ function createAiDevops(options) {
       log('success', 'اصلاحیه تأییدشده منتشر شد و تست‌های پس از انتشار موفق بودند.'); publish('deployed', snapshot()); return snapshot();
     } catch (error) {
       log('error', 'انتشار ناموفق بود؛ بازگردانی خودکار آغاز می‌شود.', error.message);
+      let rollbackFailed = false;
       for (const edit of written.reverse()) {
         try { const backup = path.join(backupDir, edit.path), target = path.join(root, edit.path); const temp = target + '.rollback-' + crypto.randomBytes(6).toString('hex') + '.tmp'; await fsp.copyFile(backup, temp); await fsp.rename(temp, target); }
-        catch (rollbackError) { log('critical', 'بازگردانی خودکار فایل ناموفق بود: ' + edit.path, rollbackError.message); }
+        catch (rollbackError) { rollbackFailed = true; log('critical', 'بازگردانی خودکار فایل ناموفق بود: ' + edit.path, rollbackError.message); }
       }
-      proposal.status = 'rolled-back'; proposal.rollbackAt = Date.now(); state.status = 'rolled-back'; state.phase = 'rolled-back'; state.error = redact(error.message); state.current = 'انتشار شکست خورد؛ بازگردانی خودکار انجام شد.'; state.finishedAt = Date.now();
-      publish('rolled-back', snapshot()); throw error;
+      proposal.status = rollbackFailed ? 'rollback-failed' : 'rolled-back'; proposal.rollbackAt = Date.now();
+      state.status = rollbackFailed ? 'rollback-failed' : 'rolled-back'; state.phase = state.status; state.error = redact(error.message);
+      state.current = rollbackFailed ? 'انتشار شکست خورد و بازگردانی کامل نشد؛ بررسی دستی فوری لازم است.' : 'انتشار شکست خورد؛ بازگردانی خودکار انجام شد.';
+      state.finishedAt = Date.now();
+      publish(state.status, snapshot()); throw error;
     } finally { controller = null; await persist().catch(() => {}); running = false; }
   }
   async function run() {
