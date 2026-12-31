@@ -828,6 +828,105 @@
     });
   };
 
+  // ---------- مرکز تنظیمات مستقل به‌روزرسانی هوشمند ----------
+  var smartUpdatePollTimer = null;
+  function smartUpdateActive() {
+    return !!me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'smart';
+  }
+  function renderSmartUpdateStatus(status) {
+    var box = $('smartUpdateSummary');
+    if (!box) return;
+    var state = status.running ? 'در حال بررسی' : status.enabled ? 'فعال' : 'متوقف';
+    box.textContent = 'وضعیت موتور: ' + state + ' · حالت: ' + (status.mode || 'hybrid') +
+      ' · بررسی‌شده: ' + nf.format(status.checked || 0) +
+      ' · نسخه جدید: ' + nf.format((status.apps || []).filter(function (x) { return x.state === 'update-available'; }).length) +
+      ' · نصب موفق: ' + nf.format(status.updated || 0) +
+      ' · خطا: ' + nf.format(status.failed || 0) +
+      (status.nextRunAt ? ' · بررسی بعدی: ' + new Date(status.nextRunAt).toLocaleString() : '');
+    box.dataset.state = status.failed ? 'warning' : status.running ? 'running' : status.enabled ? 'success' : 'idle';
+    var results = $('smartUpdateResults');
+    results.replaceChildren();
+    var items = Array.isArray(status.apps) ? status.apps : [];
+    if (!items.length) {
+      results.appendChild(opsNode('p', 'meta', status.lastFinishedAt ? 'در آخرین بررسی برنامه‌ای برای نمایش وجود نداشت.' : 'هنوز بررسی‌ای اجرا نشده است.'));
+    }
+    items.slice().reverse().forEach(function (item) {
+      var row = opsNode('article', 'ops-row');
+      var stateText = item.state === 'updated' ? 'به‌روزرسانی شد' : item.state === 'update-available' ? 'نسخه جدید موجود است' : item.state === 'up-to-date' ? 'به‌روز است' : item.state === 'failed' ? 'خطا' : 'رد شد';
+      var title = opsNode('strong', '', (item.name || item.appId || 'برنامه') + ' · ' + stateText);
+      var detail = item.message || (item.currentVersion && item.latestVersion ? item.currentVersion + ' ← ' + item.latestVersion : '');
+      row.append(title, opsNode('p', 'meta', detail));
+      results.appendChild(row);
+    });
+    $('smartUpdateRun').disabled = !!status.running;
+    $('smartUpdateRun').textContent = status.running ? 'بررسی در حال اجرا…' : 'بررسی نسخه‌ها اکنون';
+  }
+  function loadSmartUpdateSettings() {
+    if (!smartUpdateActive()) return;
+    api('GET', '/api/admin/smart-update/settings').then(function (data) {
+      if (!smartUpdateActive()) return;
+      var s = data.settings || {};
+      $('smartUpdateEnabled').checked = s.enabled !== false;
+      $('smartUpdateMode').value = ['manual', 'hybrid', 'auto'].indexOf(s.mode) > -1 ? s.mode : 'hybrid';
+      $('smartUpdateInterval').value = String(s.intervalMinutes || 60);
+      $('smartUpdateChannel').value = s.channel === 'beta' ? 'beta' : 'stable';
+      renderSmartUpdateStatus(data.status || {});
+    }).catch(function (error) {
+      $('smartUpdateMessage').textContent = 'دریافت تنظیمات ناموفق بود: ' + error.message;
+    });
+  }
+  $('smartUpdateSave').onclick = function () {
+    var button = this;
+    if (button.disabled) return;
+    button.disabled = true;
+    $('smartUpdateMessage').textContent = 'در حال ذخیره تنظیمات…';
+    api('PUT', '/api/admin/smart-update/settings', {
+      enabled: $('smartUpdateEnabled').checked,
+      mode: $('smartUpdateMode').value,
+      intervalMinutes: Number($('smartUpdateInterval').value),
+      channel: $('smartUpdateChannel').value
+    }).then(function (data) {
+      $('smartUpdateMessage').textContent = 'تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.';
+      renderSmartUpdateStatus(data.status || {});
+      saveToast('تنظیمات به‌روزرسانی هوشمند ذخیره شد.', true);
+    }).catch(function (error) {
+      $('smartUpdateMessage').textContent = 'ذخیره تنظیمات ناموفق بود: ' + error.message;
+      saveToast('ذخیره تنظیمات ناموفق بود.', false);
+    }).finally(function () { button.disabled = false; });
+  };
+  $('smartUpdateRun').onclick = function () {
+    var button = this;
+    if (button.disabled) return;
+    button.disabled = true;
+    $('smartUpdateMessage').textContent = 'درخواست بررسی نسخه‌ها ارسال شد…';
+    api('POST', '/api/admin/github-auto-updates/run', {}).then(function (data) {
+      $('smartUpdateMessage').textContent = data.message || 'بررسی در صف اجرا قرار گرفت.';
+      pollSmartUpdateStatus();
+    }).catch(function (error) {
+      $('smartUpdateMessage').textContent = 'شروع بررسی ناموفق بود: ' + error.message;
+      button.disabled = false;
+    });
+  };
+  function pollSmartUpdateStatus() {
+    if (!smartUpdateActive()) return;
+    api('GET', '/api/admin/github-auto-updates/status').then(function (status) {
+      if (!smartUpdateActive()) return;
+      renderSmartUpdateStatus(status);
+      if (status.running) smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 1200);
+    }).catch(function () {
+      if (smartUpdateActive()) smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 4000);
+    });
+  }
+  window.addEventListener('smart-update-tab-open', function () {
+    loadSmartUpdateSettings();
+    clearTimeout(smartUpdatePollTimer);
+    pollSmartUpdateStatus();
+  });
+  window.addEventListener('smart-update-tab-close', function () {
+    clearTimeout(smartUpdatePollTimer);
+    smartUpdatePollTimer = null;
+  });
+
   // ---------- ورود ----------
   $('loginBtn').onclick = function () {
     api('POST', '/api/admin/login', { username: $('lu').value, password: $('lp').value })
