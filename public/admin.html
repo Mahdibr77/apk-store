@@ -313,6 +313,16 @@
 
     <section id="edReplace" class="replace-box">
       <div class="rb-head"><span class="rb-ico">🔄</span><div><h3>جایگزینی فایل</h3><div id="edCur" class="meta"></div></div></div>
+      <div class="github-app-update">
+        <h3>به‌روزرسانی هوشمند از GitHub</h3>
+        <p class="meta">مخزن انتشار این برنامه را ثبت کن. نسخه جدید بررسی و فایل سازگار از Release دریافت می‌شود؛ سپس با روند آپلود امن سایت، همین برنامه جایگزین خواهد شد.</p>
+        <label for="edGithubRepo">آدرس مخزن GitHub</label>
+        <input id="edGithubRepo" type="url" dir="ltr" maxlength="300" placeholder="https://github.com/owner/repository">
+        <label for="edGithubPattern">الگوی نام فایل (اختیاری)</label>
+        <input id="edGithubPattern" type="text" dir="ltr" maxlength="100" placeholder="مثلاً arm64 یا windows">
+        <div class="acts mt"><button id="edGithubSave" class="btn sec sm" type="button">ذخیره منبع</button><button id="edGithubCheck" class="btn sm" type="button">بررسی و بروزرسانی</button></div>
+        <div id="edGithubStatus" class="msg" role="status" aria-live="polite"></div>
+      </div>
 
       <div id="edPendBox" class="ed-pend" hidden>
         <div class="pd-t">⏳ یک جایگزینی نیمه‌تمام برای این فایل وجود دارد</div>
