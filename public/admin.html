@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/style.css?v=312">
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
-<link rel="stylesheet" href="/admin.css?v=3">
+<link rel="stylesheet" href="/admin.css?v=4">
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
@@ -224,21 +224,29 @@
     </section>
 
     <section class="panel smart-update-panel" id="smartUpdatePanel" hidden aria-labelledby="smartUpdateTitle">
-      <header class="updater-heading">
-        <div><span class="eyebrow">SMART UPDATE ENGINE</span><h2 id="smartUpdateTitle">مرکز مدیریت به‌روزرسانی هوشمند</h2><p class="muted">مدیریت مستقل اتصال GitHub، زمان‌بندی بررسی نسخه‌ها و سیاست نصب برنامه‌ها.</p></div>
+      <header class="smart-update-hero">
+        <div class="smart-update-brand">
+          <span class="smart-update-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12"/><circle cx="12" cy="12" r="5"/></svg>
+          </span>
+          <div><span class="smart-update-kicker">SMART UPDATE ENGINE</span><h2 id="smartUpdateTitle">مرکز مدیریت به‌روزرسانی هوشمند</h2><p>مدیریت مستقل اتصال GitHub، زمان‌بندی بررسی نسخه‌ها و سیاست نصب برنامه‌ها.</p></div>
+        </div>
+        <span class="smart-update-private"><i></i> فقط مدیر اصلی</span>
       </header>
+      <div class="smart-update-section-label"><span>نمای کلی موتور</span><span>LIVE STATUS</span></div>
       <div class="smart-update-summary" id="smartUpdateSummary" role="status">در حال دریافت وضعیت موتور…</div>
+      <div class="smart-update-section-label"><span>پیکربندی و سیاست اجرا</span><span>ENGINE SETTINGS</span></div>
       <div class="smart-update-grid">
-        <label class="smart-update-setting"><span>وضعیت موتور</span><span class="meta">فعال یا متوقف کردن بررسی خودکار نسخه‌ها</span><input id="smartUpdateEnabled" type="checkbox" checked></label>
-        <label class="smart-update-setting" for="smartUpdateMode"><span>سیاست اجرا</span><span class="meta">تعیین نحوه بررسی و نصب نسخه‌ها</span><select id="smartUpdateMode"><option value="manual">دستی؛ فقط با فرمان مدیر</option><option value="hybrid" selected>نیمه‌خودکار؛ شناسایی و اعلام نسخه جدید</option><option value="auto">خودکار؛ شناسایی و نصب نسخه جدید</option></select></label>
-        <label class="smart-update-setting" for="smartUpdateInterval"><span>فاصله بررسی خودکار</span><span class="meta">فقط در حالت نیمه‌خودکار و خودکار</span><select id="smartUpdateInterval"><option value="15">هر ۱۵ دقیقه</option><option value="30">هر ۳۰ دقیقه</option><option value="60" selected>هر ۱ ساعت</option><option value="180">هر ۳ ساعت</option><option value="360">هر ۶ ساعت</option><option value="720">هر ۱۲ ساعت</option><option value="1440">روزانه</option><option value="10080">هفتگی</option></select></label>
-        <label class="smart-update-setting" for="smartUpdateChannel"><span>کانال انتشار پیش‌فرض</span><span class="meta">برای برنامه‌هایی که کانال اختصاصی ندارند</span><select id="smartUpdateChannel"><option value="stable" selected>Stable فقط نسخه پایدار</option><option value="beta">Beta نسخه آزمایشی</option></select></label>
-        <label class="smart-update-setting" for="smartUpdateConcurrency"><span>تعداد بررسی هم‌زمان</span><span class="meta">برای کنترل فشار شبکه و منابع سرور</span><select id="smartUpdateConcurrency"><option value="1">۱ برنامه هم‌زمان</option><option value="2">۲ برنامه هم‌زمان</option><option value="3">۳ برنامه هم‌زمان</option></select></label>
-        <label class="smart-update-setting" for="smartUpdateRetries"><span>تلاش مجدد دریافت اطلاعات GitHub</span><span class="meta">فقط درخواست‌های خواندنی انتشار؛ نصب تکراری انجام نمی‌شود</span><select id="smartUpdateRetries"><option value="0">بدون تلاش مجدد</option><option value="1">۱ بار</option><option value="2" selected>۲ بار</option><option value="3">۳ بار</option><option value="4">۴ بار</option><option value="5">۵ بار</option></select></label>
-        <label class="smart-update-setting"><span>بررسی پس از راه‌اندازی سرور</span><span class="meta">۴۵ ثانیه پس از شروع سرویس، یک بررسی اولیه اجرا شود</span><input id="smartUpdateStartupScan" type="checkbox" checked></label>
+        <label class="smart-update-setting smart-setting-toggle"><span class="smart-setting-icon" aria-hidden="true">◉</span><span class="smart-setting-copy"><strong>وضعیت موتور</strong><small>فعال یا متوقف کردن بررسی خودکار نسخه‌ها</small></span><input id="smartUpdateEnabled" type="checkbox" checked></label>
+        <label class="smart-update-setting" for="smartUpdateMode"><span class="smart-setting-icon" aria-hidden="true">⇄</span><span class="smart-setting-copy"><strong>سیاست اجرا</strong><small>تعیین نحوه بررسی و نصب نسخه‌ها</small></span><select id="smartUpdateMode"><option value="manual">دستی؛ فقط با فرمان مدیر</option><option value="hybrid" selected>نیمه‌خودکار؛ شناسایی و اعلام نسخه جدید</option><option value="auto">خودکار؛ شناسایی و نصب نسخه جدید</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateInterval"><span class="smart-setting-icon" aria-hidden="true">◷</span><span class="smart-setting-copy"><strong>فاصله بررسی خودکار</strong><small>فقط در حالت نیمه‌خودکار و خودکار</small></span><select id="smartUpdateInterval"><option value="15">هر ۱۵ دقیقه</option><option value="30">هر ۳۰ دقیقه</option><option value="60" selected>هر ۱ ساعت</option><option value="180">هر ۳ ساعت</option><option value="360">هر ۶ ساعت</option><option value="720">هر ۱۲ ساعت</option><option value="1440">روزانه</option><option value="10080">هفتگی</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateChannel"><span class="smart-setting-icon" aria-hidden="true">◈</span><span class="smart-setting-copy"><strong>کانال انتشار پیش‌فرض</strong><small>برای برنامه‌هایی که کانال اختصاصی ندارند</small></span><select id="smartUpdateChannel"><option value="stable" selected>Stable فقط نسخه پایدار</option><option value="beta">Beta نسخه آزمایشی</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateConcurrency"><span class="smart-setting-icon" aria-hidden="true">▦</span><span class="smart-setting-copy"><strong>تعداد بررسی هم‌زمان</strong><small>برای کنترل فشار شبکه و منابع سرور</small></span><select id="smartUpdateConcurrency"><option value="1">۱ برنامه هم‌زمان</option><option value="2">۲ برنامه هم‌زمان</option><option value="3">۳ برنامه هم‌زمان</option></select></label>
+        <label class="smart-update-setting" for="smartUpdateRetries"><span class="smart-setting-icon" aria-hidden="true">↻</span><span class="smart-setting-copy"><strong>تلاش مجدد دریافت اطلاعات GitHub</strong><small>فقط درخواست‌های خواندنی انتشار؛ نصب تکراری انجام نمی‌شود</small></span><select id="smartUpdateRetries"><option value="0">بدون تلاش مجدد</option><option value="1">۱ بار</option><option value="2" selected>۲ بار</option><option value="3">۳ بار</option><option value="4">۴ بار</option><option value="5">۵ بار</option></select></label>
+        <label class="smart-update-setting smart-setting-toggle" for="smartUpdateStartupScan"><span class="smart-setting-icon" aria-hidden="true">⏱</span><span class="smart-setting-copy"><strong>بررسی پس از راه‌اندازی سرور</strong><small>۴۵ ثانیه پس از شروع سرویس، یک بررسی اولیه اجرا شود</small></span><input id="smartUpdateStartupScan" type="checkbox" checked></label>
       </div>
-      <div class="smart-update-actions"><button class="btn" id="smartUpdateSave" type="button">ذخیره تنظیمات</button><button class="btn sec" id="smartUpdateRun" type="button">بررسی نسخه‌ها اکنون</button><span id="smartUpdateMessage" class="meta" role="status" aria-live="polite"></span></div>
-      <section class="ops-section"><h3>وضعیت و گزارش آخرین بررسی</h3><div id="smartUpdateResults" class="ops-results"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
+      <div class="smart-update-actions"><button class="btn smart-save-btn" id="smartUpdateSave" type="button">ذخیره تنظیمات</button><button class="btn sec smart-run-btn" id="smartUpdateRun" type="button">بررسی نسخه‌ها اکنون</button><span id="smartUpdateMessage" class="meta" role="status" aria-live="polite"></span></div>
+      <section class="ops-section smart-update-report"><div class="smart-update-section-label"><span>وضعیت و گزارش آخرین بررسی</span><span>SCAN REPORT</span></div><div id="smartUpdateResults" class="ops-results"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
       <p class="ops-disclaimer">در حالت نیمه‌خودکار، نسخه‌های جدید شناسایی و گزارش می‌شوند و نصب باید از مسیر مدیریت همان برنامه انجام شود. این بخش هیچ عملیات بکاپی اجرا نمی‌کند و تنظیمات آپلود، ویرایش و جایگزینی فایل را تغییر نمی‌دهد.</p>
     </section>
 
