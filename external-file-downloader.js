@@ -66,11 +66,15 @@ function safeFilename(value) {
   name = name.replace(/[^\p{L}\p{N}._ -]/gu, '_').replace(/^\.+/, '').slice(0, 180);
   return name && name !== '.' && name !== '..' ? name : '';
 }
-function filenameFromResponse(response, url) {
+function filenameFromResponse(response, url, expectedExtension) {
   const disposition = String(response.headers['content-disposition'] || '');
   const utf = disposition.match(/filename\*=UTF-8''([^;]+)/i);
   const basic = disposition.match(/filename\s*=\s*"?([^";]+)"?/i);
-  return (utf ? safeFilename(utf[1]) : basic ? safeFilename(basic[1]) : '') || safeFilename(url.pathname.split('/').pop()) || 'download.bin';
+  let name = (utf ? safeFilename(utf[1]) : basic ? safeFilename(basic[1]) : '') || safeFilename(url.pathname.split('/').pop());
+  const ext = String(expectedExtension || '').replace(/^\./, '').toLowerCase();
+  if (!name || name === 'download' || name === 'download.bin') name = ext ? 'download.' + ext : 'download.bin';
+  else if (ext && !/\.[a-z0-9]{1,15}$/i.test(name)) name += '.' + ext;
+  return name;
 }
 function requestOnce(url, address, redirectsLeft) {
   return new Promise((resolve, reject) => {
@@ -97,11 +101,12 @@ function requestOnce(url, address, redirectsLeft) {
     request.on('error', reject); request.end();
   });
 }
-async function downloadExternalFile(inputUrl, destination, maxBytes, expectedSha256) {
+async function downloadExternalFile(inputUrl, destination, maxBytes, expectedSha256, expectedExtension) {
   let url = validateExternalUrl(inputUrl), result;
   for (let hop = 0; hop <= 5; hop++) {
     const address = await resolvePublicHost(url.hostname);
     result = await requestOnce(url, address, 5 - hop);
+    if (!result.redirect) result.filename = filenameFromResponse(result.response, result.finalUrl, expectedExtension);
     if (!result.redirect) break;
     url = result.redirect;
   }
@@ -133,4 +138,4 @@ function normalizeExpectedSha256(value) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('SHA-256 باید دقیقاً ۶۴ رقم هگزادسیمال باشد.');
   return digest;
 }
-module.exports = { validateExternalUrl, isPublicAddress, safeFilename, normalizeExpectedSha256, downloadExternalFile };
+module.exports = { validateExternalUrl, isPublicAddress, safeFilename, filenameFromResponse, normalizeExpectedSha256, downloadExternalFile };
