@@ -1097,6 +1097,15 @@ app.get('/api/admin/devops/report', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json({ report: aiDevops.getDiagnosticReport() });
 });
+app.post('/api/admin/devops/report/clear', auth, managerOnly, async (_req, res) => {
+  try {
+    const status = await aiDevops.clearHistory();
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.json({ ok: true, status });
+  } catch (error) {
+    res.status(409).json({ error: error.message || 'پاک‌سازی گزارش انجام نشد.' });
+  }
+});
 app.post('/api/admin/devops/run', auth, managerOnly, (_req, res) => {
   const result = aiDevops.start();
   if (!result.accepted) return res.status(409).json({ error: 'یک بررسی AI DevOps در حال اجراست.', status: result.status });
