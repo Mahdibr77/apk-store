@@ -1057,6 +1057,7 @@ app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
 const opsScanDB = store(path.join(DATA_DIR, 'ops-scan-state.json'));
 let opsScan = opsScanDB.arr[0] || { id: null, state: 'idle', phase: 'idle', progress: 0, scanned: 0, total: 0, current: '', results: [], startedAt: null, finishedAt: null, message: 'هنوز اسکن اجرا نشده است.' };
 let opsScanRunning = false;
+if (opsScan.state === 'running' || opsScan.state === 'queued') { opsScan.state = 'failed'; opsScan.phase = 'interrupted'; opsScan.message = 'سرور هنگام اسکن قبلی متوقف شده بود؛ برای اطمینان اسکن را دوباره اجرا کنید.'; opsScan.finishedAt = Date.now(); }
 function publicOpsScan() {
   return { id: opsScan.id, state: opsScan.state, phase: opsScan.phase, progress: opsScan.progress, scanned: opsScan.scanned, total: opsScan.total, current: opsScan.current, results: opsScan.results, startedAt: opsScan.startedAt, finishedAt: opsScan.finishedAt, message: opsScan.message, summary: opsScan.summary || null };
 }
