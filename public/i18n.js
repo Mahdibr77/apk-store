@@ -955,6 +955,7 @@
     "دانلود سریع، امن و ساده": "Fast, safe, and simple downloads",
     "ورود مدیر": "Admin Login",
     "به‌روزرسانی هوشمند": "Smart Updates",
+    "⚙️ به‌روزرسانی هوشمند": "⚙️ Smart Updates",
     "مرکز مدیریت به‌روزرسانی هوشمند": "Smart Update Center",
     "مدیریت مستقل اتصال GitHub، زمان‌بندی بررسی نسخه‌ها و سیاست نصب برنامه‌ها.": "Independently manage GitHub sources, release-check schedules, and app installation policies.",
     "وضعیت موتور": "Engine status",
