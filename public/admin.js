@@ -72,7 +72,7 @@
         ['خطاهای GitHub', s.github.failedJobs.length]
       ];
       items.forEach(function (item) {
-        var card = opsNode('div', 'ops-metric');
+        var card = opsNode('article', 'ops-metric');
         card.appendChild(opsNode('span', 'meta', item[0]));
         card.appendChild(opsNode('strong', '', String(item[1])));
         metrics.appendChild(card);
@@ -80,7 +80,7 @@
       var top = $('opsTopApps'); top.textContent = '';
       if (!s.catalog.topApps.length) top.appendChild(opsNode('p', 'meta', 'هنوز برنامه‌ای ثبت نشده است.'));
       s.catalog.topApps.forEach(function (app) {
-        var row = opsNode('div', 'ops-row');
+        var row = opsNode('article', 'ops-row');
         row.appendChild(opsNode('strong', '', app.name));
         row.appendChild(opsNode('span', 'meta', String(app.downloads) + ' دانلود'));
         top.appendChild(row);
@@ -94,7 +94,7 @@
     var items = data && data.items || [];
     if (!items.length) box.appendChild(opsNode('p', 'meta', 'اعلانی ثبت نشده است.'));
     items.slice(0, 30).forEach(function (event) {
-      var row = opsNode('div', 'ops-row ops-event ' + (event.severity || 'info'));
+      var row = opsNode('article', 'ops-row ops-event ' + (event.severity || 'info'));
       var content = opsNode('div', '');
       content.appendChild(opsNode('strong', '', event.title));
       content.appendChild(opsNode('p', 'meta', event.detail || ''));
@@ -112,7 +112,7 @@
     $('opsScanCount').textContent = (Number(scan.scanned) || 0).toLocaleString('fa-IR') + ' از ' + (Number(scan.total) || 0).toLocaleString('fa-IR') + ' فایل';
     $('opsProgressFill').style.width = progress + '%';
     $('opsProgressBar').setAttribute('aria-valuenow', String(progress));
-    $('opsScanState').textContent = scan.state === 'running' ? 'در حال اسکن' : scan.state === 'queued' ? 'در صف' : scan.state === 'completed' ? 'تکمیل شد' : scan.state === 'failed' ? 'ناموفق' : 'آماده';
+    $('opsScanState').textContent = scan.state === 'running' ? 'در حال اسکن' : scan.state === 'queued' ? 'در صف اجرا' : scan.state === 'completed' ? 'تکمیل شد' : scan.state === 'failed' ? 'ناموفق' : 'آماده';
     $('opsScanLive').textContent = scan.current ? 'در حال بررسی: ' + scan.current + ' — ' + (scan.message || '') : (scan.message || 'هنوز اسکن اجرا نشده است.');
     $('opsLiveDot').className = scan.state === 'running' || scan.state === 'queued' ? 'active' : scan.state === 'completed' ? 'done' : '';
     var results = scan.results || [];
@@ -122,18 +122,25 @@
     var box = $('opsScanDetails'); box.textContent = '';
     if (!results.length) box.appendChild(opsNode('p', 'meta', 'نتیجه‌ای برای نمایش وجود ندارد.'));
     results.forEach(function (item) {
-      var row = opsNode('div', 'ops-row');
+      var row = opsNode('article', 'ops-row');
       var detail = opsNode('div', 'ops-result');
       detail.appendChild(opsNode('strong', '', item.name || item.id || 'برنامه بدون نام'));
       detail.appendChild(opsNode('small', '', item.message || ''));
-      if (item.sha256) detail.appendChild(opsNode('small', 'meta', 'SHA-256: ' + item.sha256));
+      if (item.size) detail.appendChild(opsNode('small', '', 'اندازه فایل: ' + opsBytes(item.size)));
+      if (item.sha256) {
+        var hash = opsNode('small', 'ops-hash', item.sha256);
+        hash.setAttribute('dir', 'ltr');
+        hash.setAttribute('title', 'SHA-256');
+        detail.appendChild(opsNode('span', 'ops-hash-label', 'کد SHA-256'));
+        detail.appendChild(hash);
+      }
       row.appendChild(detail);
       var label = item.status === 'ok' ? 'سالم' : item.status === 'warning' ? 'هشدار' : 'خطا';
       row.appendChild(opsNode('span', 'ops-result-badge ' + item.status, label));
       box.appendChild(row);
     });
     $('opsScan').disabled = scan.state === 'running' || scan.state === 'queued';
-    $('opsScan').textContent = $('opsScan').disabled ? 'اسکن در حال اجرا…' : scan.state === 'completed' ? 'اسکن مجدد کامل' : 'شروع اسکن کامل';
+    $('opsScan').textContent = $('opsScan').disabled ? 'اسکن در حال اجرا…' : scan.state === 'completed' ? 'اجرای دوباره اسکن' : 'شروع اسکن کامل';
   }
   function pollOpsScan() {
     if (opsPollBusy) return;

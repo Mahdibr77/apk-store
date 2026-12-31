@@ -21,7 +21,7 @@ test('admin navigation hides every tagged section unless its category is active'
 });
 
 test('admin uses updated responsive navigation and panel styling', () => {
-  assert.match(html, /style\.css\?v=307/);
-  assert.match(html, /Admin UI polish v2\.1\.41/);
-  assert.match(html, /scrollbar-width:thin/);
+  assert.ok(html.includes('style.css?v=309'));
+  assert.ok(html.includes('Iranian-inspired responsive operations center'));
+  assert.ok(html.includes('overflow-x:clip'));
 });
