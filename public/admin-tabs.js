@@ -6,9 +6,9 @@
   var mk = function (t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   var tag = function (node, tab) { if (node) node.dataset.tab = node.dataset.tab ? node.dataset.tab + ' ' + tab : tab; };
   var TABS = [['upload', '⬆ آپلود', 'upPanel'], ['files', '📁 فایل‌ها'], ['tpl', '🎨 قالب', 'settingsPanel'], ['look', '🖌 ظاهر و لوگو', 'settingsPanel'],
-    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel'], ['backup', '🛡 مدیریت بکاپ', 'backupPanel'], ['updater', '🔄 به‌روزرسانی', 'updaterPanel'], ['ops', '🩺 سلامت و اسکن', 'opsPanel'], ['devops', '🤖 AI DevOps', 'devopsPanel']];
+    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel'], ['backup', '🛡 مدیریت بکاپ', 'backupPanel'], ['updater', '🔄 به‌روزرسانی', 'updaterPanel'], ['smart', '⚙️ به‌روزرسانی هوشمند', 'smartUpdatePanel'], ['ops', '🩺 سلامت و اسکن', 'opsPanel'], ['devops', '🤖 AI DevOps', 'devopsPanel']];
 
-  tag($('backupPanel'), 'backup'); tag($('updaterPanel'), 'updater'); tag($('opsPanel'), 'ops'); tag($('devopsPanel'), 'devops'); tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
+  tag($('backupPanel'), 'backup'); tag($('updaterPanel'), 'updater'); tag($('smartUpdatePanel'), 'smart'); tag($('opsPanel'), 'ops'); tag($('devopsPanel'), 'devops'); tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
   dash.querySelectorAll('section.panel:not([id])').forEach(function (p) { tag(p, 'files'); });
   var settings = $('settingsPanel'), grid = settings.querySelector('.settings-grid');
   ['tpl', 'look', 'ads', 'support'].forEach(function (t) { tag(settings, t); });
@@ -57,8 +57,10 @@
     if (previous !== dash.dataset.activeTab) {
       if (previous === 'ops') window.dispatchEvent(new Event('ops-tab-close'));
       if (previous === 'devops') window.dispatchEvent(new Event('devops-tab-close'));
+      if (previous === 'smart') window.dispatchEvent(new Event('smart-update-tab-close'));
       if (key === 'ops' && !dash.hidden) window.dispatchEvent(new Event('ops-tab-open'));
       if (key === 'devops' && !dash.hidden) window.dispatchEvent(new Event('devops-tab-open'));
+      if (key === 'smart' && !dash.hidden) window.dispatchEvent(new Event('smart-update-tab-open'));
     }
   }
   function choose(key) {
@@ -83,7 +85,7 @@
     .then(function (st) { if (typeof st.panelVersion === 'string') setVer(st.panelVersion); }).catch(function () {});
   // فقط خود پنل‌های دسترسی زیر نظرند، نه کل صفحه؛ وگرنه برگه‌ها خودشان را بی‌پایان صدا می‌زنند
   var watcher = new MutationObserver(function () { open(current); });
-  ['dash', 'upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel', 'backupPanel', 'updaterPanel', 'opsPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
+  ['dash', 'upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel', 'backupPanel', 'updaterPanel', 'smartUpdatePanel', 'opsPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
   open(current);
 
   // گالری قالب‌ها صفحه‌بندی می‌شود: هر صفحه فقط شش قالب
