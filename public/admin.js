@@ -1049,7 +1049,7 @@
       await startReplace();
       if (edU || (uploads.some(function (u) { return u.replace && u.appId === app.id && !u.finished; }))) {
         $('edGithubStatus').textContent = 'فایل جدید در حال آپلود و اعتبارسنجی است. فایل قبلی تا پایان کار فعال می‌ماند.';
-      } else if (!edMsgGet()) {
+      } else {
         $('edGithubStatus').textContent = 'فرآیند جایگزینی شروع شد.';
       }
     } catch (error) {
