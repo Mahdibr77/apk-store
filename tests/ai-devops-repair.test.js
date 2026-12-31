@@ -100,6 +100,7 @@ test('manager can reject a staged repair without touching live files', async t =
 
 test('backend repair is queued for the privileged restart worker and status survives restart', async t => {
   const statusFile = path.join(os.tmpdir(), 'ai-devops-worker-status-' + Date.now() + '.json');
+  t.after(() => fsp.rm(statusFile, { force: true }));
   const deployWorker = async ({ proposalId }) => {
     const job = path.join(baseDataDir, 'ai-devops-deploy', 'queue', proposalId);
     const manifest = JSON.parse(await fsp.readFile(path.join(job, 'manifest.json'), 'utf8'));
@@ -122,4 +123,11 @@ test('backend repair is queued for the privileged restart worker and status surv
   assert.equal(result.proposal.status, 'deployed');
   assert.match(await fsp.readFile(path.join(f.root, 'server.js'), 'utf8'), /backend repair/);
   await fsp.rm(statusFile, { force: true });
+});
+
+test('AI repair rejects dependency manifests and other files outside the runtime allowlist', async t => {
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([{ path: 'package.json', content: '{"version":"0.0.0"}' }]));
+  await f.engine.saveSettings({ enabled: true, model: 'gpt-6.2', apiKey: 'sk-test-secret-value-123456789' });
+  await assert.rejects(() => f.engine.generateRepair({ prompt: 'تغییر فایل وابستگی' }), /غیرمجاز/);
+  assert.equal(JSON.parse(await fsp.readFile(path.join(f.root, 'package.json'), 'utf8')).version, '1.0.0');
 });
