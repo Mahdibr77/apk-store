@@ -437,7 +437,7 @@ const FILE_TYPES = {
 };
 const extOf = n => path.extname(String(n || '')).slice(1).toLowerCase();
 const ALLOW_ALL = process.env.ALLOW_ALL_TYPES !== 'false';
-const typeOk = e => !!FILE_TYPES[e] || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
+const typeOk = e => Object.prototype.hasOwnProperty.call(FILE_TYPES, e) || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
 let migApps = false;
 apps.forEach(a => { if (!a.ext) { a.ext = extOf(a.file) || 'apk'; migApps = true; } });
 if (migApps) appsDB.save().catch(e => console.error('app migration save failed', e));
