@@ -415,15 +415,28 @@
       }, 3000);
     };
   }
+  var devopsProviderSettings = {};
+  function syncDevopsProviderFields() {
+    var provider = $('devopsProvider').value || 'openai';
+    var config = devopsProviderSettings[provider] || {};
+    var defaults = {
+      openai: { model: 'gpt-6.3-astra', help: 'کلید OpenAI برای Responses API استفاده می‌شود.' },
+      anthropic: { model: 'claude-sonnet-4-5', help: 'کلید Anthropic برای Claude Messages API استفاده می‌شود.' },
+      gemini: { model: 'gemini-3.8-flash', help: 'کلید Google AI Studio برای Gemini API استفاده می‌شود.' }
+    };
+    var selected = defaults[provider] || defaults.openai;
+    $('devopsModel').value = config.model || selected.model;
+    $('devopsModel').placeholder = 'مثلاً ' + selected.model;
+    $('devopsProviderHelp').textContent = selected.help;
+    $('devopsKeyHint').textContent = config.keyConfigured ? (config.keyHint || 'کلید ذخیره شده') : 'کلیدی ذخیره نشده';
+  }
   function loadDevopsSettings() {
     if (!devopsActive()) return;
     api('GET', '/api/admin/devops/settings').then(function (s) {
       $('devopsAiEnabled').checked = !!s.enabled;
+      devopsProviderSettings = s.providers || {};
       $('devopsProvider').value = s.provider || 'openai';
-      $('devopsModel').value = s.model || '';
-      $('devopsModel').placeholder = s.provider === 'gemini' ? 'مثلاً gemini-3.8-flash' : (s.provider === 'anthropic' ? 'مثلاً claude-sonnet-4-5' : 'مثلاً gpt-6.3-astra');
-      $('devopsProviderHelp').textContent = s.provider === 'gemini' ? 'کلید Google AI Studio برای Gemini API استفاده می‌شود.' : (s.provider === 'anthropic' ? 'کلید Anthropic برای Claude Messages API استفاده می‌شود.' : 'کلید OpenAI برای Responses API استفاده می‌شود.');
-      $('devopsKeyHint').textContent = s.keyConfigured ? (s.keyHint || 'کلید ذخیره شده') : 'کلیدی ذخیره نشده';
+      syncDevopsProviderFields();
       $('devopsSettingsState').textContent = s.enabled && s.configured ? 'فعال' : 'غیرفعال';
       $('devopsSettingsState').dataset.state = s.enabled && s.configured ? 'success' : 'warning';
       $('devopsApiState').textContent = s.enabled && s.configured ? 'AI API آماده' : 'AI اختیاری / غیرفعال';
@@ -480,7 +493,10 @@
   };
   $('devopsRefresh').onclick = loadDevopsStatus;
 
-  $('devopsProvider').onchange = function () { $('devopsApiKey').value = ''; loadDevopsSettings(); };
+  $('devopsProvider').onchange = function () {
+    $('devopsApiKey').value = '';
+    syncDevopsProviderFields();
+  };
   $('devopsSaveSettings').onclick = function () {
     var body = { enabled: $('devopsAiEnabled').checked, provider: $('devopsProvider').value, model: $('devopsModel').value.trim(), apiKey: $('devopsApiKey').value };
     $('devopsSaveSettings').disabled = true;
