@@ -260,11 +260,17 @@ fix_permissions() {
   chmod -R u=rwX,g=rX,o= "$DIR/data" "$DIR/uploads"
   chown "root:$RUN_USER" "$DIR/.env"; chmod 640 "$DIR/.env"
   [ -f "$DIR/ops/apk-store-update" ] || die "$(t "Updater worker is missing from this release." "Updater dar in release mojood nist.")"
+  [ -f "$DIR/ops/apk-store-ai-deploy" ] || die "$(t "AI deployment worker is missing from this release." "AI deploy worker dar in release mojood nist.")"
   install -d -o root -g root -m 0755 /usr/local/sbin /etc/sudoers.d
   install -o root -g root -m 0755 "$DIR/ops/apk-store-update" /usr/local/sbin/apk-store-update
+  install -o root -g root -m 0755 "$DIR/ops/apk-store-ai-deploy" /usr/local/sbin/apk-store-ai-deploy
   printf 'APK_STORE_DIR=%q\n' "$DIR" > /etc/apk-store-updater.conf
   chmod 0600 /etc/apk-store-updater.conf
-  printf '%s\n' 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' > /etc/sudoers.d/apk-store-updater
+  printf 'APK_STORE_DIR=%q\n' "$DIR" > /etc/apk-store-ai-deployer.conf
+  chmod 0600 /etc/apk-store-ai-deployer.conf
+  printf '%s\n' \
+    'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' \
+    'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start' > /etc/sudoers.d/apk-store-updater
   chmod 0440 /etc/sudoers.d/apk-store-updater
   visudo -cf /etc/sudoers.d/apk-store-updater >/dev/null || die "Invalid updater sudoers configuration."
   local p="$DIR"
