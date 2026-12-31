@@ -9,7 +9,7 @@ const publicApp = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js')
 
 test('ZIP is treated as an opaque downloadable artifact, never extracted', () => {
   assert.match(server, /zip:\s*\{\s*mime:\s*'application\/zip',\s*ok:\s*isZip\s*\}/);
-  assert.match(server, /storedFile = id \+ '\.' \+ input\.extension/);
+  assert.ok(server.includes("storedFile = id + '.' + input.extension;"));
   assert.match(server, /res\.download\(filePath, fname/);
   assert.match(publicApp, /\(a\.ext \|\| 'file'\)\.toUpperCase\(\)/);
   assert.match(publicApp, /l\.href = '\/download\/' \+ encodeURIComponent\(a\.id\)/);
