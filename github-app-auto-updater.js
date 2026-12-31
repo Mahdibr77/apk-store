@@ -1,0 +1,136 @@
+'use strict';
+
+const fs = require('fs');
+const fsp = fs.promises;
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const updater = require('./github-app-updater');
+
+function digestFile(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(file);
+    stream.on('error', reject);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+function createAutomaticGithubUpdates(options) {
+  const apps = options.apps;
+  const github = options.updater || updater;
+  const maxBytes = options.maxBytes;
+  const replaceApp = options.replaceApp;
+  const persistApp = options.persistApp || (async () => {});
+  const intervalMs = Math.max(60 * 60 * 1000, Math.min(7 * 24 * 60 * 60 * 1000, Number(options.intervalMs) || 6 * 60 * 60 * 1000));
+  const onStatus = options.onStatus || (() => {});
+  const locks = new Set();
+  let running = false;
+  let timer = null;
+  const state = {
+    enabled: true,
+    intervalMs,
+    running: false,
+    lastStartedAt: null,
+    lastFinishedAt: null,
+    nextRunAt: null,
+    checked: 0,
+    updated: 0,
+    failed: 0,
+    skipped: 0,
+    apps: []
+  };
+
+  function publish(patch) {
+    Object.assign(state, patch);
+    onStatus(JSON.parse(JSON.stringify(state)));
+  }
+
+  async function checkOne(app) {
+    if (!app.githubSource || !app.githubSource.repo || app.githubSource.autoUpdate === false) {
+      return { appId: app.id, name: app.name, state: 'skipped', message: 'به‌روزرسانی خودکار برای این برنامه فعال نیست.' };
+    }
+    if (locks.has(app.id)) return { appId: app.id, name: app.name, state: 'skipped', message: 'این برنامه در حال پردازش است.' };
+    locks.add(app.id);
+    let tempDir = null;
+    try {
+      const repo = github.parseGitHubRepo(app.githubSource.repo);
+      const latest = await github.getLatestRelease(repo);
+      const comparison = github.compareVersions(app.version, latest.version);
+      if (comparison === null) throw new Error('نسخه فعلی قابل مقایسه نیست؛ قالب نسخه باید مانند 1.2.3 باشد.');
+      if (comparison >= 0) {
+        app.githubLastCheckedAt = new Date().toISOString();
+        app.githubLastError = '';
+        await persistApp();
+        return { appId: app.id, name: app.name, state: 'up-to-date', currentVersion: app.version, latestVersion: latest.version };
+      }
+      const asset = github.selectReleaseAsset(latest.release.assets, app.ext, app.githubSource.assetPattern);
+      if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('انتشار GitHub برای فایل انتخاب‌شده SHA-256 معتبر ندارد.');
+      if (Number(asset.size) > maxBytes) throw new Error('حجم فایل از سقف مجاز فروشگاه بیشتر است.');
+      tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-update-'));
+      const downloaded = path.join(tempDir, asset.name);
+      await github.downloadReleaseAsset(asset, downloaded, maxBytes);
+      const actualDigest = await digestFile(downloaded);
+      const expectedDigest = String(asset.digest).slice(7).toLowerCase();
+      if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
+      await replaceApp(app, downloaded, latest.version, asset);
+      app.githubLastCheckedAt = new Date().toISOString();
+      app.githubLastUpdatedAt = app.githubLastCheckedAt;
+      app.githubLastError = '';
+      await persistApp();
+      return { appId: app.id, name: app.name, state: 'updated', previousVersion: comparison < 0 ? undefined : app.version, latestVersion: latest.version, assetName: asset.name };
+    } catch (error) {
+      app.githubLastCheckedAt = new Date().toISOString();
+      app.githubLastError = String(error.message || 'خطای به‌روزرسانی').slice(0, 240);
+      await persistApp().catch(() => {});
+      return { appId: app.id, name: app.name, state: 'failed', message: app.githubLastError };
+    } finally {
+      locks.delete(app.id);
+      if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async function runNow() {
+    if (running) return JSON.parse(JSON.stringify(state));
+    running = true;
+    publish({ running: true, lastStartedAt: new Date().toISOString(), checked: 0, updated: 0, failed: 0, skipped: 0, apps: [] });
+    try {
+      const configured = apps.filter(app => app.githubSource && app.githubSource.repo && app.githubSource.autoUpdate !== false);
+      const results = [];
+      for (const app of configured) {
+        const result = await checkOne(app);
+        results.push(result);
+        publish({
+          checked: results.length,
+          updated: results.filter(x => x.state === 'updated').length,
+          failed: results.filter(x => x.state === 'failed').length,
+          skipped: results.filter(x => x.state === 'skipped').length,
+          apps: results.slice(-100)
+        });
+      }
+      publish({ lastFinishedAt: new Date().toISOString(), nextRunAt: new Date(Date.now() + intervalMs).toISOString() });
+      return JSON.parse(JSON.stringify(state));
+    } finally {
+      running = false;
+      publish({ running: false });
+    }
+  }
+
+  function start() {
+    if (timer) return;
+    publish({ nextRunAt: new Date(Date.now() + intervalMs).toISOString() });
+    timer = setInterval(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, intervalMs);
+    timer.unref();
+    const warmup = setTimeout(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, 45000);
+    warmup.unref();
+  }
+
+  function getStatus() {
+    return JSON.parse(JSON.stringify(state));
+  }
+
+  return { start, runNow, getStatus, isRunning: () => running };
+}
+
+module.exports = { createAutomaticGithubUpdates, digestFile };

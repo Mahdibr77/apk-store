@@ -8,7 +8,7 @@
   var PERMS = [['upload', 'آپلود فایل'], ['edit', 'ویرایش فایل'], ['delete', 'حذف فایل'], ['password', 'رمز دانلود'], ['template', 'قالب سایت'], ['look', 'ظاهر، لوگو و فونت'], ['ads', 'تبلیغات و بنر'], ['support', 'پشتیبانی'], ['users', 'مدیریت معاون‌ها'], ['texts', 'ویرایش متن‌ها'], ['panel', 'قالب و لوگوی پنل'], ['dlbtn', 'دکمه‌ی دانلود']];
   var permBox = function (k) { return document.getElementById('p' + k.charAt(0).toUpperCase() + k.slice(1)); };
   var can = function (k) { return !!me && (me.role === 'manager' || !!(me.perms && me.perms[k])); };
-  var me = null, resumeTarget = null, udMode = null, edApp = null, pdApp = null;
+  var me = null, resumeTarget = null, udMode = null, edApp = null, pdApp = null, githubAutoTimer = null;
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
 
   // پیام شناور و واضح برای نتیجه عملیات ذخیره‌سازی
@@ -50,6 +50,7 @@
     $('updaterPanel').hidden = me.role !== 'manager';
     if (me.role === 'manager') loadUpdaterStatus();
     if (me.role === 'manager') loadBackupAutomation();
+    if (me.role === 'manager') loadGithubAutoStatus();
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
     $('bannersPanel').hidden = !can('ads');
@@ -173,6 +174,29 @@
       }
     }
     if (st.updatedAt) $('updateStatus').textContent += ' · ' + new Date(st.updatedAt).toLocaleString();
+  }
+
+  function loadGithubAutoStatus() {
+    function refresh() {
+      if (!me || me.role !== 'manager') return;
+      api('GET', '/api/admin/github-auto-updates/status').then(function (st) {
+        var box = $('githubAutoStatus');
+        if (!box) return;
+        var next = st.nextRunAt ? new Date(st.nextRunAt).toLocaleString() : 'پس از راه‌اندازی';
+        var last = st.lastFinishedAt ? new Date(st.lastFinishedAt).toLocaleString() : 'هنوز اجرا نشده';
+        box.textContent = 'بررسی خودکار GitHub: ' + (st.running ? 'در حال اجرا' : 'فعال') +
+          ' · بررسی‌شده: ' + nf.format(st.checked || 0) +
+          ' · به‌روزرسانی موفق: ' + nf.format(st.updated || 0) +
+          ' · خطا: ' + nf.format(st.failed || 0) +
+          ' · آخرین اجرا: ' + last + ' · اجرای بعدی: ' + next;
+        box.dataset.state = st.failed ? 'warning' : 'success';
+      }).catch(function (error) {
+        var box = $('githubAutoStatus');
+        if (box) { box.textContent = 'وضعیت بررسی خودکار دریافت نشد: ' + (error.message || 'خطای ارتباط'); box.dataset.state = 'error'; }
+      });
+    }
+    refresh();
+    if (!githubAutoTimer) githubAutoTimer = setInterval(refresh, 60000);
   }
 
   function pollUpdaterStatus() {
@@ -749,7 +773,9 @@
     if (ic && ic.size > 2 * 1024 * 1024) return msg('آیکون باید حداکثر ۲ مگابایت باشد.', false);
     creating = true; $('start').disabled = true;
     try {
-      var s = await api('POST', '/api/admin/uploads', { name: name, version: ver, desc: $('d').value, filename: f.name, total: f.size, password: can('password') ? $('pw').value : '' });
+      var githubRepo = $('newGithubRepo').value.trim(), githubPattern = $('newGithubPattern').value.trim();
+      var githubSource = githubRepo ? { repo: githubRepo, assetPattern: githubPattern, autoUpdate: $('newGithubAuto').checked } : null;
+      var s = await api('POST', '/api/admin/uploads', { name: name, version: ver, desc: $('d').value, filename: f.name, total: f.size, password: can('password') ? $('pw').value : '', githubSource: githubSource });
       if (ic) {
         var r;
         try { r = await window.liveFetch('/api/admin/uploads/' + s.id + '/icon', { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: ic, credentials: 'same-origin' }); }
@@ -760,7 +786,8 @@
       var usedPw = can('password') ? $('pw').value : '';
       $('pwNote').className = 'msg ok'; $('pwNote').textContent = usedPw ? 'رمز «' + name + '»: \u2068' + usedPw + '\u2069 — همین حالا یادداشتش کن.' : '';
       var u = addUpload({ sid: s.id, file: f, name: name, filename: f.name, total: f.size });
-      ['n', 'v', 'd', 'pw', 'apk', 'icon'].forEach(function (k) { $(k).value = ''; });
+      ['n', 'v', 'd', 'pw', 'apk', 'icon', 'newGithubRepo', 'newGithubPattern'].forEach(function (k) { $(k).value = ''; });
+      $('newGithubAuto').checked = true;
       resume(u); loadPending();
     } catch (e) { msg(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message, false); }
     finally { creating = false; $('start').disabled = false; }
@@ -862,6 +889,7 @@
     $('edCur').textContent = 'فایل فعلی: ' + (a.ext || 'file').toUpperCase() + ' · ' + iso(fmt(a.size)) + ' · ' + nf.format(a.downloads || 0) + ' دانلود';
     $('edGithubRepo').value = '';
     $('edGithubPattern').value = '';
+    $('edGithubAuto').checked = true;
     $('edGithubStatus').textContent = 'در حال دریافت تنظیمات منبع…';
     $('edGithubCheck').disabled = !can('upload') || !can('edit');
     $('edGithubSave').disabled = !can('edit');
@@ -874,6 +902,7 @@
       if (edApp !== a || !$('ed').open) return;
       $('edGithubRepo').value = data.githubSource && data.githubSource.repo || '';
       $('edGithubPattern').value = data.githubSource && data.githubSource.assetPattern || '';
+      $('edGithubAuto').checked = !data.githubSource || data.githubSource.autoUpdate !== false;
       $('edGithubStatus').textContent = '';
     }).catch(function (error) { $('edGithubStatus').textContent = error.message; });
     if (live) watchReplace(live); else if (can('upload')) findPend(a);
@@ -1006,7 +1035,7 @@
     try {
       var updated = await api('PUT', '/api/admin/apps/' + edApp.id, {
         name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
-        githubSource: repo ? { repo: repo, assetPattern: pattern } : null
+        githubSource: repo ? { repo: repo, assetPattern: pattern, autoUpdate: $('edGithubAuto').checked } : null
       });
       edApp.githubSource = updated.githubSource || (repo ? { repo: repo, assetPattern: pattern } : null);
       $('edGithubStatus').textContent = repo ? 'منبع GitHub ذخیره شد.' : 'منبع GitHub حذف شد.';
@@ -1025,7 +1054,7 @@
       if (!repo) throw new Error('ابتدا آدرس مخزن GitHub را وارد و ذخیره کنید.');
       await api('PUT', '/api/admin/apps/' + app.id, {
         name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
-        githubSource: { repo: repo, assetPattern: pattern }
+        githubSource: { repo: repo, assetPattern: pattern, autoUpdate: $('edGithubAuto').checked }
       });
       var check = await api('GET', '/api/admin/apps/' + app.id + '/github/check');
       if (!check.updateAvailable) {

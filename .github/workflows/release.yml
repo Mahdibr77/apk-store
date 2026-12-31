@@ -68,6 +68,7 @@ jobs:
         run: |
           node --check server.js
           node --check github-app-updater.js
+          node --check github-app-auto-updater.js
           node --check backup-automation.js
           node --check icon-extract.js
           for f in public/*.js; do node --check "$f"; done
@@ -84,7 +85,7 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           STAGE="release-stage"
           mkdir -p "$STAGE"
-          cp -a install.sh server.js backup-automation.js icon-extract.js github-app-updater.js package.json package-lock.json env.example README.md README.fa.md public docs ops "$STAGE/"
+          cp -a install.sh server.js backup-automation.js icon-extract.js github-app-updater.js github-app-auto-updater.js package.json package-lock.json env.example README.md README.fa.md public docs ops "$STAGE/"
           python3 - "$STAGE" "$VERSION" <<'PY'
           import json, pathlib, sys
           root, version = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -157,6 +158,7 @@ jobs:
               "apkstore-custom-build.json",
               "server.js",
               "github-app-updater.js",
+              "github-app-auto-updater.js",
               "package.json",
               "package-lock.json",
               "ops/apk-store-update",

@@ -38,10 +38,12 @@
     <div class="dashboard-heading"><div><span class="eyebrow">پنل کاری</span><h1>مدیریت فروشگاه</h1><p class="muted">همه‌چیز برای مدیریت فایل‌ها و کاربران در یک‌جا.</p></div><span class="status-pill"><i></i> سیستم فعال</span></div>
     <section class="panel" id="upPanel">
       <h2>آپلود فایل جدید</h2>
+      <div id="githubAutoStatus" class="github-auto-status" role="status" aria-live="polite">بررسی خودکار GitHub پس از راه‌اندازی سرویس فعال می‌شود.</div>
       <div class="f">
         <div><label for="n">نام *</label><input id="n" type="text" maxlength="80"></div>
         <div><label for="v">نسخه (اختیاری)</label><input id="v" type="text" maxlength="30" dir="ltr" placeholder="1.0.0"></div>
         <div class="w"><label for="d">توضیحات</label><textarea id="d" rows="3" maxlength="1000"></textarea></div>
+        <div class="w github-app-update"><h3>اتصال به GitHub برای به‌روزرسانی خودکار</h3><label for="newGithubRepo">آدرس مخزن GitHub (اختیاری)</label><input id="newGithubRepo" type="url" dir="ltr" maxlength="300" placeholder="https://github.com/owner/repository"><label for="newGithubPattern">الگوی نام فایل (اختیاری)</label><input id="newGithubPattern" type="text" dir="ltr" maxlength="100" placeholder="مثلاً arm64 یا windows"><label class="check-row"><input id="newGithubAuto" type="checkbox" checked> بررسی و نصب خودکار نسخه‌های پایدار جدید</label><small>با ثبت مخزن، سامانه هر ۶ ساعت انتشار پایدار را بررسی می‌کند. فایل فقط پس از تطبیق پسوند، اندازه، نوع محتوا و SHA-256 جایگزین می‌شود.</small></div>
         <div class="w" id="pwBox" hidden><label for="pw">رمز دانلود (اختیاری — خالی = بدون رمز)</label><input id="pw" type="text" dir="ltr" autocomplete="off" maxlength="100"><div class="pw-tools"><button id="pwGen" class="btn sec sm" type="button">🎲 تولید رمز</button><button id="pwCopy" class="btn sec sm" type="button">📋 کپی</button></div><div id="pwNote" class="msg" role="status"></div></div>
         <div><label for="apk">فایل * <span id="extHint" class="meta"></span></label><input id="apk" type="file"><div id="pickInfo" class="meta pick-info"></div></div>
         <div><label for="icon">آیکون (اختیاری — برای APK و EXE خودکار گرفته می‌شود)</label><input id="icon" type="file" accept="image/png,image/jpeg,image/webp"></div>
@@ -320,7 +322,7 @@
         <input id="edGithubRepo" type="url" dir="ltr" maxlength="300" placeholder="https://github.com/owner/repository">
         <label for="edGithubPattern">الگوی نام فایل (اختیاری)</label>
         <input id="edGithubPattern" type="text" dir="ltr" maxlength="100" placeholder="مثلاً arm64 یا windows">
-        <div class="acts mt"><button id="edGithubSave" class="btn sec sm" type="button">ذخیره منبع</button><button id="edGithubCheck" class="btn sm" type="button">بررسی و بروزرسانی</button></div>
+        <label class="check-row"><input id="edGithubAuto" type="checkbox" checked> بررسی و نصب خودکار نسخه‌های پایدار جدید</label><div class="acts mt"><button id="edGithubSave" class="btn sec sm" type="button">ذخیره منبع</button><button id="edGithubCheck" class="btn sm" type="button">بررسی و بروزرسانی دستی</button></div>
         <div id="edGithubStatus" class="msg" role="status" aria-live="polite"></div>
       </div>
 
