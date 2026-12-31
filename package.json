@@ -1,6 +1,6 @@
 {
   "name": "apk-store",
-  "version": "2.1.32",
+  "version": "2.1.34",
   "private": true,
   "main": "server.js",
   "scripts": {
