@@ -83,11 +83,14 @@ test('scan navigation, results, errors and controls have English translations', 
 
 
 test('Persian translation dictionary has no duplicate keys', () => {
+  const start = source.indexOf('var fa = {');
+  const end = source.indexOf('\n  };', start);
+  assert.ok(start >= 0 && end > start, 'translation dictionary bounds must exist');
+  const block = source.slice(start, end);
   const keys = new Set();
   const duplicates = [];
-  for (const line of source.split('\n')) {
-    const match = line.match(/^\s*'((?:\\.|[^'])*)'\s*:\s*'/);
-    if (!match) continue;
+  const pairs = block.matchAll(/'((?:\\.|[^'\\])*)'\s*:\s*'/g);
+  for (const match of pairs) {
     if (keys.has(match[1])) duplicates.push(match[1]);
     keys.add(match[1]);
   }
