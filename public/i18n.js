@@ -925,6 +925,20 @@
     'خطای اسکن':'Scan failed.',
     'ذخیره وضعیت اسکن ناموفق بود.':'Could not save the scan status.',
     'تنظیم منبع GitHub فقط برای مدیر اصلی مجاز است.':'Only the main manager can configure GitHub sources.',
+    'فایل موردنظرت رو پیدا کن':'Find the file you are looking for',
+    'دانلود سریع، امن و ساده':'Fast, secure and simple downloads',
+    'جستجوی نام فایل...':'Search file names...',
+    'همه‌ی انواع':'All file types',
+    'چیزی پیدا نشد':'Nothing found',
+    'عبارت جستجو یا فیلتر رو تغییر بده.':'Try changing your search term or filter.',
+    'دانلود با رمز':'Download with password',
+    'ادامه دانلود':'Continue download',
+    'این فایل رمز دارد':'This file is password-protected',
+    'ورود مدیر':'Admin login',
+    'تم: سایت':'Theme: Site',
+    'آپلود:':'Uploaded:',
+    'به‌روزرسانی:':'Updated:',
+    '© تمامی حقوق محفوظ است':'© All rights reserved',
   };
   var originalText = new WeakMap();
   var originalAttr = new WeakMap();
@@ -948,6 +962,9 @@
       [/^فعال · ([\d,]+) ساعت$/, 'Online · $1 h'],
       [/^([\d,]+)% استفاده$/, '$1% used'],
       [/^([\d,]+) دانلود$/, '$1 downloads'],
+      [/^(\d+) فایل$/, '$1 files'],
+      [/^آپلود: (.+) · به‌روزرسانی: (.+)$/, 'Uploaded: $1 · Updated: $2'],
+      [/^آپلود: (.+)$/, 'Uploaded: $1'],
       [/^([\d,]+) از ([\d,]+) فایل$/, '$1 of $2 files'],
       [/^بررسی (\d+) از (\d+) فایل کامل شد\.$/, 'Checked $1 of $2 files.'],
       [/^(\d+) سالم، (\d+) هشدار، (\d+) خطا$/, 'Passed $1 · Warnings $2 · Errors $3'],
@@ -1014,7 +1031,10 @@
       [/^Last checked: (.+)$/, 'آخرین بررسی: $1'],
       [/^Current file: (.+)$/, 'فایل فعلی: $1'],
       [/^Error \\((.+)\\)$/, 'خطا ($1)'],
-      [/^Server error \\((.+)\\)$/, 'خطای سرور ($1)']
+      [/^Server error \\((.+)\\)$/, 'خطای سرور ($1)'],
+      [/^Uploaded: (.+) · Updated: (.+)$/, 'آپلود: $1 · به‌روزرسانی: $2'],
+      [/^Uploaded: (.+)$/, 'آپلود: $1'],
+      [/^(\d+) files$/, '$1 فایل']
     ];
     for (var i = 0; i < patterns.length; i++) {
       if (patterns[i][0].test(trimmed)) return value.replace(trimmed, trimmed.replace(patterns[i][0], patterns[i][1]));

@@ -104,3 +104,20 @@ test('restore sessions JSON is valid and interrupted GitHub jobs are recoverable
   assert.ok(server.includes('Object.prototype.hasOwnProperty.call(FILE_TYPES, e)'));
   assert.ok(server.includes('hadPreservedBackups'));
 });
+
+test('customer storefront content has English translations and locale-aware dates and numbers', () => {
+  for (const phrase of [
+    'فایل موردنظرت رو پیدا کن', 'دانلود سریع، امن و ساده', 'جستجوی نام فایل...',
+    'همه‌ی انواع', 'چیزی پیدا نشد', 'عبارت جستجو یا فیلتر رو تغییر بده.',
+    'نمایش SHA-256', 'دانلود فایل  ↓', 'تم: خودکار'
+  ]) assert.ok(source.includes("'" + phrase + "':"), 'missing customer translation: ' + phrase);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.match(app, /document\.documentElement\.lang === 'en' \? 'en-US' : 'fa-IR'/);
+  assert.match(app, /Intl\.DateTimeFormat\(document\.documentElement\.lang === 'en' \? 'en-US' : 'fa-IR'/);
+});
+
+test('storefront HTML does not render a literal escaped newline', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /<link rel="stylesheet" href="\/fonts\.css">\\n/);
+  assert.match(html, /<link rel="stylesheet" href="\/fonts\.css">\n<link rel="stylesheet" href="\/i18n\.css/);
+});
