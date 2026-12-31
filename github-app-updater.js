@@ -168,7 +168,7 @@ async function getLatestRelease(repo, fetchImpl, channel) {
   return { release, version: String(release.tag_name).replace(/^v/, '') };
 }
 
-async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl) {
+async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl, onProgress) {
   const request = fetchImpl || fetch;
   if (Number(asset.size) > maxBytes) throw new Error('حجم فایل انتشار از سقف مجاز سرور بیشتر است.');
   const response = await request(asset.browser_download_url, {
@@ -186,6 +186,9 @@ async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl) {
     transform(chunk, _encoding, callback) {
       received += chunk.length;
       if (received > maxBytes) return callback(new Error('حجم فایل دانلودی از سقف مجاز سرور بیشتر است.'));
+      if (typeof onProgress === 'function') {
+        try { onProgress(received, Number(asset.size) || declared || 0); } catch (_) {}
+      }
       callback(null, chunk);
     }
   });
