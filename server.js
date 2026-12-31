@@ -1023,6 +1023,74 @@ app.post('/api/banners/:id/click', clickLimiter, (req, res) => {
   if (b && bannerLive(b, Date.now())) { b.clicks = (b.clicks || 0) + 1; bannersDB.save().catch(e => console.error('banner click save failed', e)); }
   res.sendStatus(204);
 });
+
+// ---------- Operations center: health, analytics, notifications and file audit ----------
+const opsEventsFile = path.join(DATA_DIR, 'ops-events.json');
+const opsEventsDB = store(opsEventsFile);
+const opsEvents = opsEventsDB.arr;
+function addOpsEvent(type, title, detail, severity) {
+  opsEvents.unshift({ id: rid(), type: clean(type, 32), title: clean(title, 120), detail: clean(detail, 300), severity: ['info', 'warning', 'error', 'success'].includes(severity) ? severity : 'info', at: Date.now() });
+  if (opsEvents.length > 500) opsEvents.length = 500;
+  opsEventsDB.save().catch(e => console.error('ops event save failed', e));
+}
+app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
+  let disk = null;
+  try {
+    const { stdout } = await execFileAsync('df', ['-Pk', ROOT], { timeout: 5000, maxBuffer: 1024 * 1024 });
+    const row = stdout.trim().split('\n').slice(-1)[0].trim().split(/\s+/);
+    if (row.length >= 6) disk = { totalBytes: Number(row[1]) * 1024, usedBytes: Number(row[2]) * 1024, freeBytes: Number(row[3]) * 1024, usedPercent: Number(String(row[4]).replace('%', '')) };
+  } catch (_) {}
+  const totalDownloads = apps.reduce((n, a) => n + (Number(a.downloads) || 0), 0);
+  const topApps = apps.slice().sort((a, b) => (Number(b.downloads) || 0) - (Number(a.downloads) || 0)).slice(0, 8).map(a => ({ id: a.id, name: a.name, version: a.version || '', downloads: Number(a.downloads) || 0 }));
+  const failedJobs = githubJobs.filter(j => j.state === 'failed').slice(0, 10).map(publicGithubJob);
+  const activeJobs = githubJobs.filter(j => j.state === 'queued' || j.state === 'running').map(publicGithubJob);
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({
+    generatedAt: Date.now(),
+    service: { status: 'ok', uptimeSeconds: Math.floor(process.uptime()), node: process.version, pid: process.pid, memory: process.memoryUsage(), load: os.loadavg(), freeMemory: os.freemem(), totalMemory: os.totalmem() },
+    disk, catalog: { apps: apps.length, totalDownloads, topApps },
+    uploads: { active: sessions.filter(x => x.status === 'uploading').length, partialFiles: fs.readdirSync(PART_DIR).length },
+    github: { activeJobs, failedJobs },
+    backups: backupAutomation.getStatus()
+  });
+});
+app.post('/api/admin/ops/scan', auth, managerOnly, async (_req, res) => {
+  const results = [];
+  for (const appRecord of apps) {
+    const filename = String(appRecord.file || '');
+    if (!/^[a-f0-9]{24}\.[a-z0-9]{1,10}$/i.test(filename)) {
+      results.push({ id: appRecord.id, name: appRecord.name, status: 'warning', message: 'نام فایل با الگوی ذخیره‌سازی معتبر مطابقت ندارد.' });
+      continue;
+    }
+    const fp = path.join(APK_DIR, filename);
+    try {
+      const st = await fsp.lstat(fp);
+      if (!st.isFile() || st.isSymbolicLink()) throw new Error('مسیر فایل امن نیست.');
+      const ext = String(appRecord.ext || path.extname(filename).slice(1)).toLowerCase();
+      const ft = FILE_TYPES[ext];
+      if (!ft || (ft.ok && !ft.ok(await magic(fp)))) throw new Error('محتوای فایل با نوع ثبت‌شده مطابقت ندارد.');
+      const digest = await sha256(fp);
+      results.push({ id: appRecord.id, name: appRecord.name, status: 'ok', size: st.size, sha256: digest, message: 'فایل موجود است و نوع محتوا با پسوند ثبت‌شده مطابقت دارد.' });
+    } catch (error) {
+      results.push({ id: appRecord.id, name: appRecord.name, status: 'error', message: String(error.message || 'فایل قابل بررسی نیست.').slice(0, 180) });
+      addOpsEvent('file-scan', 'مشکل در بررسی فایل: ' + appRecord.name, error.message, 'warning');
+    }
+  }
+  const summary = { scannedAt: Date.now(), total: results.length, ok: results.filter(x => x.status === 'ok').length, warning: results.filter(x => x.status === 'warning').length, error: results.filter(x => x.status === 'error').length, results };
+  addOpsEvent('security-scan', 'بررسی سلامت فایل‌ها انجام شد', summary.ok + ' سالم، ' + summary.warning + ' هشدار، ' + summary.error + ' خطا', summary.error ? 'warning' : 'success');
+  res.json(summary);
+});
+app.get('/api/admin/ops/notifications', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({ items: opsEvents.slice(0, 100), unread: opsEvents.filter(x => !x.readAt).length });
+});
+app.post('/api/admin/ops/notifications/read', auth, managerOnly, async (_req, res) => {
+  const now = Date.now();
+  opsEvents.forEach(x => { if (!x.readAt) x.readAt = now; });
+  await opsEventsDB.save();
+  res.json({ ok: true, readAt: now });
+});
+
 app.get('/api/apps', (_req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.json(apps.slice().sort((a, b) => b.createdAt - a.createdAt).map(pub));
