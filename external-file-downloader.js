@@ -34,6 +34,7 @@ function validateExternalUrl(value) {
     throw new Error('فقط لینک مستقیم HTTPS روی پورت استاندارد پذیرفته می‌شود؛ لینک دارای نام کاربری یا رمز مجاز نیست.');
   }
   const host = url.hostname.toLowerCase();
+  if (net.isIP(host) && !isPublicAddress(host)) throw new Error('آدرس IP مقصد عمومی نیست و برای امنیت سرور مسدود شد.');
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) throw new Error('میزبان این لینک مجاز نیست.');
   return url;
 }
