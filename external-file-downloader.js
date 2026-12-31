@@ -76,6 +76,19 @@ function filenameFromResponse(response, url, expectedExtension) {
   else if (ext && !/\.[a-z0-9]{1,15}$/i.test(name)) name += '.' + ext;
   return name;
 }
+function createPinnedLookup(address) {
+  if (!address || typeof address.address !== 'string' || !net.isIP(address.address) ||
+      ![4, 6].includes(address.family) || net.isIP(address.address) !== address.family) {
+    throw new Error('آدرس IP مقصد برای اتصال معتبر نیست.');
+  }
+  return (_hostname, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    const opts = typeof options === 'function' ? {} : (options || {});
+    if (typeof cb !== 'function') throw new Error('تابع بازگشت DNS معتبر نیست.');
+    if (opts.all) return cb(null, [{ address: address.address, family: address.family }]);
+    return cb(null, address.address, address.family);
+  };
+}
 function requestOnce(url, address, redirectsLeft) {
   return new Promise((resolve, reject) => {
     const options = {
@@ -83,7 +96,7 @@ function requestOnce(url, address, redirectsLeft) {
       path: url.pathname + url.search,
       headers: { 'User-Agent': 'APK-Store-External-Downloader/1.0', Accept: 'application/octet-stream,*/*;q=0.8' },
       servername: net.isIP(url.hostname) ? undefined : url.hostname,
-      lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
+      lookup: createPinnedLookup(address),
       timeout: 120000
     };
     const request = https.request(options, response => {
@@ -138,4 +151,4 @@ function normalizeExpectedSha256(value) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error('SHA-256 باید دقیقاً ۶۴ رقم هگزادسیمال باشد.');
   return digest;
 }
-module.exports = { validateExternalUrl, isPublicAddress, safeFilename, filenameFromResponse, normalizeExpectedSha256, downloadExternalFile };
+module.exports = { validateExternalUrl, isPublicAddress, safeFilename, filenameFromResponse, normalizeExpectedSha256, createPinnedLookup, downloadExternalFile };
