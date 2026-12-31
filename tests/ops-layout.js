@@ -84,6 +84,8 @@
   }
   get('.admin-top .apk-language-toggle').click();
   check(digest.open && get('#opsScanCount').textContent === '۳ از ۳ فایل', 'Language round trip lost state');
+  get('.admin-top .apk-language-toggle').click();
+  check(doc.documentElement.lang === 'en', 'English language was not restored for upload-panel checks');
   for (const status of ['error', 'warning', 'ok']) {
     get('.ops-scan-stats [data-status="' + status + '"]').click();
     check(rows().length === 1 && rows()[0].dataset.status === status, 'Wrong filter ' + status);
