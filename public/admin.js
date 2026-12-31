@@ -419,7 +419,10 @@
     if (!devopsActive()) return;
     api('GET', '/api/admin/devops/settings').then(function (s) {
       $('devopsAiEnabled').checked = !!s.enabled;
+      $('devopsProvider').value = s.provider || 'openai';
       $('devopsModel').value = s.model || '';
+      $('devopsModel').placeholder = s.provider === 'gemini' ? 'مثلاً gemini-3.8-flash' : (s.provider === 'anthropic' ? 'مثلاً claude-sonnet-4-5' : 'مثلاً gpt-6.3-astra');
+      $('devopsProviderHelp').textContent = s.provider === 'gemini' ? 'کلید Google AI Studio برای Gemini API استفاده می‌شود.' : (s.provider === 'anthropic' ? 'کلید Anthropic برای Claude Messages API استفاده می‌شود.' : 'کلید OpenAI برای Responses API استفاده می‌شود.');
       $('devopsKeyHint').textContent = s.keyConfigured ? (s.keyHint || 'کلید ذخیره شده') : 'کلیدی ذخیره نشده';
       $('devopsSettingsState').textContent = s.enabled && s.configured ? 'فعال' : 'غیرفعال';
       $('devopsSettingsState').dataset.state = s.enabled && s.configured ? 'success' : 'warning';
@@ -477,8 +480,9 @@
   };
   $('devopsRefresh').onclick = loadDevopsStatus;
 
+  $('devopsProvider').onchange = function () { $('devopsApiKey').value = ''; loadDevopsSettings(); };
   $('devopsSaveSettings').onclick = function () {
-    var body = { enabled: $('devopsAiEnabled').checked, model: $('devopsModel').value.trim(), apiKey: $('devopsApiKey').value };
+    var body = { enabled: $('devopsAiEnabled').checked, provider: $('devopsProvider').value, model: $('devopsModel').value.trim(), apiKey: $('devopsApiKey').value };
     $('devopsSaveSettings').disabled = true;
     api('PUT', '/api/admin/devops/settings', body).then(function (s) {
       $('devopsApiKey').value = '';
@@ -497,7 +501,7 @@
   };
   $('devopsClearKey').onclick = function () {
     if (!window.confirm('کلید API ذخیره‌شده حذف و AI غیرفعال شود؟')) return;
-    api('PUT', '/api/admin/devops/settings', { enabled: false, clearKey: true }).then(function () {
+    api('PUT', '/api/admin/devops/settings', { enabled: false, provider: $('devopsProvider').value, clearKey: true }).then(function () {
       $('devopsApiKey').value = ''; $('devopsSettingsMessage').textContent = 'کلید API حذف شد.';
       loadDevopsSettings(); loadDevopsStatus();
     }).catch(function (e) { $('devopsSettingsMessage').textContent = e.message; });
