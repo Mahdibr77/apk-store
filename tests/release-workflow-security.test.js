@@ -21,3 +21,9 @@ test('package and lockfile versions are synchronized for the next release', () =
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
 });
+
+
+test('release ZIP includes the hidden GitHub workflow required by isolated DevOps tests', () => {
+  assert.match(workflow, /cp -a[^\n]*\.github[^\n]*\$STAGE\//);
+  assert.match(workflow, /\.github\/workflows\/release\.yml/);
+});
