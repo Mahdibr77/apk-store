@@ -371,7 +371,7 @@
     if (!devopsActive()) return;
     var payload;
     try { payload = JSON.parse(event.data); } catch (_) { return; }
-    if (payload.type === 'snapshot' || payload.type === 'started' || payload.type === 'completed' || payload.type === 'failed' || payload.type === 'canceled') {
+    if (payload.type === 'snapshot' || payload.type === 'started' || payload.type === 'completed' || payload.type === 'failed' || payload.type === 'canceled' || payload.type === 'cleared') {
       renderDevops(payload.data);
     } else if (payload.type === 'log') {
       appendDevopsLog(payload.data);
@@ -498,6 +498,18 @@
       return result.report;
     });
   }
+  $('devopsClearReport').onclick = function () {
+    if (!devopsActive() || !window.confirm('همه گزارش‌های ذخیره‌شده اجرای AI DevOps، خروجی‌ها و آمار تست پاک شوند؟ این کار بکاپ‌ها، تنظیمات API و فایل‌های سایت را حذف نمی‌کند.')) return;
+    var button = this;
+    button.disabled = true;
+    $('devopsReportMessage').textContent = 'در حال پاک‌سازی گزارش‌ها…';
+    api('POST', '/api/admin/devops/report/clear', {}).then(function (result) {
+      renderDevops(result.status);
+      $('devopsReportMessage').textContent = 'گزارش‌های اجرای قبلی پاک شدند. اکنون می‌توانی بررسی تازه را اجرا کنی.';
+    }).catch(function (error) {
+      $('devopsReportMessage').textContent = 'پاک‌سازی ناموفق بود: ' + error.message;
+    }).finally(function () { button.disabled = false; });
+  };
   $('devopsCopyReport').onclick = function () {
     var button = this;
     button.disabled = true;
