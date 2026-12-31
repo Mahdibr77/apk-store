@@ -1718,7 +1718,7 @@ app.post('/api/admin/apps/from-url', auth, need('upload'), managerOnly, async (r
   catch (error) { return res.status(400).json({ error: error.message }); }
   const lockKey = input.url.toString();
   if (externalImportLocks.has(lockKey)) return res.status(409).json({ error: 'دریافت همین لینک در حال اجراست.' });
-  if (backupRestoreInProgress || backupAutomation.isRunning() || busy.size) return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، بکاپ یا بازیابی صبر کنید.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || busy.size || githubImportLocks.size) return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
   const password = typeof req.body.password === 'string' && req.body.password ? req.body.password : null;
   if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
   externalImportLocks.add(lockKey);
@@ -1767,7 +1767,7 @@ app.post('/api/admin/apps/:id/url/update', auth, need('upload'), managerOnly, as
   let input;
   try { input = validateRemoteImport({ ...(req.body || {}), extension: appRecord.ext }, true); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی صبر کنید.' });
+  if (backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || githubJobLocks.has(appRecord.id)) return res.status(409).json({ error: 'تا پایان عملیات به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
   if (sessions.some(session => session.replaceId === appRecord.id)) return res.status(409).json({ error: 'برای این برنامه آپلود جایگزینی نیمه‌تمام وجود دارد.' });
   if (externalImportLocks.has(appRecord.id)) return res.status(409).json({ error: 'به‌روزرسانی این برنامه در حال اجراست.' });
   externalImportLocks.add(appRecord.id);
