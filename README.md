@@ -317,3 +317,10 @@ The API key is encrypted with AES-256-GCM using a key derived from `SESSION_SECR
 The server must have the release containing `ops/apk-store-ai-deploy`. The installer and standard updater install this worker as root and grant the service account only the fixed `--start` command through sudoers. After this change is released, update through the project's normal updater or installer to install the worker; do not run it manually as root.
 
 The worker rejects paths outside its fixed allowlist and does not permit AI edits to dependency manifests, installer scripts, user data or secrets. This workflow deploys an approved repair to the server; it does not by itself create a new GitHub Release.
+
+
+### Multiple AI providers
+
+AI DevOps can use one active provider at a time: OpenAI Responses API, Anthropic Claude Messages API, or Google Gemini generateContent API (including keys created in Google AI Studio). Select the provider in the manager panel, enter that provider's model ID and API key, save, and run its connection test. Each provider's key and model are stored independently in the encrypted settings file; switching providers does not overwrite other providers' credentials. Leaving the API key field blank preserves the selected provider's saved key. Clearing a key affects only the selected provider.
+
+The default model identifiers are editable suggestions, not guarantees of account access. Use a model ID currently enabled for the relevant API project. AI remains optional, and normal diagnostics/tests continue when no provider is configured.

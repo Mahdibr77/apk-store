@@ -358,7 +358,7 @@
 
 /* Optional AI configuration and staged repair review */
 .devops-settings,.devops-repair,.devops-proposal{display:grid;gap:12px;min-width:0}
-.devops-settings input,.devops-repair textarea{width:100%;max-width:100%;box-sizing:border-box}
+.devops-settings input,.devops-settings select,.devops-repair textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .devops-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .devops-key-hint{min-height:42px;display:flex;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted);overflow-wrap:anywhere}
 .devops-diff-files{display:grid;gap:12px;min-width:0}

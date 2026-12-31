@@ -31,7 +31,19 @@ function createAiDevops(options) {
   const deployWorker = options.deployWorker || (args => execFileAsync('/usr/bin/sudo', ['/usr/local/sbin/apk-store-ai-deploy', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 }));
   const settingsFile = path.join(dataDir, 'ai-devops-settings.enc.json');
   const settingsKey = crypto.scryptSync(String(options.secret || ''), 'apk-store-ai-devops-settings-v1', 32);
-  let aiSettings = { enabled: false, model: '', apiKey: '' };
+  const PROVIDERS = Object.freeze({
+    openai: { label: 'OpenAI', model: 'gpt-6.3-astra' },
+    anthropic: { label: 'Claude', model: 'claude-sonnet-4-5' },
+    gemini: { label: 'Google Gemini', model: 'gemini-3.8-flash' }
+  });
+  let aiSettings = {
+    enabled: false, provider: 'openai',
+    providers: {
+      openai: { model: PROVIDERS.openai.model, apiKey: '' },
+      anthropic: { model: PROVIDERS.anthropic.model, apiKey: '' },
+      gemini: { model: PROVIDERS.gemini.model, apiKey: '' }
+    }
+  };
   const runCommand = options.runCommand || execFileAsync;
   const fetchAI = options.fetch || fetch;
   const events = new EventEmitter();
@@ -71,7 +83,33 @@ function createAiDevops(options) {
       decipher.setAuthTag(Buffer.from(saved.tag, 'base64'));
       const plain = Buffer.concat([decipher.update(Buffer.from(saved.data, 'base64')), decipher.final()]).toString('utf8');
       const parsed = JSON.parse(plain);
-      if (parsed && typeof parsed.apiKey === 'string' && typeof parsed.model === 'string') aiSettings = { enabled: parsed.enabled === true, model: parsed.model, apiKey: parsed.apiKey };
+      if (parsed && typeof parsed === 'object') {
+        const migrated = {
+          enabled: parsed.enabled === true,
+          provider: PROVIDERS[parsed.provider] ? parsed.provider : 'openai',
+          providers: {
+            openai: { model: PROVIDERS.openai.model, apiKey: '' },
+            anthropic: { model: PROVIDERS.anthropic.model, apiKey: '' },
+            gemini: { model: PROVIDERS.gemini.model, apiKey: '' }
+          }
+        };
+        if (parsed.providers && typeof parsed.providers === 'object') {
+          for (const name of Object.keys(PROVIDERS)) {
+            const savedProvider = parsed.providers[name];
+            if (savedProvider && typeof savedProvider === 'object') {
+              migrated.providers[name] = {
+                model: typeof savedProvider.model === 'string' ? savedProvider.model : PROVIDERS[name].model,
+                apiKey: typeof savedProvider.apiKey === 'string' ? savedProvider.apiKey : ''
+              };
+            }
+          }
+        }
+        // Backward-compatible migration from the original single-OpenAI-key format.
+        if (typeof parsed.apiKey === 'string' && typeof parsed.model === 'string') {
+          migrated.providers.openai = { model: parsed.model || PROVIDERS.openai.model, apiKey: parsed.apiKey };
+        }
+        aiSettings = migrated;
+      }
     } catch (_) { if (fs.existsSync(settingsFile)) console.error('AI DevOps settings could not be decrypted; AI remains disabled.'); }
   }
   loadSettings();
@@ -82,34 +120,102 @@ function createAiDevops(options) {
     await fsp.rename(temp, settingsFile);
     await fsp.chmod(settingsFile, 0o600).catch(() => {});
   }
+  function activeProviderConfig() {
+    const provider = PROVIDERS[aiSettings.provider] ? aiSettings.provider : 'openai';
+    return aiSettings.providers[provider] || { model: PROVIDERS[provider].model, apiKey: '' };
+  }
+  function isAiConfigured() {
+    const config = activeProviderConfig();
+    return !!(aiSettings.enabled && config.apiKey && config.model);
+  }
   function publicSettings() {
-    return { enabled: aiSettings.enabled, configured: !!(aiSettings.apiKey && aiSettings.model), model: aiSettings.model, keyConfigured: !!aiSettings.apiKey, keyHint: aiSettings.apiKey ? 'کلید API ذخیره شده' : '' };
+    const provider = PROVIDERS[aiSettings.provider] ? aiSettings.provider : 'openai';
+    const selected = aiSettings.providers[provider] || { model: PROVIDERS[provider].model, apiKey: '' };
+    const providers = {};
+    for (const name of Object.keys(PROVIDERS)) {
+      const config = aiSettings.providers[name] || {};
+      providers[name] = {
+        label: PROVIDERS[name].label,
+        model: config.model || PROVIDERS[name].model,
+        keyConfigured: !!config.apiKey,
+        keyHint: config.apiKey ? 'کلید ذخیره شده' : 'کلیدی ذخیره نشده'
+      };
+    }
+    return {
+      enabled: aiSettings.enabled,
+      provider,
+      providers,
+      model: selected.model || PROVIDERS[provider].model,
+      configured: !!(selected.apiKey && selected.model),
+      keyConfigured: !!selected.apiKey,
+      keyHint: selected.apiKey ? 'کلید ذخیره شده' : 'کلیدی ذخیره نشده'
+    };
   }
   async function saveSettings(input) {
     const body = input && typeof input === 'object' ? input : {};
+    const provider = String(body.provider || aiSettings.provider || 'openai');
+    if (!Object.prototype.hasOwnProperty.call(PROVIDERS, provider)) throw new Error('ارائه‌دهنده هوش مصنوعی معتبر نیست.');
     const enabled = body.enabled === true;
-    const model = String(body.model || aiSettings.model || '').trim().slice(0, 120);
-    let apiKey = aiSettings.apiKey;
+    const previous = aiSettings.providers[provider] || { model: PROVIDERS[provider].model, apiKey: '' };
+    const model = String(body.model || previous.model || PROVIDERS[provider].model).trim().slice(0, 120);
+    let apiKey = previous.apiKey || '';
     if (body.clearKey === true) apiKey = '';
     else if (typeof body.apiKey === 'string' && body.apiKey.trim()) apiKey = body.apiKey.trim().slice(0, 5000);
     if (typeof body.apiKey === 'string' && body.apiKey.trim().length > 5000) throw new Error('طول کلید API بیش از حد مجاز است.');
-    if (enabled && (!apiKey || !model)) throw new Error('برای فعال‌سازی AI، کلید API و نام مدل را وارد کنید.');
-    if (model && !/^[A-Za-z0-9._:/-]{1,120}$/.test(model)) throw new Error('شناسه مدل معتبر نیست.');
-    aiSettings = { enabled, model, apiKey };
+    if (enabled && (!apiKey || !model)) throw new Error('برای فعال‌سازی این Provider، کلید API و شناسه مدل را وارد کنید.');
+    if (model && !/^[A-Za-z0-9._:-]{1,120}$/.test(model)) throw new Error('شناسه مدل معتبر نیست.');
+    aiSettings = {
+      enabled, provider,
+      providers: { ...aiSettings.providers, [provider]: { model, apiKey } }
+    };
     await persistSettings();
-    log('info', enabled ? 'تنظیمات AI ذخیره و فعال شد.' : 'تنظیمات AI ذخیره شد؛ قابلیت‌های AI غیرفعال هستند.');
+    log('info', enabled ? 'تنظیمات ' + PROVIDERS[provider].label + ' ذخیره و فعال شد.' : 'تنظیمات ' + PROVIDERS[provider].label + ' ذخیره شد؛ قابلیت‌های AI غیرفعال هستند.');
     return publicSettings();
   }
   async function callAI(input, maxOutputTokens = 12000) {
-    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) throw new Error('قابلیت هوش مصنوعی فعال نیست یا تنظیمات API کامل نشده است.');
-    const response = await fetchAI('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + aiSettings.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: aiSettings.model, max_output_tokens: maxOutputTokens, input }), signal: AbortSignal.timeout(120000) });
-    if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
-    const data = await response.json();
-    const output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
-    if (!output) throw new Error('پاسخ متنی از API هوش مصنوعی دریافت نشد.');
+    if (!aiSettings.enabled) throw new Error('قابلیت هوش مصنوعی فعال نیست یا تنظیمات API کامل نشده است.');
+    const provider = aiSettings.provider;
+    const config = aiSettings.providers[provider];
+    if (!PROVIDERS[provider] || !config || !config.apiKey || !config.model) throw new Error('کلید API یا شناسه مدل Provider انتخاب‌شده تنظیم نشده است.');
+    let response, data, output = '';
+    if (provider === 'openai') {
+      response = await fetchAI('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + config.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: config.model, max_output_tokens: maxOutputTokens, input }),
+        signal: AbortSignal.timeout(120000)
+      });
+      if (!response.ok) throw new Error('OpenAI API پاسخ موفق نداد: HTTP ' + response.status);
+      data = await response.json();
+      output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
+    } else if (provider === 'anthropic') {
+      response = await fetchAI('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': config.apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: config.model, max_tokens: maxOutputTokens, messages: [{ role: 'user', content: input }] }),
+        signal: AbortSignal.timeout(120000)
+      });
+      if (!response.ok) throw new Error('Anthropic API پاسخ موفق نداد: HTTP ' + response.status);
+      data = await response.json();
+      output = Array.isArray(data.content) ? data.content.filter(x => x.type === 'text').map(x => x.text).join('\n') : '';
+    } else {
+      const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(config.model) + ':generateContent';
+      response = await fetchAI(endpoint, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': config.apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: input }] }], generationConfig: { maxOutputTokens: maxOutputTokens } }),
+        signal: AbortSignal.timeout(120000)
+      });
+      if (!response.ok) throw new Error('Gemini API پاسخ موفق نداد: HTTP ' + response.status);
+      data = await response.json();
+      output = Array.isArray(data.candidates) ? data.candidates.flatMap(candidate => candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : []).filter(part => typeof part.text === 'string').map(part => part.text).join('\n') : '';
+    }
+    if (!output) throw new Error('پاسخ متنی از Provider هوش مصنوعی دریافت نشد.');
     return output;
   }
-  async function testConnection() { return { ok: true, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) }; }
+  async function testConnection() {
+    return { ok: true, provider: aiSettings.provider, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) };
+  }
   function readDeploymentStatus() {
     try { return JSON.parse(fs.readFileSync(deploymentStatusFile, 'utf8')); } catch (_) { return null; }
   }
@@ -141,7 +247,7 @@ function createAiDevops(options) {
     syncDeploymentState();
     const copy = JSON.parse(JSON.stringify({
       ...state,
-      aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
+      aiConfigured: isAiConfigured(),
       aiSettings: publicSettings(),
       releasePolicy: 'approval-required'
     }));
@@ -280,7 +386,7 @@ function createAiDevops(options) {
   }
 
   async function aiReview(report) {
-    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) {
+    if (!isAiConfigured()) {
       log('info', 'AI غیرفعال است؛ بررسی‌ها و تست‌های معمول بدون سرویس هوش مصنوعی ادامه یافتند.');
       return '';
     }
