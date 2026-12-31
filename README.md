@@ -289,3 +289,27 @@ Bug reports and pull requests are welcome. When reporting an issue, include the 
 ## 📄 License
 
 See the [LICENSE](LICENSE) file.
+
+
+## AI DevOps Control Center
+
+The manager dashboard includes an AI DevOps tab for isolated project diagnostics, live progress, command output, test results, and optional AI review.
+
+### Optional AI API configuration
+
+Set these values only in the server-side `.env` file. The API key is never sent to the browser:
+
+```env
+AI_DEVOPS_API_KEY=your_api_key
+AI_DEVOPS_MODEL=your_api_model_name
+```
+
+Restart the service after changing environment variables.
+
+### Safety boundaries
+
+- Diagnostics run in a temporary isolated workspace.
+- `.env`, user data, uploads, backups, and the live `node_modules` directory are excluded.
+- Only fixed, allowlisted diagnostic commands are executed; the dashboard does not accept arbitrary shell commands.
+- This release performs diagnosis and reporting only; it does not modify live project files.
+- Release approval remains mandatory. GitHub release/deployment integration and automated code repair are planned follow-up work.
