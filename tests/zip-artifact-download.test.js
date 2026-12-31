@@ -6,11 +6,10 @@ const path = require('node:path');
 
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const publicApp = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
-const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.js'), 'utf8');
 
 test('ZIP is treated as an opaque downloadable artifact, never extracted', () => {
   assert.match(server, /zip:\s*\{\s*mime:\s*'application\/zip',\s*ok:\s*isZip\s*\}/);
-  assert.match(server, /storedFile = id \\+ '\\.' \\+ input\\.extension/);
+  assert.match(server, /storedFile = id \+ '\.' \+ input\.extension/);
   assert.match(server, /res\.download\(filePath, fname/);
   assert.match(publicApp, /\(a\.ext \|\| 'file'\)\.toUpperCase\(\)/);
   assert.match(publicApp, /l\.href = '\/download\/' \+ encodeURIComponent\(a\.id\)/);
