@@ -11,6 +11,9 @@ STATUS="$STATE/status.json"
 SERVICE=apk-store
 TMP=""
 PHASE=starting
+DEPLOY_STARTED=0
+JOB=""
+FILES=()
 JOB_ID=""
 
 write_status() {
@@ -29,8 +32,32 @@ PY
 }
 cleanup(){ [ -z "$TMP" ] || rm -rf "$TMP"; }
 trap cleanup EXIT
-trap 'rc=$?; line=$LINENO; PHASE=failed; write_status failed "استقرار در خط $line با کد $rc متوقف شد." || true; exit "$rc"' ERR
-fail(){ PHASE=failed; write_status failed "$1" || true; exit 1; }
+rollback_deploy(){
+  local failed=0 rel src target tmpfile
+  for rel in "${FILES[@]}"; do
+    src="$STATE/backups/$JOB_ID/$rel"; target="$DIR/$rel"
+    if [ -f "$src" ] && [ ! -L "$src" ]; then
+      tmpfile="$target.rollback-$JOB_ID.tmp"
+      install -o root -g root -m "$(stat -c '%a' "$src")" "$src" "$tmpfile" && mv -f -- "$tmpfile" "$target" || failed=1
+    else failed=1; fi
+  done
+  systemctl restart "$SERVICE" || failed=1
+  if [ "$failed" -eq 0 ]; then PHASE=rolled-back; write_status rolled-back "انتشار ناموفق بود؛ نسخه پشتیبان بازگردانی و سرویس دوباره راه‌اندازی شد."
+  else PHASE=rollback-failed; write_status rollback-failed "انتشار و بازگردانی کامل ناموفق بود؛ بررسی دستی فوری لازم است."; fi
+  return "$failed"
+}
+handle_error(){
+  local rc="$1" line="$2"
+  if [ "$DEPLOY_STARTED" -eq 1 ]; then
+    rollback_deploy || true
+  else
+    PHASE=failed; write_status failed "استقرار در خط $line با کد $rc متوقف شد." || true
+  fi
+  [ -z "$JOB" ] || rm -rf -- "$JOB" || true
+  exit "$rc"
+}
+trap 'rc=$?; handle_error "$rc" "$LINENO"' ERR
+fail(){ PHASE=failed; write_status failed "$1" || true; [ -z "$JOB" ] || rm -rf -- "$JOB" || true; exit 1; }
 
 start_worker(){
   mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
@@ -50,6 +77,8 @@ run_worker(){
   mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
   flock 9
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
+  [ -d "$DIR/data/ai-devops-deploy" ] && [ ! -L "$DIR/data/ai-devops-deploy" ] || fail "مسیر صف استقرار امن نیست."
+  [ -d "$QUEUE" ] && [ ! -L "$QUEUE" ] || fail "صف استقرار امن نیست."
   for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv dirname rm mkdir env; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   mapfile -t jobs < <(find "$QUEUE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
   [ "${#jobs[@]}" -eq 0 ] && exit 0
@@ -65,8 +94,10 @@ import hashlib, json, os, pathlib, re, stat, sys
 job=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2]); listing=pathlib.Path(sys.argv[3])
 allowed={"server.js","ai-devops.js","github-app-updater.js","github-app-auto-updater.js","backup-automation.js","external-file-downloader.js","icon-extract.js","public/admin.js","public/admin.html","public/admin.css"}
 if job.is_symlink() or not job.is_dir(): raise SystemExit("unsafe job directory")
+payload_root=job/"payload"
+if payload_root.is_symlink() or not payload_root.is_dir(): raise SystemExit("unsafe payload directory")
 mf=job/"manifest.json"
-if mf.is_symlink() or not mf.is_file(): raise SystemExit("manifest missing or unsafe")
+if mf.is_symlink() or not mf.is_file() or mf.stat().st_size > 65536: raise SystemExit("manifest missing, unsafe or too large")
 manifest=json.loads(mf.read_text(encoding="utf-8"))
 if not re.fullmatch(r"[a-f0-9]{24}",str(manifest.get("proposalId",""))): raise SystemExit("invalid proposal id")
 if manifest["proposalId"] != job.name: raise SystemExit("proposal id mismatch")
@@ -78,7 +109,9 @@ for item in files:
     digest=item.get("sha256") if isinstance(item,dict) else None
     if name not in allowed or name in seen: raise SystemExit("path not allowed or duplicated")
     if not re.fullmatch(r"[a-f0-9]{64}",str(digest)): raise SystemExit("invalid sha256")
-    seen.add(name); src=job/"payload"/name
+    seen.add(name); src=payload_root/name
+    parent=src.parent
+    if parent != payload_root and (parent.is_symlink() or not parent.is_dir()): raise SystemExit("unsafe payload parent")
     if src.is_symlink() or not src.is_file(): raise SystemExit("payload file missing or unsafe")
     fd=os.open(src,os.O_RDONLY | getattr(os,"O_NOFOLLOW",0))
     try:
@@ -107,32 +140,19 @@ PY
   PHASE=backup; write_status running "در حال تهیه نسخه پشتیبان از فایل‌های هدف."
   mkdir -p "$STATE/backups/$JOB_ID"
   for rel in "${FILES[@]}"; do mkdir -p "$STATE/backups/$JOB_ID/$(dirname "$rel")"; cp -p -- "$DIR/$rel" "$STATE/backups/$JOB_ID/$rel"; done
+  DEPLOY_STARTED=1
   PHASE=installing; write_status running "در حال نصب اصلاحیه تأییدشده."
   for rel in "${FILES[@]}"; do
     target="$DIR/$rel"; mode="$(stat -c '%a' "$target")"; tmpfile="$target.ai-deploy-$JOB_ID.tmp"
     install -o root -g root -m "$mode" "$TMP/payload/$rel" "$tmpfile"; mv -f -- "$tmpfile" "$target"
   done
-  rollback(){
-    local failed=0
-    for rel in "${FILES[@]}"; do
-      src="$STATE/backups/$JOB_ID/$rel"; target="$DIR/$rel"
-      if [ -f "$src" ] && [ ! -L "$src" ]; then
-        tmpfile="$target.rollback-$JOB_ID.tmp"
-        install -o root -g root -m "$(stat -c '%a' "$src")" "$src" "$tmpfile" && mv -f -- "$tmpfile" "$target" || failed=1
-      else failed=1; fi
-    done
-    systemctl restart "$SERVICE" || failed=1
-    if [ "$failed" -eq 0 ]; then PHASE=rolled-back; write_status rolled-back "انتشار ناموفق بود؛ نسخه پشتیبان بازگردانی و سرویس دوباره راه‌اندازی شد."
-    else PHASE=rollback-failed; write_status rollback-failed "انتشار و بازگردانی کامل ناموفق بود؛ بررسی دستی فوری لازم است."; fi
-    return "$failed"
-  }
   PHASE=restarting; write_status running "در حال راه‌اندازی مجدد سرویس."
-  if ! systemctl restart "$SERVICE"; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
+  if ! systemctl restart "$SERVICE"; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=healthcheck
   PORT="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1 | tr -cd '0-9')"; PORT="${PORT:-3000}"
   OK=0
   for _ in $(seq 1 30); do if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi; sleep 2; done
-  if [ "$OK" -ne 1 ]; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
+  if [ "$OK" -ne 1 ]; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
   if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=complete; write_status success "اصلاحیه پس از بکاپ، راه‌اندازی مجدد و تست سلامت با موفقیت منتشر شد."
   rm -rf -- "$JOB"
