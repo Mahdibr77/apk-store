@@ -89,6 +89,9 @@ test('AI DevOps can stop a running diagnostic command', async t => {
   const status = await waitFor(engine.getStatus, 'canceled');
   assert.equal(status.phase, 'canceled');
   assert.equal(engine.stop(), false);
+  const end = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(engine.isRunning(), false, 'runner cleanup must finish before removing its fixture');
 });
 
 test('AI DevOps marks a persisted in-progress job as interrupted after restart', async t => {
