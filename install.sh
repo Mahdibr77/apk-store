@@ -463,6 +463,10 @@ follow_running() {
 
 choose_action() {
   local choice source_ref tmp rc local_uninstall
+  if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then
+    [ "${ACTION:-install}" = install ] || die "NONINTERACTIVE mode supports ACTION=install only."
+    return 0
+  fi
   printf '\n  %sAPK Store%s\n\n  1) Install / update\n  2) Remove application only (keep prerequisites)\n  3) Full removal (application + installer-added prerequisites)\n  0) Exit\n\n' "$B" "$N"
   ask choice "Choose [0-3]: "
   case "$choice" in
