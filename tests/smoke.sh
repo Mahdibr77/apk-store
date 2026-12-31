@@ -87,7 +87,7 @@ curl -fsS -b "$COOKIE" "$BASE/api/admin/update/status" | node -e 'let s="";proce
 curl -fsS -b "$COOKIE" "$BASE/api/admin/me" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const u=JSON.parse(s);if(u.role!=="manager")process.exit(1)})'
 
 curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' \
-  -d '{"siteName":"CI Smoke Test"}' "$BASE/api/admin/settings" >/dev/null
+  -d '{"siteName":"CI Smoke Test","panelTemplate":"material","panelStyle":{"primary":"#ff7800","secondary":"#16a085"}}' "$BASE/api/admin/settings" >/dev/null
 curl -fsS "$BASE/api/site-settings" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).siteName!=="CI Smoke Test")process.exit(1)})'
 
 curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' \
@@ -150,6 +150,23 @@ elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
 else
   echo 'Skipping browser layout checks: Chrome unavailable'
 fi
+
+# A failed state write must not leave the worker busy or crash the server.
+code="$(status_code -b "$DEPUTY_COOKIE" -X POST "$BASE/api/admin/ops/scan")"
+[[ "$code" == 403 ]] || { echo "Deputy scan access expected 403, got $code" >&2; exit 1; }
+mv "$TMP/data/ops-scan-state.json" "$TMP/previous-scan.json"
+mkdir "$TMP/data/ops-scan-state.json"
+code="$(status_code -b "$COOKIE" -X POST "$BASE/api/admin/ops/scan")"
+[[ "$code" == 500 ]] || { echo "Scan storage failure expected 500, got $code" >&2; exit 1; }
+rmdir "$TMP/data/ops-scan-state.json"
+curl -fsS -b "$COOKIE" -X POST "$BASE/api/admin/ops/scan" >/dev/null
+for _ in $(seq 1 50); do
+  curl -fsS -b "$COOKIE" "$BASE/api/admin/ops/scan" > "$TMP/latest-scan.json"
+  if grep -Fq '"state":"completed"' "$TMP/latest-scan.json"; then break; fi
+  sleep 0.1
+done
+node -e 'const scan = require(process.argv[1]); if (scan.state !== "completed" || scan.summary.ok !== 1 || scan.progress !== 100) process.exit(1)' "$TMP/latest-scan.json"
+echo "PASS: scan permission checks and recovery after storage failure."
 
 # Full backup contains application code, settings, accounts and uploaded software, but never secrets or dependencies.
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"

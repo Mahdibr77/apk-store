@@ -37,18 +37,18 @@
   check(get('.ops-file-head bdi').textContent === 'A'.repeat(80), 'Long app name changed');
   check(css(get('#opsScanDetails')).display === 'grid', 'Scan stylesheet was blocked');
   const widths = [320, 360, 390, 430, 768, 1024, 1440];
-  for (const language of ['fa', 'en']) {
-    if (language === 'en') get('.admin-top .apk-language-toggle').click();
-    check(css(get('#opsPanel')).direction === (language === 'fa' ? 'rtl' : 'ltr'), 'Wrong direction in ' + language);
-    if (language === 'en') {
-      check(get('#opsScanCount').textContent === '3 of 3 files', 'Untranslated counter');
-      check(!/[\u0600-\u06ff]/.test(get('#opsPanel').innerText), 'Untranslated text in scan');
-      check(get('.adm-mobile select').selectedOptions[0].text.includes('Health'), 'Untranslated menu');
-    }
+  const select = get('.adm-mobile select');
+  function choose(key) {
+    select.value = key;
+    select.dispatchEvent(new Event('change'));
+    check(!!get('#opsPanel').offsetWidth === (key === 'ops'), 'Section isolation ' + key);
+  }
+  await waitFor(() => doc.documentElement.dataset.panelTpl === 'material', 'Missing Material panel template');
+  function checkWidths(language, theme) {
     for (const width of widths) {
       frame.width = String(width);
       const root = doc.documentElement;
-      const label = language + ' ' + width;
+      const label = language + ' ' + theme + ' ' + width;
       // In RTL Chrome reserves the scrollbar on the left. Measure within the
       // zero-margin body's content edges, independently of the scrollbar side.
       const bounds = doc.body.getBoundingClientRect();
@@ -56,7 +56,7 @@
       check(root.scrollWidth <= root.clientWidth + 1, label + ' document overflow ' + root.scrollWidth + '/' + root.clientWidth);
       check(hash.clientWidth > 0 && hash.scrollWidth <= hash.clientWidth + 1, label + ' hash overflow');
       check(get('.adm-mobile select').value === 'ops', label + ' selected section');
-      check((get('.adm-mobile').offsetWidth > 0) === (width < 900), label + ' navigation mode');
+      check((get('.adm-mobile').offsetWidth > 0) === (width <= 900), label + ' navigation mode');
       for (const node of doc.querySelectorAll('.adm-nav, .admin-top, #opsPanel, #opsPanel *')) {
         if (!node.clientWidth) continue;
         const rect = node.getBoundingClientRect();
@@ -65,24 +65,42 @@
       }
     }
   }
+  for (const language of ['fa', 'en']) {
+    if (language === 'en') get('.admin-top .apk-language-toggle').click();
+    check(css(get('#opsPanel')).direction === (language === 'fa' ? 'rtl' : 'ltr'), 'Wrong direction in ' + language);
+    if (language === 'en') {
+      check(get('#opsScanCount').textContent === '3 of 3 files', 'Untranslated counter');
+      check(!/[\u0600-\u06ff]/.test(get('#opsPanel').innerText), 'Untranslated text in scan');
+      check(get('.adm-mobile select').selectedOptions[0].text.includes('Health'), 'Untranslated menu');
+    }
+    check(doc.documentElement.dataset.theme === 'light', 'Expected light theme');
+    checkWidths(language, 'light');
+    get('.panel-theme').click();
+    check(doc.documentElement.dataset.theme === 'dark', 'Expected dark theme');
+    checkWidths(language, 'dark');
+    get('.panel-theme').click(); // auto
+    get('.panel-theme').click(); // light
+  }
   get('.admin-top .apk-language-toggle').click();
   check(digest.open && get('#opsScanCount').textContent === '۳ از ۳ فایل', 'Language round trip lost state');
   for (const status of ['error', 'warning', 'ok']) {
     get('.ops-scan-stats [data-status="' + status + '"]').click();
     check(rows().length === 1 && rows()[0].dataset.status === status, 'Wrong filter ' + status);
   }
-  frame.width = '360';
-  const select = get('.adm-mobile select');
-  for (const key of ['files', 'ops']) {
-    select.value = key;
-    select.dispatchEvent(new Event('change'));
-    check(!!get('#opsPanel').offsetWidth === (key === 'ops'), 'Section isolation ' + key);
+  for (const key of ['files', 'upload', 'backup', 'updater']) {
+    choose(key);
+    for (const width of [320, 360, 390]) {
+      frame.width = String(width);
+      const root = doc.documentElement;
+      check(root.scrollWidth <= root.clientWidth + 1, key + ' overflow ' + root.scrollWidth + '/' + root.clientWidth);
+    }
   }
+  choose('ops');
   await waitFor(() => !get('#opsRefresh').disabled, 'Refresh stuck');
   check(digest.open, 'Refreshing the same report closed the selected digest');
   get('#opsScan').click();
   await waitFor(() => get('#opsScanState').dataset.state === 'completed' && rows().length === 1 &&
     get('.ops-file-head bdi').textContent === 'Smoke ZIP', 'Live scan did not replace the previous report');
   check(get('.ops-hash').textContent.length === 64 && get('#opsProgressBar').getAttribute('aria-valuenow') === '100', 'Live scan incomplete');
-  document.body.textContent = 'PASS: scan layout fa/en ' + widths.join(', ') + ' and live scan';
+  document.body.textContent = 'PASS: scan layout fa/en light/dark ' + widths.join(', ') + ' and live scan';
 })().catch(error => { document.body.textContent = 'FAIL: ' + error.message; });
