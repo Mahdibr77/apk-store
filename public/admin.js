@@ -492,6 +492,45 @@
     });
   };
   $('devopsRefresh').onclick = loadDevopsStatus;
+  function fetchDevopsReport() {
+    return api('GET', '/api/admin/devops/report').then(function (result) {
+      if (!result || typeof result.report !== 'string' || !result.report) throw new Error('گزارش تشخیصی خالی است.');
+      return result.report;
+    });
+  }
+  $('devopsCopyReport').onclick = function () {
+    var button = this;
+    button.disabled = true;
+    $('devopsReportMessage').textContent = 'در حال آماده‌سازی گزارش…';
+    fetchDevopsReport().then(function (report) {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(report);
+      var area = document.createElement('textarea');
+      area.value = report; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
+      document.body.appendChild(area); area.select();
+      var copied = document.execCommand('copy'); area.remove();
+      if (!copied) throw new Error('مرورگر اجازه کپی خودکار نداد؛ از دانلود گزارش استفاده کن.');
+    }).then(function () {
+      $('devopsReportMessage').textContent = 'گزارش کامل کپی شد؛ می‌توانی آن را برای ChatGPT ارسال کنی.';
+    }).catch(function (error) {
+      $('devopsReportMessage').textContent = 'کپی گزارش ناموفق بود: ' + error.message;
+    }).finally(function () { button.disabled = false; });
+  };
+  $('devopsDownloadReport').onclick = function () {
+    var button = this;
+    button.disabled = true;
+    $('devopsReportMessage').textContent = 'در حال آماده‌سازی فایل گزارش…';
+    fetchDevopsReport().then(function (report) {
+      var blob = new Blob([report], { type: 'text/markdown;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url; link.download = 'apk-store-ai-devops-diagnostic.md';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      $('devopsReportMessage').textContent = 'گزارش تشخیصی دانلود شد.';
+    }).catch(function (error) {
+      $('devopsReportMessage').textContent = 'دانلود گزارش ناموفق بود: ' + error.message;
+    }).finally(function () { button.disabled = false; });
+  };
 
   $('devopsProvider').onchange = function () {
     $('devopsApiKey').value = '';
