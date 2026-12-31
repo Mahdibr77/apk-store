@@ -76,10 +76,12 @@ start_worker(){
 run_worker(){
   mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
   flock 9
+  exec 8>/var/lock/apk-store-deploy.lock
+  flock 8
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
   [ -d "$DIR/data/ai-devops-deploy" ] && [ ! -L "$DIR/data/ai-devops-deploy" ] || fail "مسیر صف استقرار امن نیست."
   [ -d "$QUEUE" ] && [ ! -L "$QUEUE" ] || fail "صف استقرار امن نیست."
-  for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv dirname rm mkdir env; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
+  for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv dirname rm mkdir env timeout; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   mapfile -t jobs < <(find "$QUEUE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
   [ "${#jobs[@]}" -eq 0 ] && exit 0
   [ "${#jobs[@]}" -eq 1 ] || fail "باید دقیقاً یک اصلاحیه در صف استقرار باشد."
@@ -153,7 +155,7 @@ PY
   OK=0
   for _ in $(seq 1 30); do if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi; sleep 2; done
   if [ "$OK" -ne 1 ]; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
-  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
+  if ! timeout 600s runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback_deploy || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=complete; write_status success "اصلاحیه پس از بکاپ، راه‌اندازی مجدد و تست سلامت با موفقیت منتشر شد."
   rm -rf -- "$JOB"
 }
