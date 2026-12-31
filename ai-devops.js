@@ -108,12 +108,18 @@ function createAiDevops(options) {
   }
   async function testConnection() { return { ok: true, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) }; }
   function snapshot() {
-    return JSON.parse(JSON.stringify({
+    const copy = JSON.parse(JSON.stringify({
       ...state,
       aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
       aiSettings: publicSettings(),
       releasePolicy: 'approval-required'
     }));
+    if (copy.proposal && Array.isArray(copy.proposal.edits)) {
+      copy.proposal.edits = copy.proposal.edits.map(edit => ({
+        path: edit.path, diff: edit.diff, beforeHash: edit.beforeHash, afterHash: edit.afterHash
+      }));
+    }
+    return copy;
   }
 
   function persist() {
@@ -272,6 +278,7 @@ function createAiDevops(options) {
   }
   async function generateRepair(request) {
     if (running) throw new Error('ابتدا عملیات جاری را تمام کنید.');
+    if (state.proposal && state.proposal.status === 'awaiting-approval') throw new Error('ابتدا اصلاحیه منتظر تأیید را منتشر یا رد کن.');
     if (!aiSettings.enabled) throw new Error('ابتدا AI را در تنظیمات پنل فعال و اتصال را آزمایش کنید.');
     const prompt = String(request && request.prompt || '').trim().slice(0, 4000);
     if (!prompt) throw new Error('شرح باگ یا درخواست اصلاح الزامی است.');
@@ -442,7 +449,7 @@ function createAiDevops(options) {
     approveRepair,
     isRunning: () => running,
     start() {
-      if (running || state.status === 'queued') return { accepted: false, status: snapshot() };
+      if (running || state.status === 'queued' || (state.proposal && state.proposal.status === 'awaiting-approval')) return { accepted: false, status: snapshot() };
       state.status = 'queued';
       state.phase = 'queued';
       state.progress = 0;
