@@ -2,7 +2,7 @@
   var apps = [], settings = null;
   var adTimer = null, adLocked = false, adInitialized = false;
   var fmt = function (b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
-  var nf = new Intl.NumberFormat('fa-IR');
+  var nf = { format: function (value) { return new Intl.NumberFormat(document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR').format(value); } };
   function $(i) { return document.getElementById(i); }
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
 
@@ -337,7 +337,7 @@
   var openHash = {}, flashIds = {};
   var DAY = 86400e3;
   function faDate(ms) {
-    try { return new Intl.DateTimeFormat('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(ms)); }
+    try { return new Intl.DateTimeFormat(document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(ms)); }
     catch (_) { return new Date(ms).toLocaleDateString(); }
   }
   // نشان «جدید» تا ۳ روز بعد از آپلود و «به‌روز شد» تا ۳ روز بعد از جایگزینی فایل
