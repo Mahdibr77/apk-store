@@ -1746,7 +1746,7 @@ app.post('/api/admin/apps/from-url', auth, need('upload'), managerOnly, async (r
   try {
     tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-url-import-'));
     const downloaded = path.join(tempDir, 'incoming');
-    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256);
+    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256, input.extension);
     if (extOf(info.filename) !== input.extension) throw new Error('پسوند فایل دریافتی با پسوند انتخاب‌شده (.' + input.extension + ') مطابقت ندارد.');
     const ft = FILE_TYPES[input.extension] || {};
     if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند انتخاب‌شده مطابقت ندارد.');
@@ -1796,7 +1796,7 @@ app.post('/api/admin/apps/:id/url/update', auth, need('upload'), managerOnly, as
   try {
     tempDir = await fsp.mkdtemp(path.join(APK_DIR, '.remote-update-'));
     const downloaded = path.join(tempDir, 'incoming.' + appRecord.ext);
-    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256);
+    const info = await externalFileDownloader.downloadExternalFile(input.url.toString(), downloaded, MAX_APK, input.expectedSha256, input.extension);
     if (extOf(info.filename) !== String(appRecord.ext).toLowerCase()) throw new Error('پسوند فایل دریافتی با فایل فعلی مطابقت ندارد.');
     const ft = FILE_TYPES[appRecord.ext] || {};
     if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند برنامه فعلی مطابقت ندارد.');
