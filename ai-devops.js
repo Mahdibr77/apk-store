@@ -31,6 +31,7 @@ function createAiDevops(options) {
   const settingsKey = crypto.scryptSync(String(options.secret || ''), 'apk-store-ai-devops-settings-v1', 32);
   let aiSettings = { enabled: false, model: '', apiKey: '' };
   const runCommand = options.runCommand || execFileAsync;
+  const fetchAI = options.fetch || fetch;
   const events = new EventEmitter();
   let controller = null;
   let running = false;
@@ -99,7 +100,7 @@ function createAiDevops(options) {
   }
   async function callAI(input, maxOutputTokens = 12000) {
     if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) throw new Error('قابلیت هوش مصنوعی فعال نیست یا تنظیمات API کامل نشده است.');
-    const response = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + aiSettings.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: aiSettings.model, max_output_tokens: maxOutputTokens, input }), signal: AbortSignal.timeout(120000) });
+    const response = await fetchAI('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + aiSettings.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: aiSettings.model, max_output_tokens: maxOutputTokens, input }), signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
     const data = await response.json();
     const output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
