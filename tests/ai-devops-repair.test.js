@@ -131,3 +131,56 @@ test('AI repair rejects dependency manifests and other files outside the runtime
   await assert.rejects(() => f.engine.generateRepair({ prompt: 'تغییر فایل وابستگی' }), /غیرمجاز/);
   assert.equal(JSON.parse(await fsp.readFile(path.join(f.root, 'package.json'), 'utf8')).version, '1.0.0');
 });
+
+
+test('OpenAI, Anthropic Claude and Google Gemini adapters use independent keys and request contracts', async t => {
+  const calls = [];
+  const mockFetch = async (url, options) => {
+    calls.push({ url, options, body: JSON.parse(options.body) });
+    if (url.includes('api.openai.com')) return { ok: true, json: async () => ({ output_text: 'OpenAI OK' }) };
+    if (url.includes('api.anthropic.com')) return { ok: true, json: async () => ({ content: [{ type: 'text', text: 'Claude OK' }] }) };
+    if (url.includes('generativelanguage.googleapis.com')) return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Gemini OK' }] } }] }) };
+    throw new Error('Unexpected provider URL');
+  };
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), mockFetch);
+  const configurations = [
+    { provider: 'openai', model: 'gpt-6.3-astra', apiKey: 'sk-openai-test-secret-123456789', expected: 'OpenAI OK' },
+    { provider: 'anthropic', model: 'claude-sonnet-4-5', apiKey: 'sk-ant-test-secret-123456789', expected: 'Claude OK' },
+    { provider: 'gemini', model: 'gemini-3.8-flash', apiKey: 'gemini-test-secret-123456789', expected: 'Gemini OK' }
+  ];
+  for (const config of configurations) {
+    await f.engine.saveSettings({ enabled: true, provider: config.provider, model: config.model, apiKey: config.apiKey });
+    const result = await f.engine.testConnection();
+    assert.equal(result.ok, true);
+    assert.equal(result.provider, config.provider);
+    assert.equal(result.message, config.expected);
+  }
+  const settings = f.engine.getSettings();
+  assert.equal(settings.provider, 'gemini');
+  for (const config of configurations) {
+    assert.equal(settings.providers[config.provider].keyConfigured, true);
+    assert.equal(settings.providers[config.provider].model, config.model);
+  }
+  assert.match(calls[0].url, /api\.openai\.com\/v1\/responses$/);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer ' + configurations[0].apiKey);
+  assert.match(calls[1].url, /api\.anthropic\.com\/v1\/messages$/);
+  assert.equal(calls[1].options.headers['x-api-key'], configurations[1].apiKey);
+  assert.equal(calls[1].options.headers['anthropic-version'], '2023-06-01');
+  assert.deepEqual(calls[1].body.messages, [{ role: 'user', content: 'Reply with exactly: AI DevOps connection OK.' }]);
+  assert.match(calls[2].url, /models\/gemini-3\.8-flash:generateContent$/);
+  assert.equal(calls[2].options.headers['x-goog-api-key'], configurations[2].apiKey);
+  assert.equal(calls[2].body.contents[0].parts[0].text, 'Reply with exactly: AI DevOps connection OK.');
+  const encrypted = await fsp.readFile(path.join(f.dataDir, 'ai-devops-settings.enc.json'), 'utf8');
+  for (const config of configurations) assert.equal(encrypted.includes(config.apiKey), false);
+});
+
+test('clearing one provider key does not clear keys for the other providers', async t => {
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([]));
+  await f.engine.saveSettings({ enabled: true, provider: 'openai', model: 'gpt-6.3-astra', apiKey: 'sk-openai-test-secret-123456789' });
+  await f.engine.saveSettings({ enabled: true, provider: 'anthropic', model: 'claude-sonnet-4-5', apiKey: 'sk-ant-test-secret-123456789' });
+  await f.engine.saveSettings({ enabled: false, provider: 'anthropic', clearKey: true });
+  const settings = f.engine.getSettings();
+  assert.equal(settings.providers.openai.keyConfigured, true);
+  assert.equal(settings.providers.anthropic.keyConfigured, false);
+  assert.equal(settings.providers.gemini.keyConfigured, false);
+});
