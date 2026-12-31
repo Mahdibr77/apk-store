@@ -1044,6 +1044,11 @@
       }
       var blob = await response.blob();
       if (blob.size !== check.assetSize) throw new Error('اندازه فایل دریافت‌شده با اطلاعات انتشار GitHub مطابقت ندارد.');
+      var expectedDigest = String(response.headers.get('X-Asset-SHA256') || check.assetDigest || '').toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !window.crypto || !window.crypto.subtle) throw new Error('تأیید SHA-256 فایل در این مرورگر ممکن نیست؛ فایل جایگزین نشد.');
+      var digestBytes = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      var actualDigest = Array.from(new Uint8Array(digestBytes)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود؛ فایل جایگزین نشد.');
       var file = new File([blob], check.assetName, { type: 'application/octet-stream', lastModified: Date.now() });
       $('edVer').value = check.latestVersion;
       edPicked = file;
