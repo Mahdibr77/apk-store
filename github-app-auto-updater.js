@@ -22,6 +22,7 @@ function createAutomaticGithubUpdates(options) {
   const github = options.updater || updater;
   const maxBytes = options.maxBytes;
   const replaceApp = options.replaceApp;
+  const getAppFile = options.getAppFile;
   const persistApp = options.persistApp || (async () => {});
   const intervalMs = Math.max(60 * 60 * 1000, Math.min(7 * 24 * 60 * 60 * 1000, Number(options.intervalMs) || 6 * 60 * 60 * 1000));
   const onStatus = options.onStatus || (() => {});
@@ -65,7 +66,15 @@ function createAutomaticGithubUpdates(options) {
         await persistApp();
         return { appId: app.id, name: app.name, state: 'up-to-date', currentVersion: app.version, latestVersion: latest.version };
       }
-      const asset = github.selectReleaseAsset(latest.release.assets, app.ext, app.githubSource.assetPattern);
+      let targetAbis = null;
+      let asset;
+      if (String(app.ext || '').toLowerCase() === 'apk') {
+        if (typeof getAppFile !== 'function') throw new Error('مسیر فایل فعلی برای تشخیص معماری APK در دسترس نیست.');
+        targetAbis = await github.inspectApkAbis(getAppFile(app));
+        asset = github.selectApkAssetForAbis(latest.release.assets, targetAbis, app.githubSource.assetPattern);
+      } else {
+        asset = github.selectReleaseAsset(latest.release.assets, app.ext, app.githubSource.assetPattern);
+      }
       if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('انتشار GitHub برای فایل انتخاب‌شده SHA-256 معتبر ندارد.');
       if (Number(asset.size) > maxBytes) throw new Error('حجم فایل از سقف مجاز فروشگاه بیشتر است.');
       tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-update-'));
@@ -74,12 +83,16 @@ function createAutomaticGithubUpdates(options) {
       const actualDigest = await digestFile(downloaded);
       const expectedDigest = String(asset.digest).slice(7).toLowerCase();
       if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
+      if (targetAbis) {
+        const downloadedAbis = await github.inspectApkAbis(downloaded);
+        if (!github.sameAbiSet(targetAbis, downloadedAbis)) throw new Error('معماری APK دریافتی با معماری برنامه فعلی مطابقت ندارد؛ جایگزینی انجام نشد.');
+      }
       await replaceApp(app, downloaded, latest.version, asset);
       app.githubLastCheckedAt = new Date().toISOString();
       app.githubLastUpdatedAt = app.githubLastCheckedAt;
       app.githubLastError = '';
       await persistApp();
-      return { appId: app.id, name: app.name, state: 'updated', previousVersion: comparison < 0 ? undefined : app.version, latestVersion: latest.version, assetName: asset.name };
+      return { appId: app.id, name: app.name, state: 'updated', previousVersion: comparison < 0 ? undefined : app.version, latestVersion: latest.version, assetName: asset.name, architectures: targetAbis };
     } catch (error) {
       app.githubLastCheckedAt = new Date().toISOString();
       app.githubLastError = String(error.message || 'خطای به‌روزرسانی').slice(0, 240);
