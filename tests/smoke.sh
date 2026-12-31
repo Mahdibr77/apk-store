@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/dev/null || true' ERR
 
-cp $ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
+cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
 mkdir -p "$TMP/data" "$TMP/uploads"
 PORT="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
