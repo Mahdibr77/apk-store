@@ -1322,12 +1322,14 @@ app.post('/api/admin/uploads', auth, need('upload'), async (req, res) => {
     if (sessions.some(x => x.replaceId === target.id)) return res.status(409).json({ error: 'برای این فایل یک جایگزینی نیمه‌تمام وجود دارد. اول آن را ادامه دهید یا لغو کنید.' });
     replaceId = target.id;
   }
+  let githubSource = null;
+  if (b.githubSource) { try { githubSource = cleanGithubSource(b.githubSource); } catch (error) { return res.status(400).json({ error: error.message }); } }
   const wantPw = !replaceId && typeof b.password === 'string' && b.password !== '' ? b.password : null;
   if (wantPw) {
     if (!can(req.user, 'password')) return res.status(403).json({ error: 'مدیر دسترسی گذاشتن رمز را به شما نداده است.' });
     if (!validFilePw(wantPw)) return res.status(400).json({ error: 'رمز دانلود باید حداقل ۴ کاراکتر و حداکثر ۷۲ بایت باشد.' });
   }
-  const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now(), githubSource: b.githubSource ? cleanGithubSource(b.githubSource) : null };
+  const s = { id: rid(), owner: req.user.id, ownerName: req.user.username, name, version, desc: cleanMultiline(b.desc, 1000), filename, total, icon: null, pwHash: wantPw ? await bcrypt.hash(wantPw, 10) : null, replaceId, createdAt: Date.now(), githubSource };
   await fsp.writeFile(partPath(s.id), '');
   sessions.push(s); await sessDB.save();
   res.json({ id: s.id, offset: 0 });
@@ -1563,13 +1565,15 @@ app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
   const b = req.body || {};
   const name = clean(b.name, 80), version = clean(b.version, 30);
   if (!name) return res.status(400).json({ error: 'نام الزامی است.' });
+  let githubSource;
+  if (b.githubSource === null) githubSource = null;
+  else if (b.githubSource !== undefined) {
+    try { githubSource = cleanGithubSource(b.githubSource); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+  }
   Object.assign(a, { name, version, desc: cleanMultiline(b.desc, 1000) });
   if (b.githubSource === null) delete a.githubSource;
-  else if (b.githubSource !== undefined) {
-    try {
-      a.githubSource = cleanGithubSource(b.githubSource);
-    } catch (error) { return res.status(400).json({ error: error.message }); }
-  }
+  else if (githubSource) a.githubSource = githubSource;
   await appsDB.save(); res.json(pub(a));
 });
 app.put('/api/admin/apps/:id/password', auth, need('password'), async (req, res) => {
