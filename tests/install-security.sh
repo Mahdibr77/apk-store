@@ -26,6 +26,9 @@ assert 'rm -f "$NGINX_DIR/sites-enabled/default"' not in nginx_setup, "installer
 assert "default_server" not in nginx_setup, "installer must not claim the global default listener"
 assert "listen 80;" in nginx_setup and "listen [::]:80;" in nginx_setup, "installer must use non-default HTTP listeners"
 assert 'hostname -I' in nginx_setup, "IP-based installs must use the server IP as an explicit server_name"
+assert 'location = /api/backup/receive' in nginx_setup, "large remote backup receiver must have a dedicated nginx location"
+assert 'client_max_body_size 20g;' in nginx_setup, "remote backup receiver must not be capped by the 20m default"
+assert 'proxy_request_buffering off;' in nginx_setup, "remote backup receiver must stream large archives"
 
 # Complete ZIP packages should use their bundled uninstall.sh before attempting a network fetch.
 action_start = source.index("choose_action() {")
