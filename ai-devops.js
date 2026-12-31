@@ -81,7 +81,7 @@ function createAiDevops(options) {
     await fsp.chmod(settingsFile, 0o600).catch(() => {});
   }
   function publicSettings() {
-    return { enabled: aiSettings.enabled, configured: !!(aiSettings.apiKey && aiSettings.model), model: aiSettings.model, keyConfigured: !!aiSettings.apiKey, keyHint: aiSettings.apiKey ? '••••••••' + aiSettings.apiKey.slice(-4) : '' };
+    return { enabled: aiSettings.enabled, configured: !!(aiSettings.apiKey && aiSettings.model), model: aiSettings.model, keyConfigured: !!aiSettings.apiKey, keyHint: aiSettings.apiKey ? 'کلید API ذخیره شده' : '' };
   }
   async function saveSettings(input) {
     const body = input && typeof input === 'object' ? input : {};
@@ -344,6 +344,16 @@ function createAiDevops(options) {
       controller = null; await persist().catch(() => {}); running = false;
     }
   }
+  async function discardRepair(proposalId) {
+    if (running) throw new Error('در زمان اجرای عملیات امکان رد اصلاحیه وجود ندارد.');
+    if (!state.proposal || state.proposal.id !== String(proposalId || '') || state.proposal.status !== 'awaiting-approval') throw new Error('اصلاحیه منتظر تأیید پیدا نشد.');
+    state.proposal.status = 'rejected'; state.proposal.rejectedAt = Date.now();
+    state.status = 'completed'; state.phase = 'rejected'; state.current = 'اصلاحیه توسط مدیر رد شد؛ هیچ فایل زنده‌ای تغییر نکرد.';
+    log('warning', 'مدیر اصلاحیه پیشنهادی را رد کرد؛ فایل‌های پروژه دست‌نخورده ماندند.');
+    publish('proposal-rejected', snapshot());
+    await persist();
+    return snapshot();
+  }
   async function approveRepair(proposalId) {
     if (running) throw new Error('یک عملیات دیگر در حال اجراست.');
     const proposal = state.proposal;
@@ -450,6 +460,7 @@ function createAiDevops(options) {
     testConnection,
     generateRepair,
     approveRepair,
+    discardRepair,
     isRunning: () => running,
     start() {
       if (running || state.status === 'queued' || (state.proposal && state.proposal.status === 'awaiting-approval')) return { accepted: false, status: snapshot() };
