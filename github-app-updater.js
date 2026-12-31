@@ -43,7 +43,7 @@ function compareVersions(a, b) {
 function selectReleaseAsset(assets, extension, pattern) {
   const ext = String(extension || '').toLowerCase().replace(/^\./, '');
   if (!/^[a-z0-9]{1,15}$/.test(ext)) throw new Error('پسوند فایل برنامه معتبر نیست.');
-  let candidates = (Array.isArray(assets) ? assets : []).filter(a => a && typeof a.name === 'string' && a.name.length <= 180 && !a.name.includes('/') && !a.name.includes('\\\\') && !/[\\x00-\\x1f]/.test(a.name) && path.extname(a.name).slice(1).toLowerCase() === ext);
+  let candidates = (Array.isArray(assets) ? assets : []).filter(a => a && typeof a.name === 'string' && a.name.length <= 180 && !a.name.includes('/') && !a.name.includes('\\') && !/[\\x00-\\x1f]/.test(a.name) && path.extname(a.name).slice(1).toLowerCase() === ext);
   if (pattern) {
     const needle = String(pattern).trim().toLowerCase();
     if (!needle || needle.length > 100) throw new Error('الگوی نام فایل معتبر نیست.');
