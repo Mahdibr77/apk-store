@@ -302,14 +302,18 @@ Normal diagnostics and tests work without an API key. To enable AI analysis and 
 
 The API key is encrypted with AES-256-GCM using a key derived from `SESSION_SECRET`, and stored with restrictive file permissions under `data/`. The raw key is never returned to the browser. Rotating `SESSION_SECRET` makes previously encrypted AI settings unreadable; remove and re-enter the API key after secret rotation.
 
-### Repair and release workflow
+### Repair and deployment workflow
 
-- AI repair proposals are restricted to existing frontend assets under `public/` (`.js`, `.css`, `.html`).
-- Changes are applied only in a temporary isolated staging workspace first.
-- The panel displays a before/after diff.
-- The project test suite runs in staging.
-- A manager must explicitly approve deployment.
-- Target files are backed up before replacement.
-- Post-deployment tests run; if they fail, changed files are automatically restored from the backup.
+- AI proposals may edit only existing runtime files in the explicit allowlist: `server.js`, selected Node modules, and the admin assets under `public/`.
+- User data, uploads, `.env`, dependency manifests, tests, installer scripts and deployment workers are excluded from AI edits.
+- Changes are first applied in a temporary staging workspace. The panel displays a diff and runs the project test suite before manager approval.
+- Frontend-only repairs are backed up and applied with post-change tests.
+- Backend repairs are queued for a separate root-owned worker. It revalidates the path allowlist and SHA-256 hashes, creates backups, atomically replaces files, restarts the systemd service, then runs an HTTP health check and the project test suite.
+- Failures after replacement trigger automatic restoration and a service restart. An incomplete restore is reported distinctly as `rollback-failed`.
+- Standard GitHub updates and AI deployments share a system-wide deployment lock so they cannot overlap.
 
-This milestone deliberately excludes AI edits to backend code, installer scripts, dependency manifests and user data. Frontend assets do not require a service restart. Backend deployment, systemd restart and independent post-restart health monitoring require a separate deployment adapter and watchdog milestone.
+### Server installation prerequisite
+
+The server must have the release containing `ops/apk-store-ai-deploy`. The installer and standard updater install this worker as root and grant the service account only the fixed `--start` command through sudoers. After this change is released, update through the project's normal updater or installer to install the worker; do not run it manually as root.
+
+The worker rejects paths outside its fixed allowlist and does not permit AI edits to dependency manifests, installer scripts, user data or secrets. This workflow deploys an approved repair to the server; it does not by itself create a new GitHub Release.

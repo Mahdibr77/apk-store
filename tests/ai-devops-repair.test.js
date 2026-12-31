@@ -7,17 +7,17 @@ const os = require('node:os');
 const path = require('node:path');
 const { createAiDevops } = require('../ai-devops');
 
-async function fixture(t, runCommand, fetch) {
+async function fixture(t, runCommand, fetch, deployWorker, deploymentStatusFile) {
   const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'ai-devops-repair-test-'));
   const root = path.join(base, 'project');
   const dataDir = path.join(base, 'data');
   await fsp.mkdir(path.join(root, 'public'), { recursive: true });
-  await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', scripts: { test: 'node --test' } }));
+  await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { test: 'node --test' } }));
   await fsp.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
   await fsp.writeFile(path.join(root, 'server.js'), "'use strict';\n");
   await fsp.writeFile(path.join(root, 'public', 'admin.js'), 'const oldValue = true;\n');
   await fsp.writeFile(path.join(root, '.env'), 'SECRET_DO_NOT_COPY=private\n');
-  const engine = createAiDevops({ root, dataDir, secret: 'test-session-secret-that-is-long-enough', runCommand, fetch });
+  const engine = createAiDevops({ root, dataDir, secret: 'test-session-secret-that-is-long-enough', runCommand, fetch, deployWorker, deploymentStatusFile });
   t.after(() => fsp.rm(base, { recursive: true, force: true }));
   return { base, root, dataDir, engine };
 }
@@ -96,4 +96,38 @@ test('manager can reject a staged repair without touching live files', async t =
   const rejected = await f.engine.discardRepair(ready.proposal.id);
   assert.equal(rejected.proposal.status, 'rejected');
   assert.equal(await fsp.readFile(path.join(f.root, 'public', 'admin.js'), 'utf8'), 'const oldValue = true;\n');
+});
+
+test('backend repair is queued for the privileged restart worker and status survives restart', async t => {
+  const statusFile = path.join(os.tmpdir(), 'ai-devops-worker-status-' + Date.now() + '.json');
+  t.after(() => fsp.rm(statusFile, { force: true }));
+  const deployWorker = async ({ proposalId }) => {
+    const job = path.join(baseDataDir, 'ai-devops-deploy', 'queue', proposalId);
+    const manifest = JSON.parse(await fsp.readFile(path.join(job, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.proposalId, proposalId);
+    assert.deepEqual(manifest.files.map(x => x.path), ['server.js']);
+    const payload = await fsp.readFile(path.join(job, 'payload', 'server.js'));
+    assert.equal(require('node:crypto').createHash('sha256').update(payload).digest('hex'), manifest.files[0].sha256);
+    await fsp.copyFile(path.join(job, 'payload', 'server.js'), path.join(projectRoot, 'server.js'));
+    await fsp.writeFile(statusFile, JSON.stringify({ state: 'success', proposalId, phase: 'complete', progress: 100, message: 'deployed' }));
+  };
+  let projectRoot, baseDataDir;
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([{ path: 'server.js', content: "'use strict';\n// backend repair\n" }]), deployWorker, statusFile);
+  projectRoot = f.root; baseDataDir = f.dataDir;
+  await f.engine.saveSettings({ enabled: true, model: 'gpt-6.2', apiKey: 'sk-test-secret-value-123456789' });
+  const ready = await f.engine.generateRepair({ prompt: 'اصلاح باگ بک‌اند' });
+  assert.equal(ready.status, 'awaiting-approval');
+  assert.equal(await fsp.readFile(path.join(f.root, 'server.js'), 'utf8'), "'use strict';\n", 'live backend must remain unchanged before approval');
+  const result = await f.engine.approveRepair(ready.proposal.id);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.proposal.status, 'deployed');
+  assert.match(await fsp.readFile(path.join(f.root, 'server.js'), 'utf8'), /backend repair/);
+  await fsp.rm(statusFile, { force: true });
+});
+
+test('AI repair rejects dependency manifests and other files outside the runtime allowlist', async t => {
+  const f = await fixture(t, async () => ({ stdout: 'ok', stderr: '' }), aiFetch([{ path: 'package.json', content: '{"version":"0.0.0"}' }]));
+  await f.engine.saveSettings({ enabled: true, model: 'gpt-6.2', apiKey: 'sk-test-secret-value-123456789' });
+  await assert.rejects(() => f.engine.generateRepair({ prompt: 'تغییر فایل وابستگی' }), /غیرمجاز/);
+  assert.equal(JSON.parse(await fsp.readFile(path.join(f.root, 'package.json'), 'utf8')).version, '1.0.0');
 });

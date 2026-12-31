@@ -1114,7 +1114,16 @@ app.get('/api/admin/devops/events', auth, managerOnly, (req, res) => {
   };
   send({ type: 'snapshot', at: Date.now(), data: aiDevops.getStatus() });
   const unsubscribe = aiDevops.subscribe(send);
-  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
+  let lastDeploymentSnapshot = '';
+  const heartbeat = setInterval(() => {
+    if (res.writableEnded) return;
+    const status = aiDevops.getStatus();
+    const deploymentSnapshot = JSON.stringify({ status: status.status, phase: status.phase, progress: status.progress, proposal: status.proposal && { id: status.proposal.id, status: status.proposal.status }, deployment: status.deployment || null });
+    if (deploymentSnapshot !== lastDeploymentSnapshot) {
+      lastDeploymentSnapshot = deploymentSnapshot;
+      send({ type: 'snapshot', at: Date.now(), data: status });
+    } else res.write(': keep-alive\n\n');
+  }, 5000);
   res.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
 });
 app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {

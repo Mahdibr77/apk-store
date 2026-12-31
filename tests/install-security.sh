@@ -49,3 +49,14 @@ assert 'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-update --start' 
 assert 'visudo -cf /etc/sudoers.d/apk-store-updater' in s
 print("PASS: updater worker is installed with a single-command sudoers grant.")
 PY
+
+python3 - "$INSTALLER" <<'PY'
+from pathlib import Path
+import sys
+s=Path(sys.argv[1]).read_text()
+assert 'install -o root -g root -m 0755 "$DIR/ops/apk-store-ai-deploy" /usr/local/sbin/apk-store-ai-deploy' in s
+assert "'apkstore ALL=(root) NOPASSWD: /usr/local/sbin/apk-store-ai-deploy --start'" in s
+assert 'APK_STORE_DIR=%q\\n' in s
+assert 'visudo -cf /etc/sudoers.d/apk-store-updater' in s
+print("PASS: AI deploy worker is installed with a single-command sudoers grant.")
+PY

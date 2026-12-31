@@ -27,6 +27,8 @@ function createAiDevops(options) {
   const root = path.resolve(options.root);
   const dataDir = path.resolve(options.dataDir);
   const stateFile = path.join(dataDir, 'ai-devops-state.json');
+  const deploymentStatusFile = options.deploymentStatusFile || '/var/lib/apk-store-ai-deploy/status.json';
+  const deployWorker = options.deployWorker || (args => execFileAsync('/usr/bin/sudo', ['/usr/local/sbin/apk-store-ai-deploy', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 }));
   const settingsFile = path.join(dataDir, 'ai-devops-settings.enc.json');
   const settingsKey = crypto.scryptSync(String(options.secret || ''), 'apk-store-ai-devops-settings-v1', 32);
   let aiSettings = { enabled: false, model: '', apiKey: '' };
@@ -108,7 +110,35 @@ function createAiDevops(options) {
     return output;
   }
   async function testConnection() { return { ok: true, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) }; }
+  function readDeploymentStatus() {
+    try { return JSON.parse(fs.readFileSync(deploymentStatusFile, 'utf8')); } catch (_) { return null; }
+  }
+  function syncDeploymentState() {
+    if (!state.proposal) return;
+    const deployment = readDeploymentStatus();
+    if (!deployment || deployment.proposalId !== state.proposal.id) return;
+    state.deployment = deployment;
+    if (deployment.state === 'success') {
+      state.status = 'completed'; state.phase = 'completed'; state.progress = 100;
+      state.current = deployment.message || 'استقرار با موفقیت انجام شد.';
+      state.proposal.status = 'deployed';
+    } else if (deployment.state === 'rolled-back' || deployment.state === 'rollback-failed') {
+      state.status = deployment.state; state.phase = deployment.state; state.progress = 100;
+      state.current = deployment.message || ''; state.proposal.status = deployment.state;
+      state.error = deployment.message || '';
+    } else if (deployment.state === 'running' || deployment.state === 'queued') {
+      state.status = 'deploying'; state.phase = deployment.phase || 'deploying';
+      state.progress = Number(deployment.progress) || 0;
+      state.current = deployment.message || 'در حال استقرار و بررسی سلامت سرویس.';
+      state.proposal.status = 'deploying';
+    } else if (deployment.state === 'failed') {
+      state.status = 'failed'; state.phase = 'failed';
+      state.error = deployment.message || 'استقرار ناموفق بود.';
+      state.proposal.status = 'awaiting-approval';
+    }
+  }
   function snapshot() {
+    syncDeploymentState();
     const copy = JSON.parse(JSON.stringify({
       ...state,
       aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
@@ -119,6 +149,7 @@ function createAiDevops(options) {
       copy.proposal.edits = copy.proposal.edits.map(edit => ({
         path: edit.path, diff: edit.diff, beforeHash: edit.beforeHash, afterHash: edit.afterHash
       }));
+      if (state.deployment) copy.deployment = state.deployment;
     }
     return copy;
   }
@@ -261,7 +292,12 @@ function createAiDevops(options) {
   function safeRepairPath(relative) {
     if (typeof relative !== 'string' || relative.length > 180 || relative.includes('\\') || relative.startsWith('/')) return false;
     if (path.posix.normalize(relative) !== relative || relative.startsWith('../') || relative.includes('/../')) return false;
-    return /^public\/[A-Za-z0-9_./-]+\.(?:js|css|html)$/.test(relative) && !relative.split('/').some(part => !part || part.startsWith('.'));
+    const allowed = new Set([
+      'server.js', 'ai-devops.js', 'github-app-updater.js', 'github-app-auto-updater.js',
+      'backup-automation.js', 'external-file-downloader.js', 'icon-extract.js',
+      'public/admin.js', 'public/admin.html', 'public/admin.css'
+    ]);
+    return allowed.has(relative);
   }
   function makeDiff(before, after) {
     const a = String(before).split('\n'), b = String(after).split('\n');
@@ -279,7 +315,8 @@ function createAiDevops(options) {
   }
   async function generateRepair(request) {
     if (running) throw new Error('ابتدا عملیات جاری را تمام کنید.');
-    if (state.proposal && state.proposal.status === 'awaiting-approval') throw new Error('ابتدا اصلاحیه منتظر تأیید را منتشر یا رد کن.');
+    syncDeploymentState();
+    if (state.proposal && ['awaiting-approval', 'deploying', 'rollback-failed'].includes(state.proposal.status)) throw new Error('ابتدا اصلاحیه منتظر تأیید یا عملیات استقرار قبلی را تعیین تکلیف کن.');
     if (!aiSettings.enabled) throw new Error('ابتدا AI را در تنظیمات پنل فعال و اتصال را آزمایش کنید.');
     const prompt = String(request && request.prompt || '').trim().slice(0, 4000);
     if (!prompt) throw new Error('شرح باگ یا درخواست اصلاح الزامی است.');
@@ -290,13 +327,13 @@ function createAiDevops(options) {
     try {
       await fsp.mkdir(workspace, { recursive: true, mode: 0o700 });
       await copyWorkspace(workspace);
-      await setPhase('ai-analysis', 18, 'تحلیل درخواست و فایل‌های رابط کاربری');
-      const files = (await collectReviewContext(workspace)).filter(file => file.path.startsWith('public/'));
-      if (!files.length) throw new Error('فایل‌های رابط کاربری برای تحلیل پیدا نشدند.');
+      await setPhase('ai-analysis', 18, 'تحلیل درخواست و فایل‌های مجاز پروژه');
+      const files = await collectReviewContext(workspace);
+      if (!files.length) throw new Error('فایل‌های مجاز پروژه برای تحلیل پیدا نشدند.');
       const input = [
         'You are a senior application engineer. Propose a minimal and safe source repair.',
-        'Return ONLY JSON: {"summary":"Persian summary","edits":[{"path":"public/file.js","content":"complete replacement file content"}]}.',
-        'Only edit existing files under public/. Only .js, .css and .html files. Never edit server-side code, package manifests, credentials, tests, deployment scripts or data.',
+        'Return ONLY JSON: {"summary":"Persian summary","edits":[{"path":"server.js","content":"complete replacement file content"}]}.',
+        'Only edit existing runtime files from this exact allowlist: server.js, ai-devops.js, github-app-updater.js, github-app-auto-updater.js, backup-automation.js, external-file-downloader.js, icon-extract.js, public/admin.js, public/admin.html, public/admin.css. Never edit package manifests, credentials, tests, installer scripts, deployment workers or user data.',
         'Do not add dependencies. If no safe fix is supported, return an empty edits array.',
         'MANAGER REQUEST:\n' + prompt,
         'SOURCE FILES:\n' + JSON.stringify(files)
@@ -346,6 +383,7 @@ function createAiDevops(options) {
   }
   async function discardRepair(proposalId) {
     if (running) throw new Error('در زمان اجرای عملیات امکان رد اصلاحیه وجود ندارد.');
+    syncDeploymentState();
     if (!state.proposal || state.proposal.id !== String(proposalId || '') || state.proposal.status !== 'awaiting-approval') throw new Error('اصلاحیه منتظر تأیید پیدا نشد.');
     state.proposal.status = 'rejected'; state.proposal.rejectedAt = Date.now();
     state.status = 'completed'; state.phase = 'rejected'; state.current = 'اصلاحیه توسط مدیر رد شد؛ هیچ فایل زنده‌ای تغییر نکرد.';
@@ -356,6 +394,7 @@ function createAiDevops(options) {
   }
   async function approveRepair(proposalId) {
     if (running) throw new Error('یک عملیات دیگر در حال اجراست.');
+    syncDeploymentState();
     const proposal = state.proposal;
     if (!proposal || proposal.id !== String(proposalId || '') || proposal.status !== 'awaiting-approval' || proposal.testsPassed !== true) throw new Error('اصلاحیه معتبر و آماده انتشار برای تأیید پیدا نشد.');
     running = true; controller = new AbortController();
@@ -363,8 +402,40 @@ function createAiDevops(options) {
     const backupDir = path.join(dataDir, 'ai-devops-backups', proposal.id);
     const written = [];
     try {
+      const requiresRestart = proposal.edits.some(edit => !edit.path.startsWith('public/'));
+      if (requiresRestart) {
+        const queueRoot = path.join(dataDir, 'ai-devops-deploy', 'queue');
+        const jobDir = path.join(queueRoot, proposal.id);
+        await fsp.mkdir(path.join(jobDir, 'payload'), { recursive: true, mode: 0o700 });
+        const manifestFiles = [];
+        for (const edit of proposal.edits) {
+          if (!safeRepairPath(edit.path)) throw new Error('مسیر فایل در زمان آماده‌سازی استقرار معتبر نیست.');
+          const payloadPath = path.join(jobDir, 'payload', edit.path);
+          await fsp.mkdir(path.dirname(payloadPath), { recursive: true, mode: 0o700 });
+          await fsp.writeFile(payloadPath, edit.after, { flag: 'wx', mode: 0o600 });
+          manifestFiles.push({ path: edit.path, sha256: crypto.createHash('sha256').update(edit.after).digest('hex') });
+        }
+        await fsp.writeFile(path.join(jobDir, 'manifest.json'), JSON.stringify({ proposalId: proposal.id, files: manifestFiles }), { flag: 'wx', mode: 0o600 });
+        proposal.status = 'deploying';
+        state.status = 'deploying'; state.phase = 'queued'; state.progress = 5;
+        state.current = 'اصلاحیه تأیید شد؛ در صف استقرار کنترل‌شده و راه‌اندازی مجدد سرویس قرار گرفت.';
+        await persist(); publish('deployment-queued', snapshot());
+        try {
+          await deployWorker({ proposalId: proposal.id });
+        } catch (error) {
+          await fsp.rm(jobDir, { recursive: true, force: true }).catch(() => {});
+          proposal.status = 'awaiting-approval'; state.status = 'awaiting-approval';
+          state.phase = 'awaiting-approval'; state.progress = 100;
+          state.error = redact(error.message); state.current = 'راه‌انداز استقرار در دسترس نبود؛ اصلاحیه برای تصمیم مدیر حفظ شد.';
+          await persist(); publish('deployment-launch-failed', snapshot());
+          throw new Error('راه‌اندازی استقرار امن ناموفق بود: ' + redact(error.message));
+        }
+        state.current = 'درخواست استقرار به سرویس root-owned تحویل شد؛ نتیجه راه‌اندازی مجدد و تست سلامت در همین پنل نمایش داده می‌شود.';
+        await persist(); publish('deployment-started', snapshot());
+        return snapshot();
+      }
       await fsp.mkdir(backupDir, { recursive: true, mode: 0o700 });
-      await setPhase('backup', 15, 'تهیه نسخه پشتیبان از فایل‌های هدف');
+      await setPhase('backup', 15, 'تهیه نسخه پشتیبان از فایل‌های رابط کاربری');
       for (const edit of proposal.edits) {
         if (!safeRepairPath(edit.path)) throw new Error('مسیر فایل در زمان انتشار معتبر نیست.');
         const target = path.join(root, edit.path), stat = await fsp.lstat(target);
@@ -387,6 +458,15 @@ function createAiDevops(options) {
       state.status = 'completed'; state.phase = 'completed'; state.progress = 100; state.current = 'اصلاحیه منتشر شد؛ نسخه پشتیبان حفظ شده است.'; state.finishedAt = Date.now();
       log('success', 'اصلاحیه تأییدشده منتشر شد و تست‌های پس از انتشار موفق بودند.'); publish('deployed', snapshot()); return snapshot();
     } catch (error) {
+      if (!written.length) {
+        proposal.status = 'awaiting-approval';
+        state.status = 'failed'; state.phase = 'failed'; state.error = redact(error.message);
+        state.current = 'استقرار آغاز نشد یا پیش از تغییر فایل‌ها متوقف شد؛ فایل‌های اصلی دست‌نخورده‌اند.';
+        state.finishedAt = Date.now();
+        log('error', state.current, error.message);
+        publish('failed', snapshot());
+        throw error;
+      }
       log('error', 'انتشار ناموفق بود؛ بازگردانی خودکار آغاز می‌شود.', error.message);
       let rollbackFailed = false;
       for (const edit of written.reverse()) {
@@ -427,7 +507,7 @@ function createAiDevops(options) {
         if (fs.existsSync(path.join(workspace, file))) await command(workspace, 'node --check ' + file, process.execPath, ['--check', file], 30000);
       }
       await setPhase('shell', 84, 'بررسی نحو اسکریپت‌های Shell');
-      for (const file of ['install.sh', 'uninstall.sh', 'ops/apk-store-update', 'tests/install-security.sh', 'tests/uninstall.sh', 'tests/smoke.sh']) {
+      for (const file of ['install.sh', 'uninstall.sh', 'ops/apk-store-update', 'ops/apk-store-ai-deploy', 'tests/install-security.sh', 'tests/uninstall.sh', 'tests/smoke.sh']) {
         if (fs.existsSync(path.join(workspace, file))) await command(workspace, 'bash -n ' + file, 'bash', ['-n', file], 30000);
       }
       await setPhase('ai-review', 92, 'تحلیل گزارش تست‌ها');
