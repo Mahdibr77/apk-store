@@ -314,6 +314,134 @@
     }).catch(function (e) { $('opsRead').disabled = false; saveToast(e.message, false); });
   };
 
+  var devopsSource = null, devopsFallbackTimer = null;
+  function devopsActive() {
+    return me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'devops';
+  }
+  function devopsLabel(status) {
+    return ({ idle: 'آماده', queued: 'در صف', running: 'در حال اجرا', completed: 'تکمیل شد', failed: 'ناموفق', canceled: 'متوقف شد', interrupted: 'متوقف‌شده با ری‌استارت' })[status] || status || 'نامشخص';
+  }
+  function renderDevops(data) {
+    if (!data || !devopsActive()) return;
+    var busy = data.status === 'running' || data.status === 'queued';
+    $('devopsStatus').textContent = devopsLabel(data.status);
+    $('devopsAgentState').textContent = devopsLabel(data.status);
+    $('devopsAgentState').dataset.state = busy ? 'running' : data.status;
+    $('devopsApiState').textContent = data.aiConfigured ? 'AI API آماده' : 'API تنظیم نشده';
+    $('devopsApiState').dataset.state = data.aiConfigured ? 'success' : 'warning';
+    $('devopsProgressText').textContent = (Number(data.progress) || 0) + '٪';
+    $('devopsProgress').setAttribute('aria-valuenow', String(Number(data.progress) || 0));
+    $('devopsProgressFill').style.width = Math.max(0, Math.min(100, Number(data.progress) || 0)) + '%';
+    $('devopsPhase').textContent = data.phase || '—';
+    $('devopsCurrent').textContent = data.current || data.error || (data.status === 'completed' ? 'بررسی کامل شد.' : 'آماده اجرا');
+    $('devopsRun').disabled = busy;
+    $('devopsStop').disabled = !busy;
+    var checks = Array.isArray(data.checks) ? data.checks : [];
+    $('devopsPassed').textContent = checks.filter(function (x) { return x.status === 'passed'; }).length;
+    $('devopsFailed').textContent = checks.filter(function (x) { return x.status === 'failed'; }).length;
+    $('devopsChecks').replaceChildren();
+    if (!checks.length) $('devopsChecks').appendChild(el('p', 'meta', 'هنوز بررسی‌ای اجرا نشده است.'));
+    checks.slice().reverse().forEach(function (item) {
+      var row = el('div', 'devops-check');
+      var title = el('strong', '', item.name || 'بررسی');
+      var status = el('span', 'ops-state', item.status === 'passed' ? 'موفق' : 'ناموفق');
+      status.dataset.state = item.status;
+      var summary = el('small', '', item.summary || '');
+      row.append(title, status, summary);
+      $('devopsChecks').appendChild(row);
+    });
+    $('devopsAnalysis').textContent = data.analysis || (data.aiConfigured
+      ? 'پس از پایان بررسی، تحلیل هوش مصنوعی اینجا نمایش داده می‌شود.'
+      : 'برای تحلیل هوش مصنوعی، AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL را در فایل .env سرور تنظیم کن.');
+    $('devopsLogs').replaceChildren();
+    (Array.isArray(data.logs) ? data.logs : []).slice(0, 100).forEach(appendDevopsLog);
+  }
+  function appendDevopsLog(item) {
+    if (!item || !$('devopsLogs')) return;
+    var row = el('div', 'devops-log ' + (item.level || 'info'));
+    var time = el('time', '', item.at ? new Date(item.at).toLocaleTimeString() : '');
+    var message = el('span', '', item.message || '');
+    row.append(time, message);
+    if (item.detail) row.appendChild(el('small', '', item.detail));
+    $('devopsLogs').prepend(row);
+    while ($('devopsLogs').children.length > 120) $('devopsLogs').lastElementChild.remove();
+  }
+  function handleDevopsEvent(event) {
+    if (!devopsActive()) return;
+    var payload;
+    try { payload = JSON.parse(event.data); } catch (_) { return; }
+    if (payload.type === 'snapshot' || payload.type === 'started' || payload.type === 'completed' || payload.type === 'failed' || payload.type === 'canceled') {
+      renderDevops(payload.data);
+    } else if (payload.type === 'log') {
+      appendDevopsLog(payload.data);
+    } else if (payload.type === 'progress') {
+      var d = payload.data || {};
+      $('devopsProgressText').textContent = (Number(d.progress) || 0) + '٪';
+      $('devopsProgress').setAttribute('aria-valuenow', String(Number(d.progress) || 0));
+      $('devopsProgressFill').style.width = Math.max(0, Math.min(100, Number(d.progress) || 0)) + '%';
+      $('devopsPhase').textContent = d.phase || '—';
+      $('devopsCurrent').textContent = d.current || '';
+    }
+  }
+  function loadDevopsStatus() {
+    if (!devopsActive()) return;
+    api('GET', '/api/admin/devops/status').then(renderDevops).catch(function (e) {
+      if (devopsActive()) $('devopsCurrent').textContent = 'دریافت وضعیت Agent ناموفق بود: ' + e.message;
+    });
+  }
+  function connectDevopsStream() {
+    if (!devopsActive()) return;
+    if (devopsSource) devopsSource.close();
+    if (typeof EventSource !== 'function') {
+      $('devopsLiveBadge').textContent = 'Polling';
+      devopsFallbackTimer = setTimeout(function () {
+        loadDevopsStatus();
+        if (devopsActive()) connectDevopsStream();
+      }, 2500);
+      return;
+    }
+    devopsSource = new EventSource('/api/admin/devops/events');
+    devopsSource.addEventListener('update', handleDevopsEvent);
+    devopsSource.onopen = function () { if (devopsActive()) $('devopsLiveBadge').textContent = 'Live'; };
+    devopsSource.onerror = function () {
+      $('devopsLiveBadge').textContent = 'اتصال مجدد…';
+      if (devopsSource) devopsSource.close();
+      devopsSource = null;
+      clearTimeout(devopsFallbackTimer);
+      devopsFallbackTimer = setTimeout(function () {
+        loadDevopsStatus();
+        if (devopsActive()) connectDevopsStream();
+      }, 3000);
+    };
+  }
+  function openDevopsPanel() {
+    if (!devopsActive()) return;
+    loadDevopsStatus();
+    connectDevopsStream();
+  }
+  $('devopsRun').onclick = function () {
+    if (!devopsActive() || $('devopsRun').disabled) return;
+    $('devopsRun').disabled = true;
+    api('POST', '/api/admin/devops/run', {}).then(renderDevops).catch(function (e) {
+      $('devopsCurrent').textContent = 'شروع بررسی ناموفق بود: ' + e.message;
+      $('devopsRun').disabled = false;
+    });
+  };
+  $('devopsStop').onclick = function () {
+    $('devopsStop').disabled = true;
+    api('POST', '/api/admin/devops/stop', {}).then(loadDevopsStatus).catch(function (e) {
+      $('devopsStop').disabled = false;
+      saveToast(e.message, false);
+    });
+  };
+  $('devopsRefresh').onclick = loadDevopsStatus;
+  window.addEventListener('devops-tab-open', openDevopsPanel);
+  window.addEventListener('devops-tab-close', function () {
+    if (devopsSource) devopsSource.close();
+    devopsSource = null;
+    clearTimeout(devopsFallbackTimer);
+  });
+
   function show(ok) {
     $('dash').hidden = !ok; $('loginBox').hidden = ok;
     if (!ok) { me = null; return; }
@@ -339,6 +467,7 @@
     if (!can('upload')) $('pendPanel').hidden = true;
     api('GET', '/api/admin/config').then(function (c) { allowed = c.all ? null : c.exts; maxBytes = Number(c.maxBytes) || 0; $('extHint').textContent = c.all ? '(همه‌ی فرمت‌ها)' : '(' + c.exts.join(' · ') + ')'; }).catch(function () {});
     $('opsPanel').hidden = me.role !== 'manager';
+    $('devopsPanel').hidden = me.role !== 'manager';
 
     loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
   }

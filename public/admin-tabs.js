@@ -6,9 +6,9 @@
   var mk = function (t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   var tag = function (node, tab) { if (node) node.dataset.tab = node.dataset.tab ? node.dataset.tab + ' ' + tab : tab; };
   var TABS = [['upload', '⬆ آپلود', 'upPanel'], ['files', '📁 فایل‌ها'], ['tpl', '🎨 قالب', 'settingsPanel'], ['look', '🖌 ظاهر و لوگو', 'settingsPanel'],
-    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel'], ['backup', '🛡 مدیریت بکاپ', 'backupPanel'], ['updater', '🔄 به‌روزرسانی', 'updaterPanel'], ['ops', '🩺 سلامت و اسکن', 'opsPanel']];
+    ['ads', '📢 تبلیغات', 'settingsPanel'], ['support', '💬 پشتیبانی', 'settingsPanel'], ['users', '👥 معاون‌ها', 'usersPanel'], ['texts', '📝 متن‌ها', 'textsPanel'], ['panel', '🧩 قالب پنل', 'panelPanel'], ['dlbtn', '⬇ دکمه‌ی دانلود', 'dlPanel'], ['backup', '🛡 مدیریت بکاپ', 'backupPanel'], ['updater', '🔄 به‌روزرسانی', 'updaterPanel'], ['ops', '🩺 سلامت و اسکن', 'opsPanel'], ['devops', '🤖 AI DevOps', 'devopsPanel']];
 
-  tag($('backupPanel'), 'backup'); tag($('updaterPanel'), 'updater'); tag($('opsPanel'), 'ops'); tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
+  tag($('backupPanel'), 'backup'); tag($('updaterPanel'), 'updater'); tag($('opsPanel'), 'ops'); tag($('devopsPanel'), 'devops'); tag($('upPanel'), 'upload'); tag($('pendPanel'), 'upload'); tag($('usersPanel'), 'users'); tag($('textsPanel'), 'texts'); tag($('panelPanel'), 'panel'); tag($('dlPanel'), 'dlbtn'); tag($('bannersPanel'), 'ads');
   dash.querySelectorAll('section.panel:not([id])').forEach(function (p) { tag(p, 'files'); });
   var settings = $('settingsPanel'), grid = settings.querySelector('.settings-grid');
   ['tpl', 'look', 'ads', 'support'].forEach(function (t) { tag(settings, t); });
@@ -56,7 +56,9 @@
     dash.dataset.activeTab = dash.hidden ? '' : key;
     if (previous !== dash.dataset.activeTab) {
       if (previous === 'ops') window.dispatchEvent(new Event('ops-tab-close'));
+      if (previous === 'devops') window.dispatchEvent(new Event('devops-tab-close'));
       if (key === 'ops' && !dash.hidden) window.dispatchEvent(new Event('ops-tab-open'));
+      if (key === 'devops' && !dash.hidden) window.dispatchEvent(new Event('devops-tab-open'));
     }
   }
   function choose(key) {

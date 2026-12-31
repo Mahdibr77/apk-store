@@ -90,6 +90,36 @@
       </section>
     </section>
 
+    <section class="panel devops-panel" id="devopsPanel" hidden aria-labelledby="devopsTitle">
+      <header class="devops-hero">
+        <div><span class="ops-kicker">AI ENGINEERING</span><h2 id="devopsTitle">مرکز عملیات هوشمند توسعه</h2><p class="meta">بررسی ایزوله پروژه، اجرای تست‌ها و مشاهده زنده فعالیت Agent</p></div>
+        <div class="devops-badges"><span id="devopsAgentState" class="ops-state">آماده</span><span id="devopsApiState" class="ops-state">API تنظیم نشده</span></div>
+      </header>
+      <div class="devops-metrics">
+        <div class="ops-metric"><span class="meta">وضعیت Agent</span><strong id="devopsStatus">آماده</strong></div>
+        <div class="ops-metric"><span class="meta">پیشرفت</span><strong id="devopsProgressText">۰٪</strong></div>
+        <div class="ops-metric"><span class="meta">بررسی‌های موفق</span><strong id="devopsPassed">۰</strong></div>
+        <div class="ops-metric"><span class="meta">بررسی‌های ناموفق</span><strong id="devopsFailed">۰</strong></div>
+      </div>
+      <section class="devops-current">
+        <div class="ops-progress-meta"><strong>مرحله جاری</strong><span id="devopsPhase">آماده اجرا</span></div>
+        <div class="ops-progress-track" role="progressbar" aria-label="پیشرفت AI DevOps" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="devopsProgress"><span id="devopsProgressFill"></span></div>
+        <p id="devopsCurrent" class="ops-live-line" role="status">برای شروع بررسی کامل پروژه، دکمه اجرا را بزن.</p>
+        <div class="devops-actions">
+          <button id="devopsRun" class="btn" type="button">▶ شروع بررسی کامل</button>
+          <button id="devopsStop" class="btn sec" type="button" disabled>■ توقف عملیات</button>
+          <button id="devopsRefresh" class="btn sec" type="button">تازه‌سازی</button>
+        </div>
+        <p class="ops-disclaimer">برای ایمنی، این نسخه پروژه را در پوشه موقت و ایزوله آزمایش می‌کند؛ فایل‌های زنده، .env، داده‌ها، آپلودها و node_modules را تغییر یا کپی نمی‌کند. انتشار بدون تأیید مدیر انجام نمی‌شود.</p>
+      </section>
+      <div class="devops-columns">
+        <section class="ops-section"><h3>گزارش تست‌ها</h3><div id="devopsChecks" class="devops-checks"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
+        <section class="ops-section"><h3>تحلیل هوش مصنوعی</h3><div id="devopsAnalysis" class="devops-analysis">برای فعال شدن تحلیل هوش مصنوعی، AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL را در فایل محیطی سرور تنظیم کن.</div></section>
+      </div>
+      <section class="ops-section"><div class="ops-section-title"><h3>گزارش زنده فعالیت Agent</h3><span id="devopsLiveBadge" class="ops-state">قطع</span></div><div id="devopsLogs" class="devops-logs" role="log" aria-live="polite"><p class="meta">رویدادها پس از شروع بررسی اینجا نمایش داده می‌شوند.</p></div></section>
+      <section class="devops-release-gate"><strong>دروازه انتشار</strong><p id="devopsReleaseGate">انتشار خودکار غیرفعال است. پس از تکمیل اتصال GitHub و تعریف فرایند انتشار، تأیید نهایی مدیر در همین بخش اضافه می‌شود.</p><span class="ops-state">تأیید مدیر الزامی</span></section>
+    </section>
+
     <section class="panel" id="upPanel">
       <h2>آپلود فایل جدید</h2>
       <div id="githubAutoStatus" class="github-auto-status" role="status" aria-live="polite">بررسی خودکار GitHub پس از راه‌اندازی سرویس فعال می‌شود.</div>

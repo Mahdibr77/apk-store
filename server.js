@@ -19,6 +19,7 @@ const { createBackupAutomation } = require('./backup-automation');
 const githubAppUpdater = require('./github-app-updater');
 const externalFileDownloader = require('./external-file-downloader');
 const { createAutomaticGithubUpdates } = require('./github-app-auto-updater');
+const { createAiDevops } = require('./ai-devops');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -602,7 +603,7 @@ app.post('/api/backup/receive', async (req, res) => {
     const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
     const roots = new Set(), seen = new Set();
-    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'ai-devops.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
       const cleanEntry = entry.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
@@ -673,7 +674,7 @@ const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimi
 let backupRestoreInProgress = false;
 let manualBackupInProgress = false;
 async function makeBackupArchive(archivePath) {
-  const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+  const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'ai-devops.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
   const existing = await fsp.readdir(ROOT, { withFileTypes: true });
   const roots = existing.filter(entry => allowed.has(entry.name) && entry.name !== 'node_modules').map(entry => entry.name);
   if (!roots.length) throw new Error('backup-source-empty');
@@ -757,7 +758,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     const entries = listed.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('bad-entry-count');
     const roots = new Set();
-    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'ai-devops.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.includes('\0') || entry.includes('\n') || entry.startsWith('/') || entry.includes('\\\\')) throw new Error('unsafe-path');
       const cleanEntry = entry.replace(/\/+$/, '');
@@ -1056,6 +1057,36 @@ function addOpsEvent(type, title, detail, severity) {
   if (opsEvents.length > 500) opsEvents.length = 500;
   opsEventsDB.save().catch(e => console.error('ops event save failed', e));
 }
+
+const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR });
+app.get('/api/admin/devops/status', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json(aiDevops.getStatus());
+});
+app.post('/api/admin/devops/run', auth, managerOnly, (_req, res) => {
+  const result = aiDevops.start();
+  if (!result.accepted) return res.status(409).json({ error: 'یک بررسی AI DevOps در حال اجراست.', status: result.status });
+  addOpsEvent('ai-devops', 'بررسی هوشمند پروژه آغاز شد', 'اجرای تشخیص در محیط موقت و ایزوله', 'info');
+  res.status(202).json(result.status);
+});
+app.post('/api/admin/devops/stop', auth, managerOnly, (_req, res) => {
+  if (!aiDevops.stop()) return res.status(409).json({ error: 'در حال حاضر عملیات فعالی برای توقف وجود ندارد.' });
+  res.json({ ok: true, status: aiDevops.getStatus() });
+});
+app.get('/api/admin/devops/events', auth, managerOnly, (req, res) => {
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders && res.flushHeaders();
+  const send = payload => {
+    if (!res.writableEnded) res.write('event: update\ndata: ' + JSON.stringify(payload) + '\n\n');
+  };
+  send({ type: 'snapshot', at: Date.now(), data: aiDevops.getStatus() });
+  const unsubscribe = aiDevops.subscribe(send);
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
+  res.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+});
 app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
   let disk = null;
   try {

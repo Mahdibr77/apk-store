@@ -29,6 +29,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check server.js
+          node --check ai-devops.js
           node --check backup-automation.js
           bash -n ops/apk-store-update
           bash tests/updater-version.sh
