@@ -579,7 +579,7 @@ app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests:
 app.use('/api/admin/ui-texts', express.json({ limit: '500kb' }));
 app.use(express.json({ limit: '50kb' }));
 app.post('/api/backup/receive', async (req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
   const expected = String(backupAutoConfig.remoteToken || '');
   const authHeader = String(req.headers.authorization || '');
   const supplied = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
@@ -671,6 +671,7 @@ app.use(express.static(path.join(ROOT, 'public'), { maxAge: 0 }));
 const backupLimitMb = Number(process.env.MAX_BACKUP_MB || 20480);
 const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimitMb : 20480) * 1024 * 1024;
 let backupRestoreInProgress = false;
+let manualBackupInProgress = false;
 async function makeBackupArchive(archivePath) {
   const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
   const existing = await fsp.readdir(ROOT, { withFileTypes: true });
@@ -695,13 +696,20 @@ async function makeBackupArchive(archivePath) {
   }
 }
 app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'عملیات بکاپ یا بازیابی دیگری در حال انجام است.' });
-  if (busy.size) return res.status(409).json({ error: 'تا پایان آپلودهای فعال صبر کن و دوباره بکاپ بگیر.' });
-  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-backup-'));
-  const archive = path.join(temp, 'apk-store-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
+  // A manual snapshot must not overlap file replacement, imports, uploads or another backup.
+  if (manualBackupInProgress || manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() ||
+      githubAutoUpdater.isRunning() || busy.size || githubImportLocks.size ||
+      externalImportLocks.size || githubJobLocks.size || appReplacementLocks.size) {
+    return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
+  }
+  manualBackupInProgress = true;
+  let temp;
   try {
+    temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-backup-'));
+    const archive = path.join(temp, 'apk-store-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.tar.gz');
     await makeBackupArchive(archive);
-    const stat = await fsp.stat(archive);
+    // The archive is now an immutable snapshot; updates may resume during download.
+    manualBackupInProgress = false;
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', 'application/gzip');
@@ -709,14 +717,15 @@ app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
       await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
     });
   } catch (e) {
+    manualBackupInProgress = false;
     console.error('backup creation failed:', e);
-    await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
+    if (temp) await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
     if (!res.headersSent) res.status(500).json({ error: 'ساخت فایل بکاپ ناموفق بود؛ فضای دیسک و نصب بودن tar را بررسی کن.' });
   }
 });
 
 app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'یک عملیات بکاپ یا بازیابی دیگر در حال انجام است.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا صبر کن آپلودهای فعال تمام شوند.' });
   const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
   if (!['application/gzip', 'application/x-gzip', 'application/octet-stream'].includes(contentType)) {
@@ -832,7 +841,7 @@ const backupAutomation = createBackupAutomation({
     backupAutoDB.arr.splice(0, backupAutoDB.arr.length, config);
     await backupAutoDB.save();
   },
-  isBusy: () => busy.size > 0 || backupRestoreInProgress || githubAutoUpdater.isRunning() || githubImportLocks.size > 0 || externalImportLocks.size > 0 || githubJobLocks.size > 0 || appReplacementLocks.size > 0
+  isBusy: () => busy.size > 0 || manualBackupInProgress || backupRestoreInProgress || githubAutoUpdater.isRunning() || githubImportLocks.size > 0 || externalImportLocks.size > 0 || githubJobLocks.size > 0 || appReplacementLocks.size > 0
 });
 function publicBackupAutomationConfig() {
   const c = backupAutoConfig;
@@ -855,7 +864,7 @@ app.get('/api/admin/backup/versions', auth, managerOnly, async (_req, res) => {
   catch (_) { res.status(500).json({ error: 'فهرست نسخه‌های بکاپ خوانده نشد.' }); }
 });
 app.delete('/api/admin/backup/versions/:filename', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
   try {
     const result = await backupAutomation.deleteLocal(String(req.params.filename || ''));
     res.setHeader('Cache-Control', 'no-store');
@@ -881,7 +890,7 @@ app.get('/api/admin/backup/received', auth, managerOnly, async (_req, res) => {
   } catch (_) { res.status(500).json({ error: 'فهرست بکاپ‌های دریافتی خوانده نشد.' }); }
 });
 app.delete('/api/admin/backup/received/:filename', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'هنگام اجرای بکاپ یا بازیابی، حذف نسخه مجاز نیست.' });
   const name = String(req.params.filename || '');
   if (name !== path.basename(name) || !/^\d+-[a-zA-Z0-9._-]+\.tar\.gz$/.test(name)) return res.sendStatus(404);
   const file = path.join(DATA_DIR, 'backups', 'received', name);
@@ -933,7 +942,7 @@ app.post('/api/admin/backup/automation/run', auth, managerOnly, (_req, res) => {
   res.status(202).json({ ok: true, started: true });
 });
 app.post('/api/admin/backup/download', auth, managerOnly, async (_req, res) => {
-  if (backupAutomation.isRunning() || backupRestoreInProgress || busy.size) return res.status(409).json({ error: 'ابتدا عملیات فعال بکاپ، بازیابی یا آپلود را تمام کن.' });
+  if (backupAutomation.isRunning() || manualBackupInProgress || backupRestoreInProgress || busy.size) return res.status(409).json({ error: 'ابتدا عملیات فعال بکاپ، بازیابی یا آپلود را تمام کن.' });
   try {
     const result = await backupAutomation.run({ localOnly: true });
     const saved = result.results && result.results[0];
@@ -1553,7 +1562,7 @@ const appReplacementLocks = new Set();
 async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, asset, metadata = {}) {
   const current = apps.find(item => item.id === appRecord.id);
   if (!current || current !== appRecord) throw new Error('برنامه هنگام به‌روزرسانی تغییر کرده یا حذف شده است.');
-  if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، به‌روزرسانی خودکار موقتاً متوقف شد.');
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، به‌روزرسانی خودکار موقتاً متوقف شد.');
   if (sessions.some(session => session.replaceId === current.id)) throw new Error('برای این برنامه یک جایگزینی دستی نیمه‌تمام وجود دارد؛ ابتدا آن را تعیین تکلیف کن.');
   const ext = String(current.ext || '').toLowerCase();
   const ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
@@ -1654,7 +1663,7 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
   } catch (error) { return res.status(400).json({ error: error.message }); }
   const lockKey = source.repo.toLowerCase() + ':' + name.toLowerCase();
   if (githubImportLocks.has(lockKey)) return res.status(409).json({ error: 'درخواست دریافت همین برنامه در حال اجراست.' });
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی صبر کنید.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی صبر کنید.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا عملیات فایل‌های فعال را تمام کنید.' });
   const password = typeof body.password === 'string' && body.password ? body.password : null;
   if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
@@ -1729,7 +1738,7 @@ app.post('/api/admin/apps/from-url', auth, need('upload'), managerOnly, async (r
   catch (error) { return res.status(400).json({ error: error.message }); }
   const lockKey = input.url.toString();
   if (externalImportLocks.has(lockKey)) return res.status(409).json({ error: 'دریافت همین لینک در حال اجراست.' });
-  if (backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || busy.size || githubImportLocks.size) return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || busy.size || githubImportLocks.size) return res.status(409).json({ error: 'تا پایان عملیات فعال آپلود، به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
   const password = typeof req.body.password === 'string' && req.body.password ? req.body.password : null;
   if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
   externalImportLocks.add(lockKey);
@@ -1778,7 +1787,7 @@ app.post('/api/admin/apps/:id/url/update', auth, need('upload'), managerOnly, as
   let input;
   try { input = validateRemoteImport({ ...(req.body || {}), extension: appRecord.ext }, true); }
   catch (error) { return res.status(400).json({ error: error.message }); }
-  if (backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || githubJobLocks.has(appRecord.id)) return res.status(409).json({ error: 'تا پایان عملیات به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() || githubAutoUpdater.isRunning() || githubJobLocks.has(appRecord.id)) return res.status(409).json({ error: 'تا پایان عملیات به‌روزرسانی، بکاپ یا بازیابی صبر کنید.' });
   if (sessions.some(session => session.replaceId === appRecord.id)) return res.status(409).json({ error: 'برای این برنامه آپلود جایگزینی نیمه‌تمام وجود دارد.' });
   if (appReplacementLocks.has(appRecord.id)) return res.status(409).json({ error: 'این برنامه در حال به‌روزرسانی است.' });
   if (externalImportLocks.has(appRecord.id)) return res.status(409).json({ error: 'به‌روزرسانی این برنامه در حال اجراست.' });
@@ -1863,7 +1872,7 @@ async function runGithubUpdateJob(job) {
     await saveGithubJobs();
     const appRecord = apps.find(x => x.id === job.appId);
     if (!appRecord || !appRecord.githubSource || !appRecord.githubSource.repo) throw new Error('برنامه یا منبع GitHub دیگر در دسترس نیست.');
-    if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، عملیات متوقف شد.');
+    if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، عملیات متوقف شد.');
     if (sessions.some(session => session.replaceId === appRecord.id)) throw new Error('برای این برنامه آپلود جایگزینی دستی نیمه‌تمام وجود دارد.');
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
     const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
@@ -2104,7 +2113,7 @@ app.get('/api/admin/update/status', auth, managerOnly, async (_req, res) => {
   }
 });
 app.post('/api/admin/update', auth, managerOnly, async (req, res) => {
-  if (backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) return res.status(409).json({ error: 'تا پایان عملیات بکاپ یا بازیابی برای به‌روزرسانی صبر کنید.' });
   if (busy.size) return res.status(409).json({ error: 'ابتدا آپلودهای فعال را تمام کنید.' });
   try {
     await execFileAsync('/usr/bin/sudo', ['-n', '/usr/local/sbin/apk-store-update', '--start'], { timeout: 10000, maxBuffer: 64 * 1024 });
