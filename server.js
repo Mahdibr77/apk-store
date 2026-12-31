@@ -437,7 +437,7 @@ const FILE_TYPES = {
 };
 const extOf = n => path.extname(String(n || '')).slice(1).toLowerCase();
 const ALLOW_ALL = process.env.ALLOW_ALL_TYPES !== 'false';
-const typeOk = e => !!FILE_TYPES[e] || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
+const typeOk = e => Object.prototype.hasOwnProperty.call(FILE_TYPES, e) || (ALLOW_ALL && /^[a-z0-9]{1,15}$/.test(e));
 let migApps = false;
 apps.forEach(a => { if (!a.ext) { a.ext = extOf(a.file) || 'apk'; migApps = true; } });
 if (migApps) appsDB.save().catch(e => console.error('app migration save failed', e));
@@ -714,7 +714,7 @@ app.get('/api/admin/backup', auth, managerOnly, async (_req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', 'application/gzip');
     res.download(archive, path.basename(archive), async () => {
-      await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
+      if (temp) await fsp.rm(temp, { recursive: true, force: true }).catch(() => {});
     });
   } catch (e) {
     manualBackupInProgress = false;
@@ -734,12 +734,14 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
   const declared = Number(req.headers['content-length'] || 0);
   if (declared > BACKUP_MAX_BYTES) { req.resume(); return res.status(413).json({ error: 'حجم فایل بکاپ از حد مجاز بیشتر است.' }); }
   backupRestoreInProgress = true;
-  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-restore-'));
-  const archive = path.join(temp, 'upload.tar.gz');
-  const extractDir = path.join(temp, 'extract');
-  const oldDir = path.join(temp, 'previous');
+  let temp;
+  let archive, extractDir, oldDir;
   let swapped = [];
   try {
+    temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-restore-'));
+    archive = path.join(temp, 'upload.tar.gz');
+    extractDir = path.join(temp, 'extract');
+    oldDir = path.join(temp, 'previous');
     let receivedBytes = 0;
     const limiter = new Transform({
       transform(chunk, _encoding, callback) {
@@ -781,13 +783,23 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     if (roots.has('data')) {
       const dataStat = await fsp.lstat(path.join(extractDir, 'data'));
       if (!dataStat.isDirectory() || dataStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
-      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\\n', { mode: 0o600 });
+      await fsp.writeFile(path.join(extractDir, 'data', 'sessions.json'), '[]\n', { mode: 0o600 });
     }
     if (roots.has('uploads')) {
       const uploadsStat = await fsp.lstat(path.join(extractDir, 'uploads'));
       if (!uploadsStat.isDirectory() || uploadsStat.isSymbolicLink()) throw new Error('invalid-backup-layout');
       await fsp.mkdir(path.join(extractDir, 'uploads', 'partial'), { recursive: true });
       await fsp.mkdir(path.join(extractDir, 'uploads', 'media-tmp'), { recursive: true });
+    }
+
+    // Preserve the existing local and remotely received backup library across the data swap.
+    const preservedBackups = path.join(temp, 'preserved-backups');
+    let hadPreservedBackups = false;
+    try {
+      await fsp.cp(path.join(ROOT, 'data', 'backups'), preservedBackups, { recursive: true, errorOnExist: true });
+      hadPreservedBackups = true;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
     }
 
     // Save a verified pre-restore snapshot before replacing any current files.
@@ -807,11 +819,12 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       swapped.push({ current, previous, replacement, installed: false, hadCurrent });
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
     }
-    await fsp.rm(oldDir, { recursive: true, force: true });
     const backupStore = path.join(ROOT, 'data', 'backups');
     await fsp.mkdir(backupStore, { recursive: true, mode: 0o700 });
+    if (hadPreservedBackups) await fsp.cp(preservedBackups, backupStore, { recursive: true, force: false, errorOnExist: false });
     await fsp.rename(stagedSnapshot, path.join(backupStore, 'latest-backup.tar.gz'));
     await fsp.rm(snapshotStaging, { recursive: true, force: true });
+    await fsp.rm(oldDir, { recursive: true, force: true });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, restarting: true, message: 'بازیابی انجام شد؛ برنامه برای بارگذاری اطلاعات جدید راه‌اندازی مجدد می‌شود.' });
     if (process.env.BACKUP_TEST_MODE !== '1') setTimeout(() => process.exit(0), 900);
@@ -1852,7 +1865,11 @@ const GITHUB_JOB_FILE = path.join(DATA_DIR, 'github-update-jobs.json');
 let githubJobs = [];
 try {
   const savedJobs = JSON.parse(fs.readFileSync(GITHUB_JOB_FILE, 'utf8'));
-  if (Array.isArray(savedJobs)) githubJobs = savedJobs;
+  if (Array.isArray(savedJobs)) {
+    githubJobs = savedJobs.map(job => job && (job.state === 'queued' || job.state === 'running')
+      ? { ...job, state: 'failed', phase: 'failed', progress: 0, message: 'اجرای قبلی با راه‌اندازی مجدد سرور متوقف شد؛ درخواست را دوباره اجرا کنید.', finishedAt: Date.now(), updatedAt: Date.now() }
+      : job);
+  }
 } catch (_) {}
 const githubJobLocks = new Set();
 async function saveGithubJobs() {
@@ -1860,6 +1877,7 @@ async function saveGithubJobs() {
   await fsp.writeFile(tmp, JSON.stringify(githubJobs.slice(-100), null, 2), { mode: 0o600 });
   await fsp.rename(tmp, GITHUB_JOB_FILE);
 }
+if (githubJobs.some(job => job && job.phase === 'failed' && String(job.message || '').includes('راه‌اندازی مجدد سرور'))) saveGithubJobs().catch(error => console.error('stale GitHub update jobs could not be saved:', error));
 function publicGithubJob(job) {
   return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
 }

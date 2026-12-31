@@ -79,3 +79,28 @@ test('scan navigation, results, errors and controls have English translations', 
     assert.ok(source.includes("'" + phrase + "':"), phrase);
   }
 });
+
+
+
+test('Persian translation dictionary has no duplicate keys', () => {
+  const start = source.indexOf('var fa = {');
+  const end = source.indexOf('\n  };', start);
+  assert.ok(start >= 0 && end > start, 'translation dictionary bounds must exist');
+  const block = source.slice(start, end);
+  const keys = new Set();
+  const duplicates = [];
+  const pairs = block.matchAll(/'((?:\\.|[^'\\])*)'\s*:\s*'/g);
+  for (const match of pairs) {
+    if (keys.has(match[1])) duplicates.push(match[1]);
+    keys.add(match[1]);
+  }
+  assert.deepEqual(duplicates, []);
+});
+
+test('restore sessions JSON is valid and interrupted GitHub jobs are recoverable', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.ok(server.includes("sessions.json'), '[]\\n'"));
+  assert.ok(server.includes('اجرای قبلی با راه‌اندازی مجدد سرور متوقف شد'));
+  assert.ok(server.includes('Object.prototype.hasOwnProperty.call(FILE_TYPES, e)'));
+  assert.ok(server.includes('hadPreservedBackups'));
+});

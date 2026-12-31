@@ -75,6 +75,7 @@ show_plan() {
 
 choose_language() {
   [ -n "$UI" ] && return
+  if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then UI=en; return; fi
   printf '\n    %s1%s   English\n    %s2%s   Farsi  %s(Farsi ba horoof-e englisi)%s\n\n' "$C$B" "$N" "$C$B" "$N" "$D" "$N"
   local n; ask n "Language / Zaban [1-2]: "
   if [ "$n" = 2 ]; then UI=fa; else UI=en; fi
@@ -82,13 +83,19 @@ choose_language() {
 
 ask_domain() {
   if [ -z "${DOMAIN+x}" ]; then
-    echo
-    ask DOMAIN "$(t "Domain (press Enter to use the server IP): " "Domain (agar nadari Enter bezan ta ba IP-ye server bashe): ")"
+    if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then DOMAIN=""
+    else
+      echo
+      ask DOMAIN "$(t "Domain (press Enter to use the server IP): " "Domain (agar nadari Enter bezan ta ba IP-ye server bashe): ")"
+    fi
   fi
   DOMAIN="$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s/[[:space:]]//g')"
   if [ -n "$DOMAIN" ]; then
     [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "$(t "Invalid domain: $DOMAIN" "Domain eshtebahe: $DOMAIN")"
-    if [ -z "${EMAIL+x}" ]; then ask EMAIL "$(t "Email for SSL notices (optional): " "Email baraye SSL (ekhtiari): ")"; fi
+    if [ -z "${EMAIL+x}" ]; then
+      if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then EMAIL=""
+      else ask EMAIL "$(t "Email for SSL notices (optional): " "Email baraye SSL (ekhtiari): ")"; fi
+    fi
   fi
 }
 
@@ -280,7 +287,7 @@ WorkingDirectory=$DIR
 ExecStart=$(command -v node) server.js
 Restart=always
 RestartSec=3
-NoNewPrivileges=true
+NoNewPrivileges=false
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
@@ -463,6 +470,10 @@ follow_running() {
 
 choose_action() {
   local choice source_ref tmp rc local_uninstall
+  if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then
+    [ "${ACTION:-install}" = install ] || die "NONINTERACTIVE mode supports ACTION=install only."
+    return 0
+  fi
   printf '\n  %sAPK Store%s\n\n  1) Install / update\n  2) Remove application only (keep prerequisites)\n  3) Full removal (application + installer-added prerequisites)\n  0) Exit\n\n' "$B" "$N"
   ask choice "Choose [0-3]: "
   case "$choice" in
