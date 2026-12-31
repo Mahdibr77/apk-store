@@ -97,7 +97,7 @@
     }
     if (key === 'upload') {
       check(!!get('#newDirectUrl') && !!get('#newDirectSha256') && !!get('#newDirectPublish'), 'Direct URL publishing controls are missing');
-      check(get('label[for="newDirectUrl"]').textContent.includes('Direct download URL (HTTPS)'), 'Direct URL label is not translated in English');
+      check(get('label[for="newDirectUrl"]').textContent.includes('Direct download URL (HTTPS)'), 'Direct URL label is not translated in English: ' + JSON.stringify(get('label[for="newDirectUrl"]').textContent) + ' / lang=' + doc.documentElement.lang);
       check(get('#newDirectPublish').textContent.includes('Fetch and publish from URL'), 'Direct URL publish action is not translated in English');
       check(get('#edRemoteApply').textContent.includes('Fetch and replace from URL'), 'Direct URL replacement action is not translated in English');
       for (const width of [320, 360, 390]) {
