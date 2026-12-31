@@ -1430,7 +1430,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
       updateAvailable: comparison < 0, upToDate: comparison === 0,
       releaseName: String(latest.release.name || latest.release.tag_name || '').slice(0, 160),
       releaseUrl: String(latest.release.html_url || ''), publishedAt: latest.release.published_at || null,
-      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id
+      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id, assetDigest: String(asset.digest || '')
     });
   } catch (error) {
     res.status(502).json({ error: String(error.message || 'بررسی انتشار GitHub ناموفق بود.').slice(0, 240) });
@@ -1457,6 +1457,8 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
     if (!(finalUrl.hostname === 'github.com' || finalUrl.hostname.endsWith('.githubusercontent.com'))) throw new Error('مسیر نهایی دانلود خارج از دامنه‌های معتبر GitHub است.');
     const declared = Number(response.headers.get('content-length') || 0);
     if (declared && declared !== Number(asset.size)) throw new Error('اندازه فایل دریافتی با اطلاعات انتشار GitHub مطابقت ندارد.');
+    if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای این فایل checksum معتبر SHA-256 ارائه نکرده است.');
+    res.setHeader('X-Asset-SHA256', String(asset.digest).slice(7).toLowerCase());
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Length', String(asset.size));
     res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
