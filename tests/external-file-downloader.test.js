@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateExternalUrl, isPublicAddress, safeFilename, normalizeExpectedSha256 } = require('../external-file-downloader');
+const { validateExternalUrl, isPublicAddress, safeFilename, normalizeExpectedSha256, createPinnedLookup } = require('../external-file-downloader');
 
 test('accepts HTTPS public URLs and rejects unsafe URL forms', () => {
   assert.equal(validateExternalUrl('https://downloads.example.com/app.apk').hostname, 'downloads.example.com');
@@ -23,4 +23,25 @@ test('uses selected extension when remote host returns an opaque download URL', 
   assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment' } }, new URL('https://cdn.example.com/dl?id=123'), 'apk'), 'dl.apk');
   assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment; filename="latest"' } }, new URL('https://cdn.example.com/releases/latest'), 'exe'), 'latest.exe');
   assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment; filename="latest.zip"' } }, new URL('https://cdn.example.com/releases/latest'), 'apk'), 'latest.zip');
+});
+
+test('pinned DNS lookup supports Node.js all:true callback shape', () => {
+  const lookup = createPinnedLookup({ address: '140.82.112.3', family: 4 });
+  lookup('github.com', { all: true }, (error, records) => {
+    assert.ifError(error);
+    assert.deepEqual(records, [{ address: '140.82.112.3', family: 4 }]);
+  });
+});
+test('pinned DNS lookup preserves the standard single-address callback shape', () => {
+  const lookup = createPinnedLookup({ address: '140.82.112.3', family: 4 });
+  lookup('github.com', { all: false }, (error, address, family) => {
+    assert.ifError(error);
+    assert.equal(address, '140.82.112.3');
+    assert.equal(family, 4);
+  });
+});
+test('pinned DNS lookup rejects missing or inconsistent IP records', () => {
+  assert.throws(() => createPinnedLookup(undefined), /IP/);
+  assert.throws(() => createPinnedLookup({ address: 'not-an-ip', family: 4 }), /IP/);
+  assert.throws(() => createPinnedLookup({ address: '140.82.112.3', family: 6 }), /IP/);
 });
