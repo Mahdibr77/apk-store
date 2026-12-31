@@ -85,6 +85,19 @@ function sameAbiSet(left, right) {
 }
 
 function parseGitHubRepo(input) {
+  if (typeof input !== 'string') throw new Error('آدرس مخزن GitHub معتبر نیست.');
+  let url;
+  try { url = new URL(input.trim()); } catch (_) { throw new Error('آدرس مخزن GitHub معتبر نیست.'); }
+  if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== 'github.com' || url.username || url.password || url.search || url.hash) {
+    throw new Error('فقط آدرس عمومی https://github.com/owner/repository پذیرفته می‌شود.');
+  }
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts.length !== 2) throw new Error('آدرس باید دقیقاً شامل مالک و نام مخزن باشد.');
+  const owner = parts[0], name = parts[1].replace(/\\.git$/i, '');
+  if (!/^[A-Za-z0-9-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) throw new Error('نام مالک یا مخزن معتبر نیست.');
+  return { owner, name, fullName: owner + '/' + name };
+}
+
 function compareVersions(a, b) {
   const parse = value => {
     const m = String(value || '').replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/);
