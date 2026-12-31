@@ -28,3 +28,24 @@ test('operations center dashboard is wired to server metrics and scan', () => {
   assert.match(admin, /\/api\/admin\/ops\/scan/);
   assert.match(admin, /\/api\/admin\/ops\/notifications/);
 });
+
+test('AI DevOps endpoints require manager authentication and expose live events', () => {
+  assert.match(server, /app\\.get\\('\/api\/admin\/devops\/status', auth, managerOnly/);
+  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/run', auth, managerOnly/);
+  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/stop', auth, managerOnly/);
+  assert.match(server, /app\\.get\\('\/api\/admin\/devops\/events', auth, managerOnly/);
+  assert.match(server, /text\/event-stream/);
+  assert.match(server, /aiDevops\\.subscribe/);
+});
+
+test('AI DevOps control center is registered as a manager-only live admin tab', () => {
+  const tabs = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin-tabs.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.css'), 'utf8');
+  assert.match(html, /id="devopsPanel"/);
+  assert.match(html, /id="devopsLogs"/);
+  assert.match(admin, /\/api\/admin\/devops\/run/);
+  assert.match(admin, /new EventSource\('\/api\/admin\/devops\/events'\)/);
+  assert.match(admin, /devopsPanel'\)\.hidden = me\.role !== 'manager'/);
+  assert.match(tabs, /\['devops'.*'devopsPanel'\]/);
+  assert.match(css, /AI DevOps Control Center/);
+});
