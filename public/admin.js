@@ -319,11 +319,11 @@
     return me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'devops';
   }
   function devopsLabel(status) {
-    return ({ idle: 'آماده', queued: 'در صف', running: 'در حال اجرا', completed: 'تکمیل شد', failed: 'ناموفق', canceled: 'متوقف شد', interrupted: 'متوقف‌شده با ری‌استارت' })[status] || status || 'نامشخص';
+    return ({ idle: 'آماده', queued: 'در صف', running: 'در حال اجرا', deploying: 'در حال انتشار و راه‌اندازی مجدد', completed: 'تکمیل شد', failed: 'ناموفق', canceled: 'متوقف شد', interrupted: 'متوقف‌شده با ری‌استارت', 'rolled-back': 'بازگردانی شد', 'rollback-failed': 'خطای بازگردانی' })[status] || status || 'نامشخص';
   }
   function renderDevops(data) {
     if (!data || !devopsActive()) return;
-    var busy = data.status === 'running' || data.status === 'queued';
+    var busy = data.status === 'running' || data.status === 'queued' || data.status === 'deploying';
     $('devopsStatus').textContent = devopsLabel(data.status);
     $('devopsAgentState').textContent = devopsLabel(data.status);
     $('devopsAgentState').dataset.state = busy ? 'running' : data.status;
@@ -335,7 +335,7 @@
     $('devopsPhase').textContent = data.phase || '—';
     $('devopsCurrent').textContent = data.current || data.error || (data.status === 'completed' ? 'بررسی کامل شد.' : 'آماده اجرا');
     $('devopsRun').disabled = busy;
-    $('devopsStop').disabled = !busy;
+    $('devopsStop').disabled = data.status !== 'running' && data.status !== 'queued';
     var checks = Array.isArray(data.checks) ? data.checks : [];
     $('devopsPassed').textContent = checks.filter(function (x) { return x.status === 'passed'; }).length;
     $('devopsFailed').textContent = checks.filter(function (x) { return x.status === 'failed'; }).length;
@@ -449,6 +449,9 @@
     $('devopsApprovalMessage').textContent = ready ? 'تست‌های محیط جداگانه موفق بوده‌اند؛ انتشار نیازمند تأیید توست.' :
       proposal.status === 'deployed' ? 'اصلاحیه منتشر شده است.' :
       proposal.status === 'rolled-back' ? 'انتشار ناموفق بود و فایل‌ها بازگردانی شدند.' :
+      proposal.status === 'rollback-failed' ? 'هشدار: بازگردانی کامل نشد؛ فایل‌ها باید فوراً بررسی شوند.' :
+      proposal.status === 'rejected' ? 'اصلاحیه توسط مدیر رد شد و فایل‌های اصلی تغییر نکردند.' :
+      proposal.status === 'deploying' ? 'اصلاحیه تأیید شد؛ سرویس در حال راه‌اندازی مجدد و اجرای تست سلامت است.' :
       'این اصلاحیه در حال بررسی یا غیرقابل انتشار است.';
   }
   function openDevopsPanel() {
@@ -526,7 +529,7 @@
     $('devopsDiscardRepair').disabled = true;
     $('devopsApprovalMessage').textContent = 'در حال تهیه بکاپ، انتشار و اجرای تست‌های نهایی…';
     api('POST', '/api/admin/devops/repair/approve', { proposalId: proposal.id }).then(function (data) {
-      renderDevops(data); $('devopsApprovalMessage').textContent = 'انتشار با موفقیت انجام شد.';
+      renderDevops(data); $('devopsApprovalMessage').textContent = data.status === 'deploying' ? 'درخواست استقرار ثبت شد؛ نتیجه راه‌اندازی مجدد و تست سلامت به‌صورت خودکار به‌روزرسانی می‌شود.' : (data.status === 'completed' ? 'انتشار با موفقیت انجام شد.' : 'وضعیت استقرار: ' + devopsLabel(data.status));
     }).catch(function (e) {
       $('devopsApprovalMessage').textContent = e.message; loadDevopsStatus();
     }).finally(function () { loadDevopsStatus(); });
