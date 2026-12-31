@@ -355,6 +355,7 @@
       : 'برای تحلیل هوش مصنوعی، AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL را در فایل .env سرور تنظیم کن.');
     $('devopsLogs').replaceChildren();
     (Array.isArray(data.logs) ? data.logs : []).slice(0, 100).forEach(appendDevopsLog);
+    renderDevopsProposal(data.proposal);
   }
   function appendDevopsLog(item) {
     if (!item || !$('devopsLogs')) return;
@@ -414,9 +415,45 @@
       }, 3000);
     };
   }
+  function loadDevopsSettings() {
+    if (!devopsActive()) return;
+    api('GET', '/api/admin/devops/settings').then(function (s) {
+      $('devopsAiEnabled').checked = !!s.enabled;
+      $('devopsModel').value = s.model || '';
+      $('devopsKeyHint').textContent = s.keyConfigured ? (s.keyHint || 'کلید ذخیره شده') : 'کلیدی ذخیره نشده';
+      $('devopsSettingsState').textContent = s.enabled && s.configured ? 'فعال' : 'غیرفعال';
+      $('devopsSettingsState').dataset.state = s.enabled && s.configured ? 'success' : 'warning';
+      $('devopsApiState').textContent = s.enabled && s.configured ? 'AI API آماده' : 'AI اختیاری / غیرفعال';
+      $('devopsApiState').dataset.state = s.enabled && s.configured ? 'success' : 'warning';
+    }).catch(function (e) { $('devopsSettingsMessage').textContent = 'دریافت تنظیمات ناموفق بود: ' + e.message; });
+  }
+  function renderDevopsProposal(proposal) {
+    var panel = $('devopsProposal');
+    if (!proposal) { panel.hidden = true; return; }
+    window.__devopsCurrentProposal = proposal;
+    panel.hidden = false;
+    $('devopsProposalState').textContent = proposal.status || 'نامشخص';
+    $('devopsProposalSummary').textContent = proposal.summary || '';
+    $('devopsDiffFiles').replaceChildren();
+    (Array.isArray(proposal.edits) ? proposal.edits : []).forEach(function (edit) {
+      var card = el('section', 'devops-diff-file');
+      var head = el('strong', '', edit.path || 'فایل');
+      var pre = el('pre', 'devops-diff');
+      pre.textContent = edit.diff || '';
+      card.append(head, pre);
+      $('devopsDiffFiles').appendChild(card);
+    });
+    var ready = proposal.status === 'awaiting-approval' && proposal.testsPassed === true;
+    $('devopsApproveRepair').disabled = !ready;
+    $('devopsApprovalMessage').textContent = ready ? 'تست‌های محیط جداگانه موفق بوده‌اند؛ انتشار نیازمند تأیید توست.' :
+      proposal.status === 'deployed' ? 'اصلاحیه منتشر شده است.' :
+      proposal.status === 'rolled-back' ? 'انتشار ناموفق بود و فایل‌ها بازگردانی شدند.' :
+      'این اصلاحیه در حال بررسی یا غیرقابل انتشار است.';
+  }
   function openDevopsPanel() {
     if (!devopsActive()) return;
     loadDevopsStatus();
+    loadDevopsSettings();
     connectDevopsStream();
   }
   $('devopsRun').onclick = function () {
@@ -435,6 +472,54 @@
     });
   };
   $('devopsRefresh').onclick = loadDevopsStatus;
+
+  $('devopsSaveSettings').onclick = function () {
+    var body = { enabled: $('devopsAiEnabled').checked, model: $('devopsModel').value.trim(), apiKey: $('devopsApiKey').value };
+    $('devopsSaveSettings').disabled = true;
+    api('PUT', '/api/admin/devops/settings', body).then(function (s) {
+      $('devopsApiKey').value = '';
+      $('devopsSettingsMessage').textContent = s.configured ? 'تنظیمات با موفقیت ذخیره شد.' : 'تنظیمات ذخیره شد؛ AI غیرفعال است.';
+      loadDevopsSettings(); loadDevopsStatus();
+    }).catch(function (e) { $('devopsSettingsMessage').textContent = e.message; })
+      .finally(function () { $('devopsSaveSettings').disabled = false; });
+  };
+  $('devopsTestSettings').onclick = function () {
+    $('devopsTestSettings').disabled = true;
+    $('devopsSettingsMessage').textContent = 'در حال آزمایش اتصال…';
+    api('POST', '/api/admin/devops/settings/test', {}).then(function (r) {
+      $('devopsSettingsMessage').textContent = 'اتصال موفق: ' + r.message;
+    }).catch(function (e) { $('devopsSettingsMessage').textContent = 'اتصال ناموفق: ' + e.message; })
+      .finally(function () { $('devopsTestSettings').disabled = false; });
+  };
+  $('devopsClearKey').onclick = function () {
+    if (!window.confirm('کلید API ذخیره‌شده حذف و AI غیرفعال شود؟')) return;
+    api('PUT', '/api/admin/devops/settings', { enabled: false, clearKey: true }).then(function () {
+      $('devopsApiKey').value = ''; $('devopsSettingsMessage').textContent = 'کلید API حذف شد.';
+      loadDevopsSettings(); loadDevopsStatus();
+    }).catch(function (e) { $('devopsSettingsMessage').textContent = e.message; });
+  };
+  $('devopsGenerateRepair').onclick = function () {
+    var prompt = $('devopsRepairPrompt').value.trim();
+    if (!prompt) { $('devopsRepairMessage').textContent = 'ابتدا شرح باگ را بنویس.'; return; }
+    $('devopsGenerateRepair').disabled = true;
+    $('devopsRepairMessage').textContent = 'در حال تولید اصلاحیه و اجرای تست‌ها در محیط جداگانه…';
+    api('POST', '/api/admin/devops/repair/generate', { prompt: prompt }).then(function (data) {
+      renderDevops(data); $('devopsRepairMessage').textContent = 'فرایند تولید و تست تمام شد؛ نتیجه را در Diff بررسی کن.';
+    }).catch(function (e) { $('devopsRepairMessage').textContent = 'فرایند ناموفق: ' + e.message; loadDevopsStatus(); })
+      .finally(function () { $('devopsGenerateRepair').disabled = false; });
+  };
+  $('devopsApproveRepair').onclick = function () {
+    if (!window.confirm('آیا Diff را بررسی کرده‌ای و انتشار این اصلاحیه را تأیید می‌کنی؟ قبل از انتشار بکاپ گرفته می‌شود.')) return;
+    var proposal = window.__devopsCurrentProposal;
+    if (!proposal || !proposal.id) { $('devopsApprovalMessage').textContent = 'شناسه اصلاحیه در دسترس نیست؛ تازه‌سازی کن.'; return; }
+    $('devopsApproveRepair').disabled = true;
+    $('devopsApprovalMessage').textContent = 'در حال تهیه بکاپ، انتشار و اجرای تست‌های نهایی…';
+    api('POST', '/api/admin/devops/repair/approve', { proposalId: proposal.id }).then(function (data) {
+      renderDevops(data); $('devopsApprovalMessage').textContent = 'انتشار با موفقیت انجام شد.';
+    }).catch(function (e) {
+      $('devopsApprovalMessage').textContent = e.message; loadDevopsStatus();
+    }).finally(function () { loadDevopsStatus(); });
+  };
   window.addEventListener('devops-tab-open', openDevopsPanel);
   window.addEventListener('devops-tab-close', function () {
     if (devopsSource) devopsSource.close();
