@@ -1765,6 +1765,7 @@ app.get('/api/admin/github-auto-updates/status', auth, managerOnly, (_req, res) 
   res.json(githubAutoUpdater.getStatus());
 });
 app.post('/api/admin/github-auto-updates/run', auth, managerOnly, async (_req, res) => {
+  if (!smartUpdateSettings.enabled) return res.status(409).json({ error: 'موتور به‌روزرسانی هوشمند غیرفعال است.' });
   if (githubAutoUpdater.isRunning()) return res.status(409).json({ error: 'بررسی خودکار هم‌اکنون در حال اجراست.' });
   res.status(202).json({ ok: true, message: 'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.' });
   githubAutoUpdater.runNow().catch(error => console.error('GitHub automatic update:', error));
