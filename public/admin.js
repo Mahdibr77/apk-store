@@ -47,6 +47,8 @@
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';
+    if ($('newGithubSettings')) $('newGithubSettings').hidden = me.role !== 'manager';
+    if ($('edGithubSettings')) $('edGithubSettings').hidden = me.role !== 'manager';
     $('updaterPanel').hidden = me.role !== 'manager';
     if (me.role === 'manager') loadUpdaterStatus();
     if (me.role === 'manager') loadBackupAutomation();
