@@ -319,7 +319,7 @@
     return me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'devops';
   }
   function devopsLabel(status) {
-    return ({ idle: 'آماده', queued: 'در صف', running: 'در حال اجرا', completed: 'تکمیل شد', failed: 'ناموفق', canceled: 'متوقف شد', interrupted: 'متوقف‌شده با ری‌استارت' })[status] || status || 'نامشخص';
+    return ({ idle: 'آماده', queued: 'در صف', running: 'در حال اجرا', completed: 'تکمیل شد', failed: 'ناموفق', canceled: 'متوقف شد', interrupted: 'متوقف‌شده با ری‌استارت', 'awaiting-approval': 'در انتظار تأیید مدیر', deploying: 'در حال انتشار', 'rolled-back': 'بازگردانی شد', 'rollback-failed': 'خطای بازگردانی' })[status] || status || 'نامشخص';
   }
   function renderDevops(data) {
     if (!data || !devopsActive()) return;
@@ -449,6 +449,8 @@
     $('devopsApprovalMessage').textContent = ready ? 'تست‌های محیط جداگانه موفق بوده‌اند؛ انتشار نیازمند تأیید توست.' :
       proposal.status === 'deployed' ? 'اصلاحیه منتشر شده است.' :
       proposal.status === 'rolled-back' ? 'انتشار ناموفق بود و فایل‌ها بازگردانی شدند.' :
+      proposal.status === 'rollback-failed' ? 'هشدار: بازگردانی کامل نشد؛ فایل‌ها باید فوراً بررسی شوند.' :
+      proposal.status === 'rejected' ? 'اصلاحیه توسط مدیر رد شد و فایل‌های اصلی تغییر نکردند.' :
       'این اصلاحیه در حال بررسی یا غیرقابل انتشار است.';
   }
   function openDevopsPanel() {
