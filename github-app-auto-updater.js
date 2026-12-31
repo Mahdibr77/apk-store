@@ -58,7 +58,8 @@ function createAutomaticGithubUpdates(options) {
     try {
       const repo = github.parseGitHubRepo(app.githubSource.repo);
       const latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel);
-      const comparison = github.compareVersions(app.version, latest.version);
+      const previousVersion = app.version;
+      const comparison = github.compareVersions(previousVersion, latest.version);
       if (comparison === null) throw new Error('نسخه فعلی قابل مقایسه نیست؛ قالب نسخه باید مانند 1.2.3 باشد.');
       if (comparison >= 0) {
         app.githubLastCheckedAt = new Date().toISOString();
@@ -92,7 +93,7 @@ function createAutomaticGithubUpdates(options) {
       app.githubLastUpdatedAt = app.githubLastCheckedAt;
       app.githubLastError = '';
       await persistApp();
-      return { appId: app.id, name: app.name, state: 'updated', previousVersion: comparison < 0 ? undefined : app.version, latestVersion: latest.version, assetName: asset.name, architectures: targetAbis };
+      return { appId: app.id, name: app.name, state: 'updated', previousVersion, latestVersion: latest.version, assetName: asset.name, architectures: targetAbis };
     } catch (error) {
       app.githubLastCheckedAt = new Date().toISOString();
       app.githubLastError = String(error.message || 'خطای به‌روزرسانی').slice(0, 240);
