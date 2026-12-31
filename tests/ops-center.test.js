@@ -52,14 +52,16 @@ test('AI DevOps control center is registered as a manager-only live admin tab', 
 });
 
 test('AI settings and repair lifecycle endpoints are manager-only', () => {
-  assert.match(server, /app\\.get\\('\/api\/admin\/devops\/settings', auth, managerOnly/);
-  assert.match(server, /app\\.put\\('\/api\/admin\/devops\/settings', auth, managerOnly/);
-  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/settings\/test', auth, managerOnly/);
-  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/repair\/generate', auth, managerOnly/);
-  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/repair\/approve', auth, managerOnly/);
-  assert.match(admin, /devopsSaveSettings/);
-  assert.match(admin, /devopsGenerateRepair/);
-  assert.match(admin, /devopsApproveRepair/);
-  assert.match(html, /devopsApiKey/);
-  assert.match(html, /devopsDiffFiles/);
+  for (const route of [
+    "app.get('/api/admin/devops/settings', auth, managerOnly",
+    "app.put('/api/admin/devops/settings', auth, managerOnly",
+    "app.post('/api/admin/devops/settings/test', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/generate', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/approve', auth, managerOnly"
+  ]) assert.ok(server.includes(route), route);
+  assert.ok(admin.includes('devopsSaveSettings'));
+  assert.ok(admin.includes('devopsGenerateRepair'));
+  assert.ok(admin.includes('devopsApproveRepair'));
+  assert.ok(html.includes('devopsApiKey'));
+  assert.ok(html.includes('devopsDiffFiles'));
 });
