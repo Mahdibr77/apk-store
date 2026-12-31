@@ -1064,12 +1064,49 @@
       var usedPw = can('password') ? $('pw').value : '';
       $('pwNote').className = 'msg ok'; $('pwNote').textContent = usedPw ? 'رمز «' + name + '»: \u2068' + usedPw + '\u2069 — همین حالا یادداشتش کن.' : '';
       var u = addUpload({ sid: s.id, file: f, name: name, filename: f.name, total: f.size });
-      ['n', 'v', 'd', 'pw', 'apk', 'icon', 'newGithubRepo', 'newGithubPattern'].forEach(function (k) { $(k).value = ''; });
+      ['n', 'v', 'd', 'pw', 'apk', 'icon', 'newGithubRepo', 'newGithubPattern', 'newGithubExt'].forEach(function (k) { $(k).value = ''; });
       $('newGithubAuto').checked = true;
       $('newGithubChannel').value = 'stable';
       resume(u); loadPending();
     } catch (e) { msg(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message, false); }
     finally { creating = false; $('start').disabled = false; }
+  };
+
+  // انتشار برنامه جدید مستقیماً از GitHub؛ بدون انتخاب یا انتقال فایل از دستگاه
+  var creatingGithubApp = false;
+  $('newGithubPublish').onclick = async function () {
+    if (creatingGithubApp) return;
+    var name = $('n').value.trim(), repo = $('newGithubRepo').value.trim();
+    var extension = $('newGithubExt').value.trim().replace(/^\\./, '').toLowerCase();
+    var pattern = $('newGithubPattern').value.trim();
+    if (!name) return msg('نام برنامه را وارد کنید.', false);
+    if (!repo) return msg('آدرس مخزن GitHub را وارد کنید.', false);
+    if (!extension || !/^[a-z0-9]{1,15}$/.test(extension)) return msg('پسوند فایل را مانند apk یا exe وارد کنید.', false);
+    if (can('password') && $('pw').value && $('pw').value.length < 4) return msg('رمز دانلود باید حداقل ۴ کاراکتر باشد.', false);
+    creatingGithubApp = true;
+    var button = $('newGithubPublish');
+    button.disabled = true;
+    $('newGithubPublishStatus').className = 'msg';
+    $('newGithubPublishStatus').textContent = 'درخواست ثبت شد؛ سرور در حال دریافت آخرین انتشار و بررسی فایل است…';
+    try {
+      var result = await api('POST', '/api/admin/apps/from-github', {
+        name: name, desc: $('d').value, repo: repo, assetPattern: pattern,
+        extension: extension, channel: $('newGithubChannel').value,
+        autoUpdate: $('newGithubAuto').checked, password: can('password') ? $('pw').value : ''
+      });
+      $('newGithubPublishStatus').className = 'msg ok';
+      $('newGithubPublishStatus').textContent = 'برنامه «' + result.name + '» با نسخه ' + result.version + ' از GitHub دریافت و منتشر شد.';
+      ['n', 'v', 'd', 'pw', 'newGithubRepo', 'newGithubPattern', 'newGithubExt'].forEach(function (id) { $(id).value = ''; });
+      $('newGithubAuto').checked = true; $('newGithubChannel').value = 'stable';
+      $('pwNote').textContent = '';
+      await loadApps();
+    } catch (error) {
+      $('newGithubPublishStatus').className = 'msg err';
+      $('newGithubPublishStatus').textContent = error.message || 'دریافت و انتشار از GitHub ناموفق بود.';
+    } finally {
+      creatingGithubApp = false;
+      button.disabled = false;
+    }
   };
 
   function loadPending() {
