@@ -1070,33 +1070,19 @@
       }
       $('edGithubStatus').textContent = 'نسخه ' + check.latestVersion + ' موجود است: ' + check.assetName + ' (' + fmt(check.assetSize) + ').' + (check.architectures && check.architectures.length ? ' معماری تشخیص‌داده‌شده: ' + check.architectures.join(', ') : '');
       if (!confirm('نسخه ' + check.latestVersion + ' برای «' + app.name + '» دریافت و جایگزین شود؟ فایل فعلی تا تکمیل و اعتبارسنجی فایل جدید در دسترس می‌ماند.')) return;
-      $('edGithubStatus').textContent = 'در حال دریافت فایل از GitHub…';
-      var response = await fetch('/api/admin/apps/' + app.id + '/github/download', { credentials: 'same-origin', cache: 'no-store' });
-      if (!response.ok) {
-        var err = await response.json().catch(function () { return {}; });
-        throw new Error(err.error || 'دریافت فایل از GitHub ناموفق بود.');
+      $('edGithubStatus').textContent = 'درخواست به‌روزرسانی به سرور ارسال شد؛ انتقال فایل به اینترنت مرورگر وابسته نیست…';
+      var job = await api('POST', '/api/admin/apps/' + app.id + '/github/update-jobs', {});
+      var terminal = false;
+      while (!terminal) {
+        await new Promise(function (resolve) { setTimeout(resolve, 1500); });
+        var state = await api('GET', '/api/admin/github/update-jobs/' + job.id);
+        $('edGithubStatus').textContent = (state.message || 'در حال پردازش روی سرور…') + (state.progress ? ' (' + state.progress + '٪)' : '');
+        terminal = state.state === 'completed' || state.state === 'failed';
       }
-      var blob = await response.blob();
-      if (blob.size !== check.assetSize) throw new Error('اندازه فایل دریافت‌شده با اطلاعات انتشار GitHub مطابقت ندارد.');
-      var expectedDigest = String(response.headers.get('X-Asset-SHA256') || check.assetDigest || '').toLowerCase();
-      if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !window.crypto || !window.crypto.subtle) throw new Error('تأیید SHA-256 فایل در این مرورگر ممکن نیست؛ فایل جایگزین نشد.');
-      var digestBytes = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-      var actualDigest = Array.from(new Uint8Array(digestBytes)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-      if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود؛ فایل جایگزین نشد.');
-      var file = new File([blob], check.assetName, { type: 'application/octet-stream', lastModified: Date.now() });
-      $('edVer').value = check.latestVersion;
-      edPicked = file;
-      $('edNewName').textContent = file.name;
-      $('edNewMeta').textContent = iso(fmt(file.size));
-      $('edNew').hidden = false;
-      $('edDrop').hidden = true;
-      $('edGithubStatus').textContent = 'دانلود کامل شد؛ فایل وارد صف جایگزینی امن می‌شود…';
-      await startReplace();
-      if (edU || (uploads.some(function (u) { return u.replace && u.appId === app.id && !u.finished; }))) {
-        $('edGithubStatus').textContent = 'فایل جدید در حال آپلود و اعتبارسنجی است. فایل قبلی تا پایان کار فعال می‌ماند.';
-      } else {
-        $('edGithubStatus').textContent = 'فرآیند جایگزینی شروع شد.';
-      }
+      if (state.state === 'failed') throw new Error(state.message || 'به‌روزرسانی روی سرور ناموفق بود.');
+      $('edVer').value = state.version || check.latestVersion;
+      $('edGithubStatus').textContent = state.message || 'به‌روزرسانی روی سرور کامل شد.';
+      loadApps();
     } catch (error) {
       $('edGithubStatus').textContent = error.message || 'به‌روزرسانی برنامه ناموفق بود.';
     } finally { $('edGithubCheck').disabled = false; }
