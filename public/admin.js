@@ -194,7 +194,7 @@
     if (!can('upload')) $('pendPanel').hidden = true;
     api('GET', '/api/admin/config').then(function (c) { allowed = c.all ? null : c.exts; maxBytes = Number(c.maxBytes) || 0; $('extHint').textContent = c.all ? '(همه‌ی فرمت‌ها)' : '(' + c.exts.join(' · ') + ')'; }).catch(function () {});
     $('opsPanel').hidden = me.role !== 'manager';
-    if (me.role === 'manager') loadOpsCenter();
+
     loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
   }
   function enter() { return api('GET', '/api/admin/me').then(function (m) { me = m; show(true); resumeAuthPaused(); }); }
