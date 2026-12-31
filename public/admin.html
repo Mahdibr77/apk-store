@@ -253,6 +253,17 @@
         <label class="smart-update-setting smart-setting-toggle" for="smartUpdateStartupScan"><span class="smart-setting-icon" aria-hidden="true">⏱</span><span class="smart-setting-copy"><strong>بررسی پس از راه‌اندازی سرور</strong><small>۴۵ ثانیه پس از شروع سرویس، یک بررسی اولیه اجرا شود</small></span><input id="smartUpdateStartupScan" type="checkbox" checked></label>
       </div>
       <div class="smart-update-actions"><button class="btn smart-save-btn" id="smartUpdateSave" type="button">ذخیره تنظیمات</button><button class="btn sec smart-run-btn" id="smartUpdateRun" type="button">بررسی نسخه‌ها اکنون</button><span id="smartUpdateMessage" class="meta" role="status" aria-live="polite"></span></div>
+      <details class="smart-update-cleanup">
+        <summary><strong>مدیریت فایل‌های موقت</strong><span>پاک‌سازی، زمان‌بندی و گزارش</span></summary>
+        <div class="smart-update-grid">
+          <label class="smart-update-setting smart-setting-toggle"><span class="smart-setting-copy"><strong>پاک‌سازی دوره‌ای</strong><small>فقط پوشه‌های موقت مخصوص به‌روزرسانی هوشمند</small></span><input id="smartCleanupEnabled" type="checkbox" checked></label>
+          <label class="smart-update-setting" for="smartCleanupInterval"><span class="smart-setting-copy"><strong>فاصله پاک‌سازی</strong><small>اجرای خودکار بررسی فایل‌های باقی‌مانده</small></span><select id="smartCleanupInterval"><option value="1">هر ۱ ساعت</option><option value="3">هر ۳ ساعت</option><option value="6" selected>هر ۶ ساعت</option><option value="12">هر ۱۲ ساعت</option><option value="24">روزانه</option></select></label>
+          <label class="smart-update-setting" for="smartTempRetention"><span class="smart-setting-copy"><strong>مدت نگهداری فایل‌های موقت</strong><small>فایل فعال هرگز حذف نمی‌شود</small></span><select id="smartTempRetention"><option value="1">۱ ساعت</option><option value="6" selected>۶ ساعت</option><option value="24">۲۴ ساعت</option><option value="168">۷ روز</option></select></label>
+        </div>
+        <div class="smart-update-cleanup-status" id="smartCleanupStatus" role="status">در حال دریافت وضعیت پاک‌سازی…</div>
+        <div class="smart-update-actions"><button class="btn sec" id="smartCleanupNow" type="button">پاک‌سازی دستی اکنون</button></div>
+        <p class="meta">حذف فوری پس از پایان هر عملیات نیز فعال است. پاک‌سازی دوره‌ای فقط پوشه‌های موقت اختصاصی این موتور را بررسی می‌کند؛ بکاپ‌ها، آپلودها، فایل‌های سایت و عملیات فعال دست‌نخورده می‌مانند.</p>
+      </details>
       <section class="ops-section smart-update-report"><div class="smart-update-section-label"><span>وضعیت و گزارش آخرین بررسی</span><span>SCAN REPORT</span></div><div id="smartUpdateResults" class="ops-results"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
       <p class="ops-disclaimer">در حالت نیمه‌خودکار، نسخه‌های جدید شناسایی و گزارش می‌شوند و نصب باید از مسیر مدیریت همان برنامه انجام شود. این بخش هیچ عملیات بکاپی اجرا نمی‌کند و تنظیمات آپلود، ویرایش و جایگزینی فایل را تغییر نمی‌دهد.</p>
     </section>
