@@ -12,7 +12,7 @@ async function fixture(t, runCommand, fetch, deployWorker, deploymentStatusFile)
   const root = path.join(base, 'project');
   const dataDir = path.join(base, 'data');
   await fsp.mkdir(path.join(root, 'public'), { recursive: true });
-  await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', scripts: { test: 'node --test' } }));
+  await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { test: 'node --test' } }));
   await fsp.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
   await fsp.writeFile(path.join(root, 'server.js'), "'use strict';\n");
   await fsp.writeFile(path.join(root, 'public', 'admin.js'), 'const oldValue = true;\n');
