@@ -352,3 +352,5 @@
   .devops-log small { grid-column:1; }
   .devops-release-gate { align-items:flex-start; }
 }
+
+.devops-badges{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
