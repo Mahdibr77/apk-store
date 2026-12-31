@@ -746,9 +746,9 @@ function createAiDevops(options) {
     if (current.lastFailure) {
       const failure = current.lastFailure;
       const tapOutput = [failure.stdout || '', failure.stderr || ''].join('\n');
-      const failedTests = Array.from(tapOutput.matchAll(/^\\s*not ok \\d+ - .+$/gm), match => match[0].trim());
-      const tapSummary = tapOutput.split('\n').filter(line => /^\\s*# (?:tests|pass|fail|cancelled|skipped|todo)\\s+\\d+\\s*$/.test(line));
-      const runtimeErrors = tapOutput.split('\n').filter(line => /^\\s*# Error:|^\\s*Error: ENOENT:|^\\s*# Subtest:/.test(line)).slice(0, 40);
+      const failedTests = Array.from(tapOutput.matchAll(/^\s*not ok \d+ - .+$/gm), match => match[0].trim());
+      const tapSummary = tapOutput.split('\n').filter(line => /^\s*# (?:tests|pass|fail|cancelled|skipped|todo)\s+\d+\s*$/.test(line));
+      const runtimeErrors = tapOutput.split('\n').filter(line => /^\s*# Error:|^\s*Error: ENOENT:|^\s*# Subtest:/.test(line)).slice(0, 40);
       lines.push('', '## Parsed test failures');
       if (failedTests.length) failedTests.forEach(item => lines.push('- ' + item));
       else lines.push('- No TAP `not ok` lines were found in captured output.');
