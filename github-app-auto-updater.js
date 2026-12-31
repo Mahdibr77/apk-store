@@ -19,6 +19,7 @@ function digestFile(file) {
 
 function createAutomaticGithubUpdates(options) {
   const apps = options.apps;
+  const github = options.updater || updater;
   const maxBytes = options.maxBytes;
   const replaceApp = options.replaceApp;
   const persistApp = options.persistApp || (async () => {});
@@ -54,9 +55,9 @@ function createAutomaticGithubUpdates(options) {
     locks.add(app.id);
     let tempDir = null;
     try {
-      const repo = updater.parseGitHubRepo(app.githubSource.repo);
-      const latest = await updater.getLatestRelease(repo);
-      const comparison = updater.compareVersions(app.version, latest.version);
+      const repo = github.parseGitHubRepo(app.githubSource.repo);
+      const latest = await github.getLatestRelease(repo);
+      const comparison = github.compareVersions(app.version, latest.version);
       if (comparison === null) throw new Error('نسخه فعلی قابل مقایسه نیست؛ قالب نسخه باید مانند 1.2.3 باشد.');
       if (comparison >= 0) {
         app.githubLastCheckedAt = new Date().toISOString();
@@ -64,12 +65,12 @@ function createAutomaticGithubUpdates(options) {
         await persistApp();
         return { appId: app.id, name: app.name, state: 'up-to-date', currentVersion: app.version, latestVersion: latest.version };
       }
-      const asset = updater.selectReleaseAsset(latest.release.assets, app.ext, app.githubSource.assetPattern);
+      const asset = github.selectReleaseAsset(latest.release.assets, app.ext, app.githubSource.assetPattern);
       if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('انتشار GitHub برای فایل انتخاب‌شده SHA-256 معتبر ندارد.');
       if (Number(asset.size) > maxBytes) throw new Error('حجم فایل از سقف مجاز فروشگاه بیشتر است.');
       tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-update-'));
       const downloaded = path.join(tempDir, asset.name);
-      await updater.downloadReleaseAsset(asset, downloaded, maxBytes);
+      await github.downloadReleaseAsset(asset, downloaded, maxBytes);
       const actualDigest = await digestFile(downloaded);
       const expectedDigest = String(asset.digest).slice(7).toLowerCase();
       if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
