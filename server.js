@@ -1540,29 +1540,26 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
     if (comparison === null || comparison >= 0) return res.status(409).json({ error: 'نسخه جدیدتری برای جایگزینی وجود ندارد.' });
     const maxBytes = Number(MAX_APK) || 1024 * 1024 * 1024;
     if (Number(asset.size) > maxBytes) return res.status(413).json({ error: 'حجم فایل انتشار از سقف مجاز سرور بیشتر است.' });
-    const response = await fetch(asset.browser_download_url, {
-      headers: { Accept: 'application/octet-stream', 'User-Agent': 'APK-Store-Smart-App-Updater' },
-      redirect: 'follow', signal: AbortSignal.timeout(120000)
-    });
-    if (!response.ok || !response.body) throw new Error('دانلود فایل انتشار ناموفق بود (HTTP ' + response.status + ').');
-    const finalUrl = new URL(response.url || asset.browser_download_url);
-    if (!(finalUrl.hostname === 'github.com' || finalUrl.hostname.endsWith('.githubusercontent.com'))) throw new Error('مسیر نهایی دانلود خارج از دامنه‌های معتبر GitHub است.');
-    const declared = Number(response.headers.get('content-length') || 0);
-    if (declared && declared !== Number(asset.size)) throw new Error('اندازه فایل دریافتی با اطلاعات انتشار GitHub مطابقت ندارد.');
     if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای این فایل checksum معتبر SHA-256 ارائه نکرده است.');
-    res.setHeader('X-Asset-SHA256', String(asset.digest).slice(7).toLowerCase());
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Length', String(asset.size));
-    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
-    let received = 0;
-    const { Transform } = require('stream');
-    const limiter = new Transform({ transform(chunk, _encoding, callback) {
-      received += chunk.length;
-      if (received > maxBytes || received > Number(asset.size)) return callback(new Error('حجم فایل دانلودی نامعتبر است.'));
-      callback(null, chunk);
-    }});
-    await pipeline(require('stream').Readable.fromWeb(response.body), limiter, res);
-    if (received !== Number(asset.size)) console.error('GitHub asset size mismatch for app', appRecord.id);
+    const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-manual-github-'));
+    const tempFile = path.join(tempDir, asset.name);
+    try {
+      await githubAppUpdater.downloadReleaseAsset(asset, tempFile, maxBytes);
+      const actualDigest = await sha256(tempFile);
+      if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود.');
+      if (targetAbis) {
+        const downloadedAbis = await githubAppUpdater.inspectApkAbis(tempFile);
+        if (!githubAppUpdater.sameAbiSet(targetAbis, downloadedAbis)) throw new Error('معماری APK دریافتی با معماری برنامه فعلی مطابقت ندارد؛ فایل تحویل داده نشد.');
+      }
+      res.setHeader('X-Asset-SHA256', String(asset.digest).slice(7).toLowerCase());
+      res.setHeader('X-APK-ABIS', targetAbis ? targetAbis.join(',') : '');
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Length', String(asset.size));
+      res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
+      await new Promise((resolve, reject) => res.sendFile(tempFile, error => error ? reject(error) : resolve()));
+    } finally {
+      await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    }
   } catch (error) {
     if (!res.headersSent) res.status(502).json({ error: String(error.message || 'دریافت فایل از GitHub ناموفق بود.').slice(0, 240) });
     else res.destroy(error);
