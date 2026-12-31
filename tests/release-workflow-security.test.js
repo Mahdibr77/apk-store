@@ -4,11 +4,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const workflow = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'release.yml'), 'utf8');
+const root = path.join(__dirname, '..');
+const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
 
-test('release workflow passes dispatch version through an environment variable', () => {
-  assert.match(workflow, /RELEASE_VERSION_INPUT:\s*\$\{\{\s*inputs\.version\s*\}\}/);
-  assert.match(workflow, /VERSION="\$RELEASE_VERSION_INPUT"/);
-  assert.doesNotMatch(workflow, /VERSION="\$\{\{\s*inputs\.version\s*\}\}"/);
-  assert.match(workflow, /\[\[ "\$VERSION" =~ \^\[0-9\]/);
+test('manual release uses the repository package version without asking for input', () => {
+  assert.match(workflow, /workflow_dispatch:\s*\n\s*push:/);
+  assert.doesNotMatch(workflow, /inputs:\s*\n\s*version:/);
+  assert.match(workflow, /VERSION="\$\(node -p "require\('\.\/package\.json'\)\.version"\)"/);
+  assert.match(workflow, /TAG="v\$VERSION"/);
+});
+
+test('package and lockfile versions are synchronized for the next release', () => {
+  assert.equal(pkg.version, '2.1.48');
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[''].version, pkg.version);
 });
