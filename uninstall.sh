@@ -74,7 +74,7 @@ if [ "$MODE" = full ]; then
   if [ "${#packages[@]}" -gt 0 ]; then
     say "Purging installer-recorded packages: ${packages[*]}"
     export DEBIAN_FRONTEND=noninteractive
-    apt-get purge -y -- "${packages[@]}"
+    apt-get purge -y --no-remove -- "${packages[@]}"
   else
     say "No installer-owned prerequisite packages need purging."
   fi
