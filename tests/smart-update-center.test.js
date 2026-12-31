@@ -60,3 +60,46 @@ test('manual mode disables scheduled execution and keeps an explicit scan interv
   assert.equal(engine.getConfig().mode, 'hybrid');
   assert.equal(engine.getConfig().intervalMinutes, 30);
 });
+
+test('configured concurrency limits simultaneous release checks', async () => {
+  let active = 0, maximum = 0;
+  const mock = mockUpdater();
+  mock.getLatestRelease = async () => {
+    active++;
+    maximum = Math.max(maximum, active);
+    await new Promise(resolve => setTimeout(resolve, 15));
+    active--;
+    return { version: '1.1.0', release: { assets: [] } };
+  };
+  const apps = Array.from({ length: 5 }, (_, index) => ({
+    id: 'app-' + index, name: 'App ' + index, version: '1.0.0', ext: 'exe',
+    githubSource: { repo: 'https://github.com/example/app-' + index, autoUpdate: true, channel: 'stable' }
+  }));
+  const engine = createAutomaticGithubUpdates({
+    apps, updater: mock, maxBytes: 1024, replaceApp: async () => {},
+    persistApp: async () => {},
+    smartSettings: { enabled: true, mode: 'hybrid', intervalMinutes: 60, maxConcurrent: 2 }
+  });
+  const status = await engine.runNow();
+  assert.equal(status.checked, 5);
+  assert.ok(maximum <= 2);
+});
+
+test('release metadata retries are bounded by the configured retry limit', async () => {
+  let calls = 0;
+  const mock = mockUpdater();
+  mock.getLatestRelease = async () => {
+    calls++;
+    if (calls < 3) throw new Error('temporary GitHub failure');
+    return { version: '1.0.0', release: { assets: [] } };
+  };
+  const app = { id: 'retry-app', name: 'Retry app', version: '1.0.0', ext: 'exe', githubSource: { repo: 'https://github.com/example/retry', autoUpdate: true, channel: 'stable' } };
+  const engine = createAutomaticGithubUpdates({
+    apps: [app], updater: mock, maxBytes: 1024, replaceApp: async () => {},
+    persistApp: async () => {},
+    smartSettings: { enabled: true, mode: 'hybrid', retryLimit: 2 }
+  });
+  const status = await engine.runNow();
+  assert.equal(calls, 3);
+  assert.equal(status.apps[0].state, 'up-to-date');
+});
