@@ -34,7 +34,7 @@ function createAiDevops(options) {
   const PROVIDERS = Object.freeze({
     openai: { label: 'OpenAI', model: 'gpt-6.3-astra' },
     anthropic: { label: 'Claude', model: 'claude-sonnet-4-5' },
-    gemini: { label: 'Google Gemini', model: 'gemini-2.5-flash' }
+    gemini: { label: 'Google Gemini', model: 'gemini-3.8-flash' }
   });
   let aiSettings = {
     enabled: false, provider: 'openai',
@@ -119,6 +119,14 @@ function createAiDevops(options) {
     await fsp.writeFile(temp, JSON.stringify(encryptSettings(aiSettings)), { mode: 0o600 });
     await fsp.rename(temp, settingsFile);
     await fsp.chmod(settingsFile, 0o600).catch(() => {});
+  }
+  function activeProviderConfig() {
+    const provider = PROVIDERS[aiSettings.provider] ? aiSettings.provider : 'openai';
+    return aiSettings.providers[provider] || { model: PROVIDERS[provider].model, apiKey: '' };
+  }
+  function isAiConfigured() {
+    const config = activeProviderConfig();
+    return !!(aiSettings.enabled && config.apiKey && config.model);
   }
   function publicSettings() {
     const provider = PROVIDERS[aiSettings.provider] ? aiSettings.provider : 'openai';
@@ -239,7 +247,7 @@ function createAiDevops(options) {
     syncDeploymentState();
     const copy = JSON.parse(JSON.stringify({
       ...state,
-      aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
+      aiConfigured: isAiConfigured(),
       aiSettings: publicSettings(),
       releasePolicy: 'approval-required'
     }));
@@ -378,7 +386,7 @@ function createAiDevops(options) {
   }
 
   async function aiReview(report) {
-    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) {
+    if (!isAiConfigured()) {
       log('info', 'AI غیرفعال است؛ بررسی‌ها و تست‌های معمول بدون سرویس هوش مصنوعی ادامه یافتند.');
       return '';
     }
