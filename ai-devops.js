@@ -27,6 +27,9 @@ function createAiDevops(options) {
   const root = path.resolve(options.root);
   const dataDir = path.resolve(options.dataDir);
   const stateFile = path.join(dataDir, 'ai-devops-state.json');
+  const settingsFile = path.join(dataDir, 'ai-devops-settings.enc.json');
+  const settingsKey = crypto.scryptSync(String(options.secret || ''), 'apk-store-ai-devops-settings-v1', 32);
+  let aiSettings = { enabled: false, model: '', apiKey: '' };
   const runCommand = options.runCommand || execFileAsync;
   const events = new EventEmitter();
   let controller = null;
@@ -35,7 +38,7 @@ function createAiDevops(options) {
   let state = {
     id: null, status: 'idle', phase: 'idle', progress: 0, current: '',
     startedAt: null, finishedAt: null, updatedAt: Date.now(),
-    logs: [], checks: [], analysis: '', error: ''
+    logs: [], checks: [], analysis: '', error: '', proposal: null
   };
 
   try {
@@ -51,10 +54,64 @@ function createAiDevops(options) {
     state.updatedAt = Date.now();
   }
 
+  function encryptSettings(value) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', settingsKey, iv);
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+    return { version: 1, iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: encrypted.toString('base64') };
+  }
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+      if (!saved || saved.version !== 1) throw new Error('unsupported settings version');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', settingsKey, Buffer.from(saved.iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(saved.tag, 'base64'));
+      const plain = Buffer.concat([decipher.update(Buffer.from(saved.data, 'base64')), decipher.final()]).toString('utf8');
+      const parsed = JSON.parse(plain);
+      if (parsed && typeof parsed.apiKey === 'string' && typeof parsed.model === 'string') aiSettings = { enabled: parsed.enabled === true, model: parsed.model, apiKey: parsed.apiKey };
+    } catch (_) { if (fs.existsSync(settingsFile)) console.error('AI DevOps settings could not be decrypted; AI remains disabled.'); }
+  }
+  loadSettings();
+  async function persistSettings() {
+    await fsp.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    const temp = settingsFile + '.tmp-' + process.pid;
+    await fsp.writeFile(temp, JSON.stringify(encryptSettings(aiSettings)), { mode: 0o600 });
+    await fsp.rename(temp, settingsFile);
+    await fsp.chmod(settingsFile, 0o600).catch(() => {});
+  }
+  function publicSettings() {
+    return { enabled: aiSettings.enabled, configured: !!(aiSettings.apiKey && aiSettings.model), model: aiSettings.model, keyConfigured: !!aiSettings.apiKey, keyHint: aiSettings.apiKey ? '••••••••' + aiSettings.apiKey.slice(-4) : '' };
+  }
+  async function saveSettings(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const enabled = body.enabled === true;
+    const model = String(body.model || aiSettings.model || '').trim().slice(0, 120);
+    let apiKey = aiSettings.apiKey;
+    if (body.clearKey === true) apiKey = '';
+    else if (typeof body.apiKey === 'string' && body.apiKey.trim()) apiKey = body.apiKey.trim().slice(0, 5000);
+    if (typeof body.apiKey === 'string' && body.apiKey.trim().length > 5000) throw new Error('طول کلید API بیش از حد مجاز است.');
+    if (enabled && (!apiKey || !model)) throw new Error('برای فعال‌سازی AI، کلید API و نام مدل را وارد کنید.');
+    if (model && !/^[A-Za-z0-9._:/-]{1,120}$/.test(model)) throw new Error('شناسه مدل معتبر نیست.');
+    aiSettings = { enabled, model, apiKey };
+    await persistSettings();
+    log('info', enabled ? 'تنظیمات AI ذخیره و فعال شد.' : 'تنظیمات AI ذخیره شد؛ قابلیت‌های AI غیرفعال هستند.');
+    return publicSettings();
+  }
+  async function callAI(input, maxOutputTokens = 12000) {
+    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) throw new Error('قابلیت هوش مصنوعی فعال نیست یا تنظیمات API کامل نشده است.');
+    const response = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + aiSettings.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: aiSettings.model, max_output_tokens: maxOutputTokens, input }), signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
+    const data = await response.json();
+    const output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
+    if (!output) throw new Error('پاسخ متنی از API هوش مصنوعی دریافت نشد.');
+    return output;
+  }
+  async function testConnection() { return { ok: true, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) }; }
   function snapshot() {
     return JSON.parse(JSON.stringify({
       ...state,
-      aiConfigured: !!(process.env.AI_DEVOPS_API_KEY && process.env.AI_DEVOPS_MODEL),
+      aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
+      aiSettings: publicSettings(),
       releasePolicy: 'approval-required'
     }));
   }
