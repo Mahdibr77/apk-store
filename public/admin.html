@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/style.css?v=312">
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
-<link rel="stylesheet" href="/admin.css?v=4">
+<link rel="stylesheet" href="/admin.css?v=5">
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
@@ -165,6 +165,13 @@
 
       </div>
       <div class="acts wrap2 mt"><button class="btn" id="start">آپلود دستی از دستگاه</button><button class="btn sec" id="newGithubPublish" type="button">دریافت و انتشار مستقیم از GitHub</button></div><div id="newGithubPublishStatus" class="msg" role="status" aria-live="polite"></div>
+      <div id="newGithubProgress" class="github-live-progress" hidden aria-live="polite">
+        <div class="github-live-head"><strong>فرایند دریافت و انتشار</strong><span class="github-live-percent">۰٪</span></div>
+        <div class="github-live-track"><i></i></div>
+        <p class="github-live-message">در انتظار شروع عملیات…</p>
+        <div class="github-live-meta"></div>
+        <ol class="github-live-steps"><li data-phase="checking">بررسی مخزن و انتشار</li><li data-phase="downloading">دانلود فایل از GitHub</li><li data-phase="verifying">بررسی سلامت و SHA-256</li><li data-phase="installing">آماده‌سازی فایل و آیکون</li><li data-phase="publishing">ثبت و انتشار در فروشگاه</li></ol>
+      </div>
       <p class="meta mt">می‌توانی چند فایل را همزمان آپلود کنی (حداکثر ۳ فایل هم‌زمان، بقیه در صف می‌مانند). اگر اینترنت قطع شود، آپلود خودکار از همان‌جا ادامه پیدا می‌کند.</p>
       <div id="upSum" class="up-sum" role="status" hidden></div>
       <div id="queue" class="queue"></div>
@@ -468,6 +475,13 @@
         <label for="edGithubChannel">نوع انتشار</label><select id="edGithubChannel"><option value="stable" selected>پایدار (پیشنهادی)</option><option value="beta">آزمایشی (Beta / Pre-release)</option></select><small>پایدار به‌صورت پیش‌فرض انتخاب شده؛ نسخه آزمایشی ممکن است باگ یا تغییرات ناتمام داشته باشد.</small><label class="check-row"><input id="edGithubAuto" type="checkbox" checked> بررسی و نصب خودکار نسخه‌های پایدار جدید</label><div class="acts mt"><button id="edGithubSave" class="btn sec sm" type="button">ذخیره منبع</button><button id="edGithubCheck" class="btn sm" type="button">بررسی و بروزرسانی دستی</button></div>
 <div class="remote-import-box"><h4>جایگزینی از لینک مستقیم سایت دیگر</h4><label for="edRemoteUrl">لینک مستقیم دانلود (HTTPS)</label><input id="edRemoteUrl" type="url" dir="ltr" maxlength="2048" placeholder="https://example.com/files/new-version.apk"><label for="edRemoteSha256">SHA-256 (اختیاری)</label><input id="edRemoteSha256" type="text" dir="ltr" maxlength="80" placeholder="64 رقم هگزادسیمال"><button id="edRemoteApply" class="btn sec sm mt" type="button">دریافت و جایگزینی از لینک</button></div>
                 <div id="edGithubStatus" class="msg" role="status" aria-live="polite"></div>
+        <div id="edGithubProgress" class="github-live-progress" hidden aria-live="polite">
+          <div class="github-live-head"><strong>فرایند دریافت و جایگزینی</strong><span class="github-live-percent">۰٪</span></div>
+          <div class="github-live-track"><i></i></div>
+          <p class="github-live-message">در انتظار شروع عملیات…</p>
+          <div class="github-live-meta"></div>
+          <ol class="github-live-steps"><li data-phase="checking">بررسی مخزن و انتشار</li><li data-phase="downloading">دانلود فایل از GitHub</li><li data-phase="verifying">بررسی سلامت و SHA-256</li><li data-phase="installing">جایگزینی امن فایل</li><li data-phase="complete">تکمیل عملیات</li></ol>
+        </div>
       </div>
 
       <div id="edPendBox" class="ed-pend" hidden>

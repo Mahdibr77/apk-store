@@ -1842,6 +1842,153 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
     if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     githubImportLocks.delete(lockKey);
   }
+
+});
+
+// --- Live server-side jobs for publishing a new app from GitHub ---
+const GITHUB_IMPORT_JOB_FILE = path.join(DATA_DIR, 'github-import-jobs.json');
+let githubImportJobs = [];
+try {
+  const saved = JSON.parse(fs.readFileSync(GITHUB_IMPORT_JOB_FILE, 'utf8'));
+  if (Array.isArray(saved)) githubImportJobs = saved.map(job => job && (job.state === 'queued' || job.state === 'running')
+    ? { ...job, state: 'failed', phase: 'failed', message: 'اجرای قبلی با راه‌اندازی مجدد سرور متوقف شد؛ درخواست را دوباره اجرا کنید.', finishedAt: Date.now(), updatedAt: Date.now() }
+    : job);
+} catch (_) {}
+async function saveGithubImportJobs() {
+  const tmp = GITHUB_IMPORT_JOB_FILE + '.tmp-' + process.pid;
+  await fsp.writeFile(tmp, JSON.stringify(githubImportJobs.slice(-100), null, 2), { mode: 0o600 });
+  await fsp.rename(tmp, GITHUB_IMPORT_JOB_FILE);
+}
+if (githubImportJobs.some(job => job && job.state === 'failed' && String(job.message || '').includes('راه‌اندازی مجدد سرور'))) {
+  saveGithubImportJobs().catch(error => console.error('GitHub import jobs could not be saved:', error));
+}
+function publicGithubImportJob(job) {
+  return {
+    id: job.id, name: job.name, state: job.state, phase: job.phase,
+    progress: job.progress || 0, downloaded: job.downloaded || 0, total: job.total || 0,
+    message: job.message || '', version: job.version || null, assetName: job.assetName || null,
+    createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null
+  };
+}
+async function runGithubImportJob(job) {
+  const lockKey = job.repo.toLowerCase() + ':' + job.name.toLowerCase();
+  if (githubImportLocks.has(lockKey)) return;
+  githubImportLocks.add(lockKey);
+  let tempDir = null, storedFile = null, storedIcon = null, lastPersist = 0, persistChain = Promise.resolve();
+  const update = (phase, progress, message, extra) => {
+    Object.assign(job, { phase, progress, message, updatedAt: Date.now() }, extra || {});
+    const now = Date.now();
+    if (now - lastPersist >= 500 || progress >= 100) {
+      lastPersist = now;
+      persistChain = persistChain.then(() => saveGithubImportJobs()).catch(error => console.error('GitHub import progress save failed:', error));
+    }
+  };
+  try {
+    job.state = 'running'; update('checking', 3, 'در حال اتصال به GitHub و بررسی آخرین انتشار…');
+    await persistChain;
+    if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('تا پایان عملیات بکاپ یا بازیابی صبر کنید.');
+    if (busy.size) throw new Error('ابتدا عملیات فایل‌های فعال را تمام کنید.');
+    const repoInfo = githubAppUpdater.parseGitHubRepo(job.repo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, job.channel);
+    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, job.extension, job.assetPattern);
+    if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای فایل انتخاب‌شده checksum معتبر SHA-256 ارائه نکرده است.');
+    if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1 || Number(asset.size) > MAX_APK) throw new Error('حجم فایل انتشار از سقف مجاز فروشگاه بیشتر است.');
+    const ft = FILE_TYPES[job.extension] || (typeOk(job.extension) ? {} : null);
+    if (!ft) throw new Error('نوع فایل دیگر در تنظیمات فروشگاه مجاز نیست.');
+    job.version = latest.version; job.assetName = asset.name; job.total = Number(asset.size);
+    update('downloading', 12, 'انتشار پیدا شد؛ آماده‌سازی دریافت مستقیم روی سرور…');
+    tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-import-'));
+    const downloaded = path.join(tempDir, 'incoming.' + job.extension);
+    update('downloading', 18, 'در حال دانلود فایل از GitHub…');
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK, undefined, (received, total) => {
+      const ratio = total > 0 ? Math.min(1, received / total) : 0;
+      update('downloading', 18 + Math.floor(ratio * 54), 'در حال دانلود فایل از GitHub…', { downloaded: received, total: total || job.total });
+    });
+    const stat = await fsp.stat(downloaded);
+    if (!stat.isFile() || stat.size !== Number(asset.size) || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
+    update('verifying', 76, 'دانلود کامل شد؛ در حال بررسی SHA-256 و سلامت فایل…', { downloaded: stat.size, total: stat.size });
+    const hash = await sha256(downloaded);
+    if (hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود.');
+    if (ft.ok && !ft.ok(await magic(downloaded))) throw new Error('محتوای فایل با پسوند انتخاب‌شده مطابقت ندارد.');
+    if (job.extension === 'apk') await githubAppUpdater.inspectApkAbis(downloaded);
+    update('installing', 88, 'اعتبارسنجی کامل شد؛ در حال آماده‌سازی انتشار در فروشگاه…');
+    const id = rid();
+    storedFile = id + '.' + job.extension;
+    const destination = path.join(APK_DIR, storedFile);
+    await fsp.copyFile(downloaded, destination, fs.constants.COPYFILE_EXCL);
+    let icon = null, iconBg = null;
+    if (AUTO_ICON_EXT.includes(job.extension)) {
+      update('installing', 92, 'در حال استخراج آیکون برنامه…');
+      const extracted = await extractIcon(destination, job.extension);
+      if (extracted) {
+        icon = id + extracted.ext; iconBg = extracted.bg || null;
+        await fsp.writeFile(path.join(ICON_DIR, icon), extracted.buf, { flag: 'wx', mode: 0o600 });
+        storedIcon = icon;
+      }
+    }
+    update('publishing', 97, 'در حال ثبت اطلاعات و انتشار فایل در فروشگاه…');
+    const rec = {
+      id, name: job.name, version: latest.version, desc: job.desc, file: storedFile, ext: job.extension,
+      icon, iconBg, iconTried: true, size: stat.size, sha256: hash,
+      downloads: 0, createdAt: Date.now(), by: job.username,
+      pw: job.passwordHash || null, pwv: 1,
+      githubSource: { repo: job.repo, assetPattern: job.assetPattern, channel: job.channel, autoUpdate: job.autoUpdate },
+      githubLastCheckedAt: new Date().toISOString()
+    };
+    apps.push(rec);
+    try { await appsDB.save(); }
+    catch (error) { const index = apps.findIndex(item => item.id === id); if (index >= 0) apps.splice(index, 1); throw error; }
+    job.appId = id;
+    job.state = 'completed'; update('complete', 100, 'فایل با موفقیت دانلود، بررسی و در فروشگاه منتشر شد.');
+    job.finishedAt = Date.now();
+  } catch (error) {
+    job.state = 'failed'; update('failed', job.progress || 0, String(error.message || 'دریافت و انتشار از GitHub ناموفق بود.').slice(0, 240));
+    job.finishedAt = Date.now();
+    if (storedFile) await rm(path.join(APK_DIR, storedFile));
+    if (storedIcon) await rm(path.join(ICON_DIR, storedIcon));
+  } finally {
+    if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    githubImportLocks.delete(lockKey);
+    await persistChain.catch(() => {});
+    await saveGithubImportJobs().catch(error => console.error('GitHub import final state save failed:', error));
+  }
+}
+app.post('/api/admin/apps/from-github/jobs', auth, need('upload'), managerOnly, async (req, res) => {
+  const body = req.body || {};
+  const name = clean(body.name, 80), desc = cleanMultiline(body.desc, 1000);
+  const extension = String(body.extension || '').trim().replace(/^\\./, '').toLowerCase();
+  if (!name) return res.status(400).json({ error: 'نام برنامه الزامی است.' });
+  if (!/^[a-z0-9]{1,15}$/.test(extension) || !typeOk(extension)) return res.status(400).json({ error: 'پسوند فایل معتبر نیست.' });
+  let source;
+  try { source = cleanGithubSource({ repo: body.repo, assetPattern: body.assetPattern, channel: body.channel, autoUpdate: body.autoUpdate }); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+  const lockKey = source.repo.toLowerCase() + ':' + name.toLowerCase();
+  if (githubImportLocks.has(lockKey)) return res.status(409).json({ error: 'درخواست دریافت همین برنامه در حال اجراست.' });
+  if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning() || busy.size) return res.status(409).json({ error: 'تا پایان عملیات فعال سایت یا بکاپ و بازیابی صبر کنید.' });
+  const password = typeof body.password === 'string' && body.password ? body.password : null;
+  if (password && (!can(req.user, 'password') || !validFilePw(password))) return res.status(400).json({ error: 'رمز دانلود معتبر نیست یا اجازه تنظیم آن را ندارید.' });
+  let passwordHash = null;
+  try { if (password) passwordHash = await bcrypt.hash(password, 10); }
+  catch (_) { return res.status(500).json({ error: 'آماده‌سازی رمز دانلود ناموفق بود.' }); }
+  const active = githubImportJobs.find(job => job && job.repo === source.repo && job.name.toLowerCase() === name.toLowerCase() && (job.state === 'queued' || job.state === 'running'));
+  if (active) return res.status(202).json(publicGithubImportJob(active));
+  const job = {
+    id: rid(), name, desc, repo: source.repo, assetPattern: source.assetPattern || '',
+    channel: source.channel, autoUpdate: source.autoUpdate !== false, extension,
+    passwordHash, username: req.user.username, state: 'queued', phase: 'queued',
+    progress: 0, downloaded: 0, total: 0, message: 'در صف دریافت و انتشار از GitHub قرار گرفت.',
+    createdAt: Date.now(), updatedAt: Date.now(), finishedAt: null
+  };
+  githubImportJobs.push(job); githubImportJobs = githubImportJobs.slice(-100);
+  await saveGithubImportJobs();
+  res.status(202).json(publicGithubImportJob(job));
+  setImmediate(() => runGithubImportJob(job));
+});
+app.get('/api/admin/github/import-jobs/:id', auth, managerOnly, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const job = githubImportJobs.find(item => item && item.id === req.params.id);
+  if (!job) return res.sendStatus(404);
+  res.json(publicGithubImportJob(job));
 });
 
 // دریافت مستقیم فایل از میزبان‌های HTTPS عمومی؛ بدون عبور فایل از مرورگر
@@ -1990,7 +2137,7 @@ async function saveGithubJobs() {
 }
 if (githubJobs.some(job => job && job.phase === 'failed' && String(job.message || '').includes('راه‌اندازی مجدد سرور'))) saveGithubJobs().catch(error => console.error('stale GitHub update jobs could not be saved:', error));
 function publicGithubJob(job) {
-  return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
+  return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, downloaded: job.downloaded || 0, total: job.total || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
 }
 async function runGithubUpdateJob(job) {
   if (githubJobLocks.has(job.appId)) return;
@@ -2019,7 +2166,19 @@ async function runGithubUpdateJob(job) {
     job.phase = 'downloading'; job.progress = 5; job.version = latest.version; job.assetName = asset.name; job.message = 'سرور در حال دریافت مستقیم فایل از GitHub است…'; job.updatedAt = Date.now(); await saveGithubJobs();
     tempDir = await fsp.mkdtemp(path.join(APK_DIR, '.github-job-'));
     const downloaded = path.join(tempDir, 'incoming.' + ext);
-    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK);
+    let lastProgressSave = 0, progressSave = Promise.resolve();
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK, undefined, (received, total) => {
+      const ratio = total > 0 ? Math.min(1, received / total) : 0;
+      job.phase = 'downloading'; job.progress = 5 + Math.floor(ratio * 65);
+      job.downloaded = received; job.total = total || Number(asset.size);
+      job.message = 'دریافت فایل از GitHub: ' + Math.floor(ratio * 100) + '٪';
+      job.updatedAt = Date.now();
+      if (Date.now() - lastProgressSave > 500 || received >= total) {
+        lastProgressSave = Date.now();
+        progressSave = progressSave.then(() => saveGithubJobs()).catch(error => console.error('GitHub update progress save failed:', error));
+      }
+    });
+    await progressSave;
     job.phase = 'verifying'; job.progress = 75; job.message = 'بررسی SHA-256، نوع فایل و معماری روی سرور…'; job.updatedAt = Date.now(); await saveGithubJobs();
     const actualDigest = await sha256(downloaded);
     if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
