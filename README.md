@@ -291,25 +291,25 @@ Bug reports and pull requests are welcome. When reporting an issue, include the 
 See the [LICENSE](LICENSE) file.
 
 
+
 ## AI DevOps Control Center
 
-The manager dashboard includes an AI DevOps tab for isolated project diagnostics, live progress, command output, test results, and optional AI review.
+The manager-only AI DevOps panel supports isolated diagnostics, optional AI configuration, repair proposals, source diffs, staging tests, manager approval, backups and automatic rollback on post-deploy test failure.
 
-### Optional AI API configuration
+### Optional AI setup
 
-Set these values only in the server-side `.env` file. The API key is never sent to the browser:
+Normal diagnostics and tests work without an API key. To enable AI analysis and repair, enter the API key and model identifier in the manager panel under **AI settings**, then test the connection. No AI-specific `.env` variables are required.
 
-```env
-AI_DEVOPS_API_KEY=your_api_key
-AI_DEVOPS_MODEL=your_api_model_name
-```
+The API key is encrypted with AES-256-GCM using a key derived from `SESSION_SECRET`, and stored with restrictive file permissions under `data/`. The raw key is never returned to the browser. Rotating `SESSION_SECRET` makes previously encrypted AI settings unreadable; remove and re-enter the API key after secret rotation.
 
-Restart the service after changing environment variables.
+### Repair and release workflow
 
-### Safety boundaries
+- AI repair proposals are restricted to existing frontend assets under `public/` (`.js`, `.css`, `.html`).
+- Changes are applied only in a temporary isolated staging workspace first.
+- The panel displays a before/after diff.
+- The project test suite runs in staging.
+- A manager must explicitly approve deployment.
+- Target files are backed up before replacement.
+- Post-deployment tests run; if they fail, changed files are automatically restored from the backup.
 
-- Diagnostics run in a temporary isolated workspace.
-- `.env`, user data, uploads, backups, and the live `node_modules` directory are excluded.
-- Only fixed, allowlisted diagnostic commands are executed; the dashboard does not accept arbitrary shell commands.
-- This release performs diagnosis and reporting only; it does not modify live project files.
-- Release approval remains mandatory. GitHub release/deployment integration and automated code repair are planned follow-up work.
+This milestone deliberately excludes AI edits to backend code, installer scripts, dependency manifests and user data. Frontend assets do not require a service restart. Backend deployment, systemd restart and independent post-restart health monitoring require a separate deployment adapter and watchdog milestone.
