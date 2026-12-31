@@ -70,6 +70,8 @@ curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data",d=>s+=d).
 
 code="$(status_code "$BASE/api/admin/me")"
 [ "$code" = 401 ] || { echo "Unauthenticated admin API expected 401, got $code" >&2; exit 1; }
+code="$(status_code "$BASE/api/admin/devops/status")"
+[ "$code" = 401 ] || { echo "Unauthenticated AI DevOps API expected 401, got $code" >&2; exit 1; }
 curl -fsS "$BASE/api/admin/setup-status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).setupRequired!==true)process.exit(1)})'
 code="$(status_code -H 'Content-Type: application/json' -d '{"username":"x","password":"short"}' "$BASE/api/admin/setup-manager")"
 [ "$code" = 400 ] || { echo "Invalid manager setup expected 400, got $code" >&2; exit 1; }
@@ -85,6 +87,10 @@ curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' \
   -d '{"username":"manager","password":"manager-pass-123"}' "$BASE/api/admin/login" >/dev/null
 curl -fsS -b "$COOKIE" "$BASE/api/admin/update/status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).state!=="idle")process.exit(1)})'
 curl -fsS -b "$COOKIE" "$BASE/api/admin/me" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const u=JSON.parse(s);if(u.role!=="manager")process.exit(1)})'
+curl -fsS -b "$COOKIE" "$BASE/api/admin/devops/status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=JSON.parse(s);if(d.status!=="idle"||d.releasePolicy!=="approval-required")process.exit(1)})'
+curl --max-time 1 -sN -b "$COOKIE" "$BASE/api/admin/devops/events" > "$TMP/devops.events" || [ "$?" = 28 ]
+grep -q 'event: update' "$TMP/devops.events"
+grep -q '"type":"snapshot"' "$TMP/devops.events"
 # Direct external import rejects insecure and private-network targets before any network request.
 code="$(status_code -b "$COOKIE" -H 'Content-Type: application/json' -d '{"name":"Unsafe URL","version":"1.0","extension":"apk","url":"http://example.com/app.apk"}' "$BASE/api/admin/apps/from-url")"
 [ "$code" = 400 ] || { echo "Insecure direct URL expected 400, got $code" >&2; exit 1; }
