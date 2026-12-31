@@ -819,12 +819,12 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
       swapped.push({ current, previous, replacement, installed: false, hadCurrent });
       await fsp.rename(replacement, current); swapped[swapped.length - 1].installed = true;
     }
-    await fsp.rm(oldDir, { recursive: true, force: true });
     const backupStore = path.join(ROOT, 'data', 'backups');
     await fsp.mkdir(backupStore, { recursive: true, mode: 0o700 });
     if (hadPreservedBackups) await fsp.cp(preservedBackups, backupStore, { recursive: true, force: false, errorOnExist: false });
     await fsp.rename(stagedSnapshot, path.join(backupStore, 'latest-backup.tar.gz'));
     await fsp.rm(snapshotStaging, { recursive: true, force: true });
+    await fsp.rm(oldDir, { recursive: true, force: true });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, restarting: true, message: 'بازیابی انجام شد؛ برنامه برای بارگذاری اطلاعات جدید راه‌اندازی مجدد می‌شود.' });
     if (process.env.BACKUP_TEST_MODE !== '1') setTimeout(() => process.exit(0), 900);
