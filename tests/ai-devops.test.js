@@ -190,7 +190,7 @@ test('default process runner publishes command output events while the process i
   const { PassThrough } = require('node:stream');
   const { EventEmitter } = require('node:events');
   const f = await fixture();
-  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const events = [];
   const engine = createAiDevops({
     root: f.root,
@@ -213,5 +213,12 @@ test('default process runner publishes command output events while the process i
   t.after(unsubscribe);
   engine.start();
   await waitFor(engine.getStatus, 'completed');
+  // The completed event is emitted before the final queued state-file write settles.
+  // Wait for the runner's finally block so fixture teardown cannot race that write.
+  const cleanupDeadline = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < cleanupDeadline) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(engine.isRunning(), false, 'runner persistence must finish before fixture teardown');
   assert.ok(events.some(event => event.type === 'log' && event.data.level === 'output' && /streamed test output/.test(event.data.detail)));
 });
