@@ -16,6 +16,7 @@ const { promisify } = require('util');
 const execFileAsync = promisify(execFile);
 const { extractIcon } = require('./icon-extract');
 const { createBackupAutomation } = require('./backup-automation');
+const githubAppUpdater = require('./github-app-updater');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -1405,6 +1406,69 @@ app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
   await dropSession(s); res.json({ ok: true });
 });
 
+// --- Smart App Update Engine: بررسی انتشار و جایگزینی امن فایل هر برنامه ---
+app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const appRecord = apps.find(x => x.id === req.params.id);
+  if (!appRecord) return res.sendStatus(404);
+  try {
+    if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'ابتدا مخزن GitHub این برنامه را ثبت کنید.' });
+    const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo);
+    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
+    if (comparison === null) return res.status(400).json({ error: 'نسخه فعلی برنامه معتبر نیست؛ ابتدا نسخه را در مشخصات برنامه اصلاح کنید.' });
+    res.json({
+      ok: true, appId: appRecord.id, appName: appRecord.name,
+      currentVersion: appRecord.version || '', latestVersion: latest.version,
+      updateAvailable: comparison < 0, upToDate: comparison === 0,
+      releaseName: String(latest.release.name || latest.release.tag_name || '').slice(0, 160),
+      releaseUrl: String(latest.release.html_url || ''), publishedAt: latest.release.published_at || null,
+      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id
+    });
+  } catch (error) {
+    res.status(502).json({ error: String(error.message || 'بررسی انتشار GitHub ناموفق بود.').slice(0, 240) });
+  }
+});
+app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, res) => {
+  const appRecord = apps.find(x => x.id === req.params.id);
+  if (!appRecord) return res.sendStatus(404);
+  try {
+    if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
+    const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo);
+    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
+    if (comparison === null || comparison >= 0) return res.status(409).json({ error: 'نسخه جدیدتری برای جایگزینی وجود ندارد.' });
+    const maxBytes = Number(MAX_APK) || 1024 * 1024 * 1024;
+    if (Number(asset.size) > maxBytes) return res.status(413).json({ error: 'حجم فایل انتشار از سقف مجاز سرور بیشتر است.' });
+    const response = await fetch(asset.browser_download_url, {
+      headers: { Accept: 'application/octet-stream', 'User-Agent': 'APK-Store-Smart-App-Updater' },
+      redirect: 'follow', signal: AbortSignal.timeout(120000)
+    });
+    if (!response.ok || !response.body) throw new Error('دانلود فایل انتشار ناموفق بود (HTTP ' + response.status + ').');
+    const finalUrl = new URL(response.url || asset.browser_download_url);
+    if (!(finalUrl.hostname === 'github.com' || finalUrl.hostname.endsWith('.githubusercontent.com'))) throw new Error('مسیر نهایی دانلود خارج از دامنه‌های معتبر GitHub است.');
+    const declared = Number(response.headers.get('content-length') || 0);
+    if (declared && declared !== Number(asset.size)) throw new Error('اندازه فایل دریافتی با اطلاعات انتشار GitHub مطابقت ندارد.');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Length', String(asset.size));
+    res.setHeader('Content-Disposition', 'attachment; filename="' + encodeURIComponent(asset.name) + '"');
+    let received = 0;
+    const { Transform } = require('stream');
+    const limiter = new Transform({ transform(chunk, _encoding, callback) {
+      received += chunk.length;
+      if (received > maxBytes || received > Number(asset.size)) return callback(new Error('حجم فایل دانلودی نامعتبر است.'));
+      callback(null, chunk);
+    }});
+    await pipeline(require('stream').Readable.fromWeb(response.body), limiter, res);
+    if (received !== Number(asset.size)) console.error('GitHub asset size mismatch for app', appRecord.id);
+  } catch (error) {
+    if (!res.headersSent) res.status(502).json({ error: String(error.message || 'دریافت فایل از GitHub ناموفق بود.').slice(0, 240) });
+    else res.destroy(error);
+  }
+});
+
 // --- مدیریت برنامه‌ها ---
 app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
   const a = apps.find(x => x.id === req.params.id);
@@ -1413,6 +1477,15 @@ app.put('/api/admin/apps/:id', auth, need('edit'), async (req, res) => {
   const name = clean(b.name, 80), version = clean(b.version, 30);
   if (!name) return res.status(400).json({ error: 'نام الزامی است.' });
   Object.assign(a, { name, version, desc: cleanMultiline(b.desc, 1000) });
+  if (b.githubSource === null) delete a.githubSource;
+  else if (b.githubSource !== undefined) {
+    try {
+      const repo = githubAppUpdater.parseGitHubRepo(b.githubSource.repo);
+      const assetPattern = String(b.githubSource.assetPattern || '').trim();
+      if (assetPattern.length > 100 || /[\\/]/.test(assetPattern)) return res.status(400).json({ error: 'الگوی نام فایل حداکثر ۱۰۰ نویسه و بدون مسیر باشد.' });
+      a.githubSource = { repo: 'https://github.com/' + repo.fullName, assetPattern };
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+  }
   await appsDB.save(); res.json(pub(a));
 });
 app.put('/api/admin/apps/:id/password', auth, need('password'), async (req, res) => {
