@@ -15,6 +15,8 @@ async function fixture(t, runCommand, fetch, deployWorker, deploymentStatusFile)
   await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', scripts: { test: 'node --test' } }));
   await fsp.writeFile(path.join(root, 'package-lock.json'), JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
   await fsp.writeFile(path.join(root, 'server.js'), "'use strict';\n");
+  await fsp.mkdir(path.join(root, '.github', 'workflows'), { recursive: true });
+  await fsp.writeFile(path.join(root, '.github', 'workflows', 'release.yml'), 'name: Publish Release\\non: workflow_dispatch\\n');
   await fsp.writeFile(path.join(root, 'public', 'admin.js'), 'const oldValue = true;\n');
   await fsp.writeFile(path.join(root, '.env'), 'SECRET_DO_NOT_COPY=private\n');
   const engine = createAiDevops({ root, dataDir, secret: 'test-session-secret-that-is-long-enough', runCommand, fetch, deployWorker, deploymentStatusFile });
