@@ -86,6 +86,7 @@
         top.appendChild(row);
       });
       renderOpsNotifications(data[1]);
+      return api('GET', '/api/admin/ops/scan').then(renderOpsScan);
     }).catch(function (error) { $('opsMetrics').textContent = 'دریافت وضعیت عملیات ناموفق بود: ' + error.message; });
   }
   function renderOpsNotifications(data) {
@@ -103,15 +104,68 @@
     });
   }
   $('opsRefresh').onclick = loadOpsCenter;
-  $('opsScan').onclick = function () {
+  var opsPollTimer = null, opsPollBusy = false;
+  function renderOpsScan(scan) {
+    scan = scan || {};
+    var progress = Math.max(0, Math.min(100, Number(scan.progress) || 0));
+    $('opsScanPercent').textContent = progress.toLocaleString('fa-IR') + '٪';
+    $('opsScanCount').textContent = (Number(scan.scanned) || 0).toLocaleString('fa-IR') + ' از ' + (Number(scan.total) || 0).toLocaleString('fa-IR') + ' فایل';
+    $('opsProgressFill').style.width = progress + '%';
+    $('opsProgressBar').setAttribute('aria-valuenow', String(progress));
+    $('opsScanState').textContent = scan.state === 'running' ? 'در حال اسکن' : scan.state === 'queued' ? 'در صف' : scan.state === 'completed' ? 'تکمیل شد' : scan.state === 'failed' ? 'ناموفق' : 'آماده';
+    $('opsScanLive').textContent = scan.current ? 'در حال بررسی: ' + scan.current + ' — ' + (scan.message || '') : (scan.message || 'هنوز اسکن اجرا نشده است.');
+    $('opsLiveDot').className = scan.state === 'running' || scan.state === 'queued' ? 'active' : scan.state === 'completed' ? 'done' : '';
+    var results = scan.results || [];
+    $('opsOk').textContent = results.filter(function (x) { return x.status === 'ok'; }).length.toLocaleString('fa-IR');
+    $('opsWarn').textContent = results.filter(function (x) { return x.status === 'warning'; }).length.toLocaleString('fa-IR');
+    $('opsErr').textContent = results.filter(function (x) { return x.status === 'error'; }).length.toLocaleString('fa-IR');
+    var box = $('opsScanDetails'); box.textContent = '';
+    if (!results.length) box.appendChild(opsNode('p', 'meta', 'نتیجه‌ای برای نمایش وجود ندارد.'));
+    results.forEach(function (item) {
+      var row = opsNode('div', 'ops-row');
+      var detail = opsNode('div', 'ops-result');
+      detail.appendChild(opsNode('strong', '', item.name || item.id || 'برنامه بدون نام'));
+      detail.appendChild(opsNode('small', '', item.message || ''));
+      if (item.sha256) detail.appendChild(opsNode('small', 'meta', 'SHA-256: ' + item.sha256));
+      row.appendChild(detail);
+      var label = item.status === 'ok' ? 'سالم' : item.status === 'warning' ? 'هشدار' : 'خطا';
+      row.appendChild(opsNode('span', 'ops-result-badge ' + item.status, label));
+      box.appendChild(row);
+    });
+    $('opsScan').disabled = scan.state === 'running' || scan.state === 'queued';
+    $('opsScan').textContent = $('opsScan').disabled ? 'اسکن در حال اجرا…' : scan.state === 'completed' ? 'اسکن مجدد کامل' : 'شروع اسکن کامل';
+  }
+  function pollOpsScan() {
+    if (opsPollBusy) return;
+    opsPollBusy = true;
+    api('GET', '/api/admin/ops/scan').then(function (scan) {
+      renderOpsScan(scan);
+      if (scan.state === 'running' || scan.state === 'queued') {
+        if (opsPollTimer) clearTimeout(opsPollTimer);
+        opsPollTimer = setTimeout(pollOpsScan, 900);
+      } else {
+        opsPollTimer = null;
+        if (scan.state === 'completed') loadOpsCenter();
+      }
+    }).catch(function (e) {
+      $('opsScanLive').textContent = 'دریافت وضعیت اسکن ناموفق بود: ' + e.message;
+      opsPollTimer = setTimeout(pollOpsScan, 2500);
+    }).finally(function () { opsPollBusy = false; });
+  }
+  function startOpsScan() {
     $('opsScan').disabled = true;
-    $('opsScanResult').textContent = 'اسکن فایل‌ها روی سرور در حال اجراست…';
-    api('POST', '/api/admin/ops/scan', {}).then(function (r) {
-      $('opsScanResult').textContent = 'اسکن تمام شد: ' + r.ok + ' سالم، ' + r.warning + ' هشدار، ' + r.error + ' خطا. این بررسی یکپارچگی و نوع فایل است و جایگزین آنتی‌ویروس تخصصی نیست.';
-      return loadOpsCenter();
-    }).catch(function (e) { $('opsScanResult').textContent = 'اسکن ناموفق بود: ' + e.message; })
-      .finally(function () { $('opsScan').disabled = false; });
-  };
+    $('opsScanLive').textContent = 'درخواست شروع اسکن به سرور ارسال می‌شود…';
+    api('POST', '/api/admin/ops/scan', {}).then(function (scan) {
+      renderOpsScan(scan);
+      pollOpsScan();
+    }).catch(function (e) {
+      $('opsScanLive').textContent = 'شروع اسکن ناموفق بود: ' + e.message;
+      $('opsScan').disabled = false;
+    });
+  }
+  $('opsScan').onclick = startOpsScan;
+  window.addEventListener('ops-tab-open', function () { loadOpsCenter(); pollOpsScan(); });
+
   $('opsRead').onclick = function () {
     api('POST', '/api/admin/ops/notifications/read', {}).then(loadOpsCenter).catch(function (e) { saveToast(e.message, false); });
   };
