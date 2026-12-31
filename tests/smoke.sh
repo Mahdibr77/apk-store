@@ -188,6 +188,7 @@ curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz
 tar -tzf "$TMP/apk-store-backup.tar.gz" >"$TMP/backup-list.txt"
 ! grep -qx '.env' "$TMP/backup-list.txt"
 grep -qx 'server.js' "$TMP/backup-list.txt"
+grep -qx 'external-file-downloader.js' "$TMP/backup-list.txt"
 grep -qx 'public/admin.html' "$TMP/backup-list.txt"
 grep -qx 'package.json' "$TMP/backup-list.txt"
 ! grep -q 'node_modules' "$TMP/backup-list.txt"
