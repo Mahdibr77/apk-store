@@ -113,7 +113,32 @@ function createAiDevops(options) {
   function readDeploymentStatus() {
     try { return JSON.parse(fs.readFileSync(deploymentStatusFile, 'utf8')); } catch (_) { return null; }
   }
+  function syncDeploymentState() {
+    if (!state.proposal) return;
+    const deployment = readDeploymentStatus();
+    if (!deployment || deployment.proposalId !== state.proposal.id) return;
+    state.deployment = deployment;
+    if (deployment.state === 'success') {
+      state.status = 'completed'; state.phase = 'completed'; state.progress = 100;
+      state.current = deployment.message || 'استقرار با موفقیت انجام شد.';
+      state.proposal.status = 'deployed';
+    } else if (deployment.state === 'rolled-back' || deployment.state === 'rollback-failed') {
+      state.status = deployment.state; state.phase = deployment.state; state.progress = 100;
+      state.current = deployment.message || ''; state.proposal.status = deployment.state;
+      state.error = deployment.message || '';
+    } else if (deployment.state === 'running' || deployment.state === 'queued') {
+      state.status = 'deploying'; state.phase = deployment.phase || 'deploying';
+      state.progress = Number(deployment.progress) || 0;
+      state.current = deployment.message || 'در حال استقرار و بررسی سلامت سرویس.';
+      state.proposal.status = 'deploying';
+    } else if (deployment.state === 'failed') {
+      state.status = 'failed'; state.phase = 'failed';
+      state.error = deployment.message || 'استقرار ناموفق بود.';
+      state.proposal.status = 'awaiting-approval';
+    }
+  }
   function snapshot() {
+    syncDeploymentState();
     const copy = JSON.parse(JSON.stringify({
       ...state,
       aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
@@ -124,29 +149,7 @@ function createAiDevops(options) {
       copy.proposal.edits = copy.proposal.edits.map(edit => ({
         path: edit.path, diff: edit.diff, beforeHash: edit.beforeHash, afterHash: edit.afterHash
       }));
-      const deployment = readDeploymentStatus();
-      if (deployment && deployment.proposalId === copy.proposal.id) {
-        copy.deployment = deployment;
-        if (deployment.state === 'success') {
-          copy.status = 'completed'; copy.phase = 'completed'; copy.progress = 100;
-          copy.current = deployment.message || 'استقرار با موفقیت انجام شد.';
-          copy.proposal.status = 'deployed';
-        } else if (deployment.state === 'rolled-back' || deployment.state === 'rollback-failed') {
-          copy.status = deployment.state; copy.phase = deployment.state; copy.progress = 100;
-          copy.current = deployment.message || '';
-          copy.proposal.status = deployment.state;
-          copy.error = deployment.message || '';
-        } else if (deployment.state === 'running' || deployment.state === 'queued') {
-          copy.status = 'deploying'; copy.phase = deployment.phase || 'deploying';
-          copy.progress = Number(deployment.progress) || 0;
-          copy.current = deployment.message || 'در حال استقرار و بررسی سلامت سرویس.';
-          copy.proposal.status = 'deploying';
-        } else if (deployment.state === 'failed') {
-          copy.status = 'failed'; copy.phase = 'failed';
-          copy.error = deployment.message || 'استقرار ناموفق بود.';
-          copy.proposal.status = 'awaiting-approval';
-        }
-      }
+      if (state.deployment) copy.deployment = state.deployment;
     }
     return copy;
   }
@@ -312,7 +315,8 @@ function createAiDevops(options) {
   }
   async function generateRepair(request) {
     if (running) throw new Error('ابتدا عملیات جاری را تمام کنید.');
-    if (state.proposal && state.proposal.status === 'awaiting-approval') throw new Error('ابتدا اصلاحیه منتظر تأیید را منتشر یا رد کن.');
+    syncDeploymentState();
+    if (state.proposal && ['awaiting-approval', 'deploying', 'rollback-failed'].includes(state.proposal.status)) throw new Error('ابتدا اصلاحیه منتظر تأیید یا عملیات استقرار قبلی را تعیین تکلیف کن.');
     if (!aiSettings.enabled) throw new Error('ابتدا AI را در تنظیمات پنل فعال و اتصال را آزمایش کنید.');
     const prompt = String(request && request.prompt || '').trim().slice(0, 4000);
     if (!prompt) throw new Error('شرح باگ یا درخواست اصلاح الزامی است.');
@@ -329,7 +333,7 @@ function createAiDevops(options) {
       const input = [
         'You are a senior application engineer. Propose a minimal and safe source repair.',
         'Return ONLY JSON: {"summary":"Persian summary","edits":[{"path":"server.js","content":"complete replacement file content"}]}.',
-        'Only edit existing existing runtime files from this exact allowlist: server.js, ai-devops.js, github-app-updater.js, github-app-auto-updater.js, backup-automation.js, external-file-downloader.js, icon-extract.js, public/admin.js, public/admin.html, public/admin.css. Never edit package manifests, credentials, tests, installer scripts, deployment workers or user data.',
+        'Only edit existing runtime files from this exact allowlist: server.js, ai-devops.js, github-app-updater.js, github-app-auto-updater.js, backup-automation.js, external-file-downloader.js, icon-extract.js, public/admin.js, public/admin.html, public/admin.css. Never edit package manifests, credentials, tests, installer scripts, deployment workers or user data.',
         'Do not add dependencies. If no safe fix is supported, return an empty edits array.',
         'MANAGER REQUEST:\n' + prompt,
         'SOURCE FILES:\n' + JSON.stringify(files)
@@ -379,6 +383,7 @@ function createAiDevops(options) {
   }
   async function discardRepair(proposalId) {
     if (running) throw new Error('در زمان اجرای عملیات امکان رد اصلاحیه وجود ندارد.');
+    syncDeploymentState();
     if (!state.proposal || state.proposal.id !== String(proposalId || '') || state.proposal.status !== 'awaiting-approval') throw new Error('اصلاحیه منتظر تأیید پیدا نشد.');
     state.proposal.status = 'rejected'; state.proposal.rejectedAt = Date.now();
     state.status = 'completed'; state.phase = 'rejected'; state.current = 'اصلاحیه توسط مدیر رد شد؛ هیچ فایل زنده‌ای تغییر نکرد.';
@@ -389,6 +394,7 @@ function createAiDevops(options) {
   }
   async function approveRepair(proposalId) {
     if (running) throw new Error('یک عملیات دیگر در حال اجراست.');
+    syncDeploymentState();
     const proposal = state.proposal;
     if (!proposal || proposal.id !== String(proposalId || '') || proposal.status !== 'awaiting-approval' || proposal.testsPassed !== true) throw new Error('اصلاحیه معتبر و آماده انتشار برای تأیید پیدا نشد.');
     running = true; controller = new AbortController();
