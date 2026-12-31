@@ -28,4 +28,5 @@ test('selects a unique matching release asset and refuses ambiguity', () => {
   assert.throws(() => selectReleaseAsset(assets, 'apk'), /چند فایل/);
   assert.throws(() => selectReleaseAsset(assets, 'exe'), /پیدا نشد/);
   assert.throws(() => selectReleaseAsset([{ name: 'x.apk', size: 1, browser_download_url: 'https://evil.example/x.apk' }], 'apk'));
+  assert.throws(() => selectReleaseAsset([{ name: '../escape.apk', size: 1, browser_download_url: 'https://github.com/a/b/releases/download/v1/escape.apk' }], 'apk'), /پیدا نشد/);
 });
