@@ -1058,7 +1058,7 @@ function addOpsEvent(type, title, detail, severity) {
   opsEventsDB.save().catch(e => console.error('ops event save failed', e));
 }
 
-const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR });
+const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR, secret: SECRET });
 app.get('/api/admin/devops/status', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json(aiDevops.getStatus());
