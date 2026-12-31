@@ -416,11 +416,11 @@ async function magic(file, n = 12) {
   try { const b = Buffer.alloc(n); await fh.read(b, 0, n, 0); return b; }
   finally { await fh.close().catch(() => {}); }
 }
-const isZip = b => b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
+const isZip = b => b[0] === 0x50 && b[1] === 0x4b && ((b[2] === 3 && b[3] === 4) || (b[2] === 5 && b[3] === 6) || (b[2] === 7 && b[3] === 8));
 const s4 = (b, o, str) => b.slice(o, o + str.length).toString('latin1') === str;
 const FILE_TYPES = {
   apk: { mime: 'application/vnd.android.package-archive', ok: isZip },
-  zip: { ok: isZip },
+  zip: { mime: 'application/zip', ok: isZip },
   rar: { ok: b => s4(b, 0, 'Rar!') },
   '7z': { ok: b => b[0] === 0x37 && b[1] === 0x7a && b[2] === 0xbc && b[3] === 0xaf },
   gz: { ok: b => b[0] === 0x1f && b[1] === 0x8b },
