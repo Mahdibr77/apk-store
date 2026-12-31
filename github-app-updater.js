@@ -15,7 +15,12 @@ async function inspectApkAbis(filePath) {
     if (!stat.isFile() || stat.size < 22) throw new Error('فایل APK برای بررسی معماری معتبر نیست.');
     const tailLength = Math.min(stat.size, 22 + 65535);
     const tail = Buffer.alloc(tailLength);
-    await handle.read(tail, 0, tailLength, stat.size - tailLength);
+    let tailRead = 0;
+    while (tailRead < tailLength) {
+      const part = await handle.read(tail, tailRead, tailLength - tailRead, stat.size - tailLength + tailRead);
+      if (!part.bytesRead) throw new Error('خواندن انتهای فایل APK کامل نشد.');
+      tailRead += part.bytesRead;
+    }
     let eocd = -1;
     for (let i = tail.length - 22; i >= 0; i--) {
       if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -27,7 +32,12 @@ async function inspectApkAbis(filePath) {
     if (entries === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) throw new Error('ساختار ZIP64 برای تشخیص معماری این APK پشتیبانی نمی‌شود.');
     if (centralSize > 64 * 1024 * 1024 || centralOffset + centralSize > stat.size) throw new Error('فهرست فایل‌های APK خارج از محدوده معتبر است.');
     const central = Buffer.alloc(centralSize);
-    await handle.read(central, 0, centralSize, centralOffset);
+    let centralRead = 0;
+    while (centralRead < centralSize) {
+      const part = await handle.read(central, centralRead, centralSize - centralRead, centralOffset + centralRead);
+      if (!part.bytesRead) throw new Error('خواندن فهرست APK کامل نشد.');
+      centralRead += part.bytesRead;
+    }
     const found = new Set();
     let offset = 0;
     for (let i = 0; i < entries; i++) {
@@ -60,14 +70,12 @@ function selectApkAssetForAbis(assets, targetAbis, pattern) {
     candidates = extAssets.filter(a => /(^|[._-])universal([._-]|$)/i.test(a.name));
   } else {
     const abi = abis[0];
-    candidates = extAssets.filter(a => a.name.toLowerCase().includes(abi.toLowerCase()));
+    const abiPattern = new RegExp('(^|[._-])' + abi + '([._-]|$)', 'i');
+    candidates = extAssets.filter(a => abiPattern.test(a.name));
   }
   if (!candidates.length) throw new Error('در انتشار جدید، APK متناظر با معماری ' + abis.join(', ') + ' پیدا نشد.');
   if (candidates.length > 1) throw new Error('چند APK با معماری هدف پیدا شد؛ الگوی نام فایل را دقیق‌تر وارد کنید.');
-  const asset = candidates[0];
-  if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1) throw new Error('اندازه فایل انتشار معتبر نیست.');
-  if (!/^https:\/\/github\.com\//i.test(String(asset.browser_download_url || ''))) throw new Error('لینک فایل انتشار خارج از GitHub است.');
-  return asset;
+  return selectReleaseAsset(candidates, 'apk');
 }
 
 function sameAbiSet(left, right) {
