@@ -138,3 +138,34 @@ test('failed command retains redacted stdout and stderr in a copyable diagnostic
   assert.match(report, /expected value/);
   assert.doesNotMatch(report, /sk-test-secret-123456789/);
 });
+
+
+test('default process runner publishes command output events while the process is running', async t => {
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  const events = [];
+  const engine = createAiDevops({
+    root: f.root,
+    dataDir: f.dataDir,
+    spawnCommand: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => true;
+      setImmediate(() => {
+        child.stdout.write('streamed test output\\n');
+        child.stdout.end();
+        child.stderr.end();
+        child.emit('close', 0, null);
+      });
+      return child;
+    }
+  });
+  const unsubscribe = engine.subscribe(event => events.push(event));
+  t.after(unsubscribe);
+  engine.start();
+  await waitFor(engine.getStatus, 'completed');
+  assert.ok(events.some(event => event.type === 'log' && event.data.level === 'output' && /streamed test output/.test(event.data.detail)));
+});
