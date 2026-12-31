@@ -57,7 +57,7 @@ function createAutomaticGithubUpdates(options) {
     let tempDir = null;
     try {
       const repo = github.parseGitHubRepo(app.githubSource.repo);
-      const latest = await github.getLatestRelease(repo);
+      const latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel);
       const comparison = github.compareVersions(app.version, latest.version);
       if (comparison === null) throw new Error('نسخه فعلی قابل مقایسه نیست؛ قالب نسخه باید مانند 1.2.3 باشد.');
       if (comparison >= 0) {

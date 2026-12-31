@@ -1282,7 +1282,8 @@ function cleanGithubSource(input) {
   const repo = githubAppUpdater.parseGitHubRepo(input.repo);
   const assetPattern = String(input.assetPattern || '').trim();
   if (assetPattern.length > 100 || /[\\/]/.test(assetPattern)) throw new Error('الگوی نام فایل حداکثر ۱۰۰ نویسه و بدون مسیر باشد.');
-  return { repo: 'https://github.com/' + repo.fullName, assetPattern, autoUpdate: input.autoUpdate !== false };
+  const channel = input.channel === 'beta' ? 'beta' : 'stable';
+  return { repo: 'https://github.com/' + repo.fullName, assetPattern, channel, autoUpdate: input.autoUpdate !== false };
 }
 
 // --- آپلود تکه‌ای ---
@@ -1500,7 +1501,7 @@ app.get('/api/admin/apps/:id/github/source', auth, managerOnly, (req, res) => {
   const appRecord = apps.find(x => x.id === req.params.id);
   if (!appRecord) return res.sendStatus(404);
   res.setHeader('Cache-Control', 'no-store, private');
-  res.json({ githubSource: appRecord.githubSource ? { repo: appRecord.githubSource.repo, assetPattern: appRecord.githubSource.assetPattern || '', autoUpdate: appRecord.githubSource.autoUpdate !== false } : null });
+  res.json({ githubSource: appRecord.githubSource ? { repo: appRecord.githubSource.repo, assetPattern: appRecord.githubSource.assetPattern || '', autoUpdate: appRecord.githubSource.autoUpdate !== false, channel: appRecord.githubSource.channel === 'beta' ? 'beta' : 'stable' } : null });
 });
 // --- Smart App Update Engine: بررسی انتشار و جایگزینی امن فایل هر برنامه ---
 app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) => {
@@ -1510,7 +1511,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
   try {
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'ابتدا مخزن GitHub این برنامه را ثبت کنید.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
     const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
     const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
@@ -1533,7 +1534,7 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
   try {
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
     const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
     const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);

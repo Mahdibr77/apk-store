@@ -136,18 +136,32 @@ function selectReleaseAsset(assets, extension, pattern) {
   return asset;
 }
 
-async function getLatestRelease(repo, fetchImpl) {
+async function getLatestRelease(repo, fetchImpl, channel) {
   const parsed = typeof repo === 'string' ? parseGitHubRepo(repo) : repo;
   const request = fetchImpl || fetch;
-  const response = await request('https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.name) + '/releases/latest', {
-    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'APK-Store-Smart-App-Updater' },
-    signal: AbortSignal.timeout(20000)
+  const selectedChannel = channel === 'beta' ? 'beta' : 'stable';
+  const baseUrl = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.name);
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'APK-Store-Smart-App-Updater' };
+  let releases;
+  if (selectedChannel === 'stable') {
+    const response = await request(baseUrl + '/releases/latest', { headers, signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error('دریافت آخرین انتشار پایدار GitHub ناموفق بود (HTTP ' + response.status + ').');
+    releases = [await response.json()];
+  } else {
+    const response = await request(baseUrl + '/releases?per_page=30', { headers, signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error('دریافت انتشارهای آزمایشی GitHub ناموفق بود (HTTP ' + response.status + ').');
+    releases = await response.json();
+    if (!Array.isArray(releases)) throw new Error('پاسخ انتشارهای GitHub معتبر نیست.');
+    releases = releases.filter(release => release && !release.draft);
+  }
+  const eligible = releases.filter(release => {
+    if (!release || release.draft || (selectedChannel === 'stable' ? release.prerelease : !release.prerelease)) return false;
+    return /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(release.tag_name || ''));
   });
-  if (!response.ok) throw new Error('دریافت آخرین انتشار GitHub ناموفق بود (HTTP ' + response.status + ').');
-  const release = await response.json();
-  const tag = String(release.tag_name || '');
-  if (!/^v?\d+\.\d+\.\d+$/.test(tag) || release.draft || release.prerelease) throw new Error('آخرین انتشار پایدار مخزن معتبر نیست.');
-  return { release, version: tag.replace(/^v/, '') };
+  if (!eligible.length) throw new Error(selectedChannel === 'beta' ? 'نسخه آزمایشی معتبر در GitHub پیدا نشد.' : 'انتشار پایدار معتبر در GitHub پیدا نشد.');
+  eligible.sort((a, b) => compareVersions(String(b.tag_name).replace(/^v/, ''), String(a.tag_name).replace(/^v/, '')) || new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
+  const release = eligible[0];
+  return { release, version: String(release.tag_name).replace(/^v/, '') };
 }
 
 async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl) {

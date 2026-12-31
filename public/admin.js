@@ -776,7 +776,7 @@
     creating = true; $('start').disabled = true;
     try {
       var githubRepo = $('newGithubRepo').value.trim(), githubPattern = $('newGithubPattern').value.trim();
-      var githubSource = githubRepo ? { repo: githubRepo, assetPattern: githubPattern, autoUpdate: $('newGithubAuto').checked } : null;
+      var githubSource = githubRepo ? { repo: githubRepo, assetPattern: githubPattern, channel: $('newGithubChannel').value, autoUpdate: $('newGithubAuto').checked } : null;
       var s = await api('POST', '/api/admin/uploads', { name: name, version: ver, desc: $('d').value, filename: f.name, total: f.size, password: can('password') ? $('pw').value : '', githubSource: githubSource });
       if (ic) {
         var r;
@@ -790,6 +790,7 @@
       var u = addUpload({ sid: s.id, file: f, name: name, filename: f.name, total: f.size });
       ['n', 'v', 'd', 'pw', 'apk', 'icon', 'newGithubRepo', 'newGithubPattern'].forEach(function (k) { $(k).value = ''; });
       $('newGithubAuto').checked = true;
+      $('newGithubChannel').value = 'stable';
       resume(u); loadPending();
     } catch (e) { msg(e instanceof TypeError ? 'اتصال به سرور برقرار نشد.' : e.message, false); }
     finally { creating = false; $('start').disabled = false; }
@@ -892,6 +893,7 @@
     $('edGithubRepo').value = '';
     $('edGithubPattern').value = '';
     $('edGithubAuto').checked = true;
+    $('edGithubChannel').value = 'stable';
     $('edGithubStatus').textContent = 'در حال دریافت تنظیمات منبع…';
     $('edGithubCheck').disabled = !can('upload') || !can('edit');
     $('edGithubSave').disabled = !can('edit');
@@ -905,6 +907,7 @@
       $('edGithubRepo').value = data.githubSource && data.githubSource.repo || '';
       $('edGithubPattern').value = data.githubSource && data.githubSource.assetPattern || '';
       $('edGithubAuto').checked = !data.githubSource || data.githubSource.autoUpdate !== false;
+      $('edGithubChannel').value = data.githubSource && data.githubSource.channel === 'beta' ? 'beta' : 'stable';
       $('edGithubStatus').textContent = '';
     }).catch(function (error) { $('edGithubStatus').textContent = error.message; });
     if (live) watchReplace(live); else if (can('upload')) findPend(a);
@@ -1037,9 +1040,9 @@
     try {
       var updated = await api('PUT', '/api/admin/apps/' + edApp.id, {
         name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
-        githubSource: repo ? { repo: repo, assetPattern: pattern, autoUpdate: $('edGithubAuto').checked } : null
+        githubSource: repo ? { repo: repo, assetPattern: pattern, channel: $('edGithubChannel').value, autoUpdate: $('edGithubAuto').checked } : null
       });
-      edApp.githubSource = updated.githubSource || (repo ? { repo: repo, assetPattern: pattern } : null);
+      edApp.githubSource = updated.githubSource || (repo ? { repo: repo, assetPattern: pattern, channel: $('edGithubChannel').value } : null);
       $('edGithubStatus').textContent = repo ? 'منبع GitHub ذخیره شد.' : 'منبع GitHub حذف شد.';
       saveToast('منبع GitHub ذخیره شد.', true);
       loadApps();
@@ -1056,7 +1059,7 @@
       if (!repo) throw new Error('ابتدا آدرس مخزن GitHub را وارد و ذخیره کنید.');
       await api('PUT', '/api/admin/apps/' + app.id, {
         name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
-        githubSource: { repo: repo, assetPattern: pattern, autoUpdate: $('edGithubAuto').checked }
+        githubSource: { repo: repo, assetPattern: pattern, channel: $('edGithubChannel').value, autoUpdate: $('edGithubAuto').checked }
       });
       var check = await api('GET', '/api/admin/apps/' + app.id + '/github/check');
       if (!check.updateAvailable) {
