@@ -39,8 +39,13 @@
     if (!raw || typeof raw !== 'string') return '';
     var s = raw.trim();
     if (!s) return '';
-    if (s.charAt(0) === '/' && s.charAt(1) !== '/') return s;
     try {
+      if (s.charAt(0) === '/') {
+        if (s.slice(0, 2) === '//') return '';
+        var local = new URL(s, window.location.origin);
+        if (local.origin !== window.location.origin) return '';
+        return local.pathname + local.search + local.hash;
+      }
       var u = new URL(s);
       if (u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'tg:') return u.href;
     } catch (_) {}
