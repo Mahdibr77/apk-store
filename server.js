@@ -602,7 +602,7 @@ app.post('/api/backup/receive', async (req, res) => {
     const entries = listing.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('invalid-archive');
     const roots = new Set(), seen = new Set();
-    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.startsWith('/') || entry.includes('\\\\') || entry.includes('\0')) throw new Error('unsafe-archive-path');
       const cleanEntry = entry.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
@@ -672,7 +672,7 @@ const backupLimitMb = Number(process.env.MAX_BACKUP_MB || 20480);
 const BACKUP_MAX_BYTES = Math.max(1, Number.isFinite(backupLimitMb) ? backupLimitMb : 20480) * 1024 * 1024;
 let backupRestoreInProgress = false;
 async function makeBackupArchive(archivePath) {
-  const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+  const allowed = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
   const existing = await fsp.readdir(ROOT, { withFileTypes: true });
   const roots = existing.filter(entry => allowed.has(entry.name) && entry.name !== 'node_modules').map(entry => entry.name);
   if (!roots.length) throw new Error('backup-source-empty');
@@ -746,7 +746,7 @@ app.post('/api/admin/backup/restore', auth, managerOnly, async (req, res) => {
     const entries = listed.stdout.split('\n').filter(Boolean);
     if (!entries.length || entries.length > 100000) throw new Error('bad-entry-count');
     const roots = new Set();
-    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
+    const allowedRoots = new Set(['.github', '.gitignore', 'backup-automation.js', 'data', 'docs', 'env.example', 'external-file-downloader.js', 'icon-extract.js', 'install.sh', 'ops', 'package-lock.json', 'package.json', 'public', 'README.md', 'README.fa.md', 'server.js', 'screenshots', 'tests', 'uninstall.sh', 'uploads']);
     for (const entry of entries) {
       if (entry.includes('\0') || entry.includes('\n') || entry.startsWith('/') || entry.includes('\\\\')) throw new Error('unsafe-path');
       const cleanEntry = entry.replace(/\/+$/, '');
