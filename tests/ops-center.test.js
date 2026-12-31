@@ -57,11 +57,13 @@ test('AI settings and repair lifecycle endpoints are manager-only', () => {
     "app.put('/api/admin/devops/settings', auth, managerOnly",
     "app.post('/api/admin/devops/settings/test', auth, managerOnly",
     "app.post('/api/admin/devops/repair/generate', auth, managerOnly",
-    "app.post('/api/admin/devops/repair/approve', auth, managerOnly"
+    "app.post('/api/admin/devops/repair/approve', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/discard', auth, managerOnly"
   ]) assert.ok(server.includes(route), route);
   assert.ok(admin.includes('devopsSaveSettings'));
   assert.ok(admin.includes('devopsGenerateRepair'));
   assert.ok(admin.includes('devopsApproveRepair'));
+  assert.ok(admin.includes('devopsDiscardRepair'));
   assert.ok(html.includes('devopsApiKey'));
   assert.ok(html.includes('devopsDiffFiles'));
 });
