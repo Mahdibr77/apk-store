@@ -75,6 +75,7 @@ show_plan() {
 
 choose_language() {
   [ -n "$UI" ] && return
+  if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then UI=en; return; fi
   printf '\n    %s1%s   English\n    %s2%s   Farsi  %s(Farsi ba horoof-e englisi)%s\n\n' "$C$B" "$N" "$C$B" "$N" "$D" "$N"
   local n; ask n "Language / Zaban [1-2]: "
   if [ "$n" = 2 ]; then UI=fa; else UI=en; fi
@@ -82,13 +83,19 @@ choose_language() {
 
 ask_domain() {
   if [ -z "${DOMAIN+x}" ]; then
-    echo
-    ask DOMAIN "$(t "Domain (press Enter to use the server IP): " "Domain (agar nadari Enter bezan ta ba IP-ye server bashe): ")"
+    if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then DOMAIN=""
+    else
+      echo
+      ask DOMAIN "$(t "Domain (press Enter to use the server IP): " "Domain (agar nadari Enter bezan ta ba IP-ye server bashe): ")"
+    fi
   fi
   DOMAIN="$(printf '%s' "$DOMAIN" | tr 'A-Z' 'a-z' | sed -E 's#^https?://##; s#/.*$##; s/[[:space:]]//g')"
   if [ -n "$DOMAIN" ]; then
     [[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die "$(t "Invalid domain: $DOMAIN" "Domain eshtebahe: $DOMAIN")"
-    if [ -z "${EMAIL+x}" ]; then ask EMAIL "$(t "Email for SSL notices (optional): " "Email baraye SSL (ekhtiari): ")"; fi
+    if [ -z "${EMAIL+x}" ]; then
+      if [ "${NONINTERACTIVE:-0}" = 1 ] || [ "${CI:-}" = true ]; then EMAIL=""
+      else ask EMAIL "$(t "Email for SSL notices (optional): " "Email baraye SSL (ekhtiari): ")"; fi
+    fi
   fi
 }
 
