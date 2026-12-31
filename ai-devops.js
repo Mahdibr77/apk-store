@@ -261,8 +261,8 @@ function createAiDevops(options) {
     } finally {
       await fsp.rm(workspace, { recursive: true, force: true }).catch(() => {});
       controller = null;
-      running = false;
       await persist().catch(error => console.error('AI DevOps final state save failed:', error.message));
+      running = false;
     }
   }
 
