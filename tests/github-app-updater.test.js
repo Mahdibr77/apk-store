@@ -111,6 +111,8 @@ test('inspects APK ABI folders from ZIP central directory', async () => {
       'lib/x86/libapp.so'
     ]));
     assert.deepEqual(await inspectApkAbis(file), ['arm64-v8a', 'armeabi-v7a', 'x86']);
+    await fs.promises.writeFile(file, makeZipWithEntries(['AndroidManifest.xml', 'resources.arsc']));
+    assert.deepEqual(await inspectApkAbis(file), ['universal']);
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
@@ -124,6 +126,7 @@ test('selects the exact APK architecture and excludes signature sidecars', () =>
     { name: 'v2rayNG_universal.apk', size: 30, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_universal.apk' },
     { name: 'v2rayNG_x86.apk', size: 12, browser_download_url: 'https://github.com/a/b/releases/v2rayNG_x86.apk' }
   ];
+  assert.equal(selectApkAssetForAbis(assets, ['universal']).name, 'v2rayNG_universal.apk');
   assert.equal(selectApkAssetForAbis(assets, ['arm64-v8a']).name, 'v2rayNG_arm64-v8a.apk');
   assert.equal(selectApkAssetForAbis(assets, ['armeabi-v7a']).name, 'v2rayNG_armeabi-v7a.apk');
   assert.equal(selectApkAssetForAbis(assets, ['arm64-v8a', 'armeabi-v7a', 'x86']).name, 'v2rayNG_universal.apk');
