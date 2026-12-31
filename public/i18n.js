@@ -982,6 +982,21 @@
     "بررسی نسخه‌ها اکنون": "Check releases now",
     "وضعیت و گزارش آخرین بررسی": "Latest check status and report",
     "این بخش هیچ عملیات بکاپی اجرا نمی‌کند و تنظیمات آپلود، ویرایش و جایگزینی فایل را تغییر نمی‌دهد.": "This section performs no backup operations and does not change upload, edit, or file-replacement settings.",
+    "تعداد بررسی هم‌زمان": "Concurrent checks",
+    "برای کنترل فشار شبکه و منابع سرور": "Control network and server resource usage",
+    "۱ برنامه هم‌زمان": "1 concurrent app",
+    "۲ برنامه هم‌زمان": "2 concurrent apps",
+    "۳ برنامه هم‌زمان": "3 concurrent apps",
+    "تلاش مجدد دریافت اطلاعات GitHub": "GitHub metadata retries",
+    "فقط درخواست‌های خواندنی انتشار؛ نصب تکراری انجام نمی‌شود": "Read-only release requests only; installations are never repeated",
+    "بدون تلاش مجدد": "No retries",
+    "۱ بار": "1 retry",
+    "۲ بار": "2 retries",
+    "۳ بار": "3 retries",
+    "۴ بار": "4 retries",
+    "۵ بار": "5 retries",
+    "بررسی پس از راه‌اندازی سرور": "Startup scan",
+    "۴۵ ثانیه پس از شروع سرویس، یک بررسی اولیه اجرا شود": "Run an initial check 45 seconds after the service starts",
 
   };
   var originalText = new WeakMap();
