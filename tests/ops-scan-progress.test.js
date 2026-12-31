@@ -9,14 +9,15 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'),
 const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.js'), 'utf8');
 const tabs = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin-tabs.js'), 'utf8');
 
-test('scanner accepts the actual 12-hex storage IDs and safely validates path instead of 24-hex assumption', () => {
-  assert.match(server, /filename !== path\.basename\(filename\)/);
-  assert.ok(server.includes("filename !== path.basename(filename)"));
-  assert.match(server, /path\.resolve\(APK_DIR, filename\)/);
+test('scanner accepts the actual storage IDs and safely validates paths', () => {
+  assert.ok(server.includes('filename !== path.basename(filename)'));
+  assert.ok(server.includes("filename.includes('/')"));
+  assert.ok(server.includes("filename.includes('\\\\')"));
+  assert.ok(server.includes('path.resolve(APK_DIR, filename)'));
   assert.doesNotMatch(server, /\[a-f0-9\]\{24\}\\\.\[a-z0-9\]/);
 });
 
-test('scanner verifies real file, size, type and stored SHA-256', () => {
+test('scanner verifies file, size, type and stored SHA-256', () => {
   assert.match(server, /await fsp\.lstat\(fp\)/);
   assert.match(server, /st\.isSymbolicLink\(\)/);
   assert.match(server, /await magic\(fp\)/);
@@ -24,7 +25,7 @@ test('scanner verifies real file, size, type and stored SHA-256', () => {
   assert.match(server, /storedHash !== digest/);
 });
 
-test('scan is a server-side background job with persisted progress and status endpoint', () => {
+test('scan is a persisted server-side background job with progress endpoints', () => {
   assert.match(server, /ops-scan-state\.json/);
   assert.match(server, /app\.post\('\/api\/admin\/ops\/scan', auth, managerOnly/);
   assert.match(server, /app\.get\('\/api\/admin\/ops\/scan', auth, managerOnly/);
