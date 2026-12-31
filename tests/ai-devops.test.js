@@ -91,10 +91,10 @@ test('AI DevOps can stop a running diagnostic command', async t => {
   assert.equal(engine.stop(), true);
   const status = await waitFor(engine.getStatus, 'canceled');
   assert.equal(status.phase, 'canceled');
-  assert.equal(engine.stop(), false);
   const end = Date.now() + 2000;
   while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(engine.isRunning(), false, 'runner cleanup must finish before removing its fixture');
+  assert.equal(engine.isRunning(), false, 'runner cleanup must finish before asserting stop state');
+  assert.equal(engine.stop(), false);
 });
 
 test('AI DevOps marks a persisted in-progress job as interrupted after restart', async t => {
@@ -105,4 +105,71 @@ test('AI DevOps marks a persisted in-progress job as interrupted after restart',
   const engine = createAiDevops({ root: f.root, dataDir: f.dataDir, runCommand: async () => ({ stdout: '', stderr: '' }) });
   assert.equal(engine.getStatus().status, 'interrupted');
   assert.match(engine.getStatus().error, /راه‌اندازی مجدد/);
+});
+
+
+test('failed command retains redacted stdout and stderr in a copyable diagnostic report', async t => {
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  const engine = createAiDevops({
+    root: f.root,
+    dataDir: f.dataDir,
+    runCommand: async (command, args) => {
+      if (command === 'npm' && args[0] === 'test') {
+        const error = new Error('Command failed: npm test');
+        error.code = 1;
+        error.stdout = 'TAP version 13\nnot ok 1 - sample assertion';
+        error.stderr = 'Error: expected value; API_KEY=sk-test-secret-123456789';
+        throw error;
+      }
+      return { stdout: 'ok', stderr: '' };
+    }
+  });
+  engine.start();
+  await waitFor(engine.getStatus, 'failed');
+  const end = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
+  const status = engine.getStatus();
+  assert.equal(engine.isRunning(), false, 'runner cleanup and state persistence must finish before inspecting the report');
+  assert.equal(status.lastFailure.command, 'npm test');
+  assert.equal(status.lastFailure.exitCode, 1);
+  assert.match(status.lastFailure.stdout, /not ok 1/);
+  assert.match(status.lastFailure.stderr, /expected value/);
+  assert.doesNotMatch(status.lastFailure.stderr, /sk-test-secret-123456789/);
+  const report = engine.getDiagnosticReport();
+  assert.match(report, /## Last failed command/);
+  assert.match(report, /TAP version 13/);
+  assert.match(report, /expected value/);
+  assert.doesNotMatch(report, /sk-test-secret-123456789/);
+});
+
+
+test('default process runner publishes command output events while the process is running', async t => {
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  const f = await fixture();
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  const events = [];
+  const engine = createAiDevops({
+    root: f.root,
+    dataDir: f.dataDir,
+    spawnCommand: () => {
+      const child = new EventEmitter();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => true;
+      setImmediate(() => {
+        child.stdout.write('streamed test output\\n');
+        child.stdout.end();
+        child.stderr.end();
+        child.emit('close', 0, null);
+      });
+      return child;
+    }
+  });
+  const unsubscribe = engine.subscribe(event => events.push(event));
+  t.after(unsubscribe);
+  engine.start();
+  await waitFor(engine.getStatus, 'completed');
+  assert.ok(events.some(event => event.type === 'log' && event.data.level === 'output' && /streamed test output/.test(event.data.detail)));
 });

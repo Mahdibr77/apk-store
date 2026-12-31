@@ -6,7 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const execFileAsync = promisify(execFile);
@@ -44,7 +44,8 @@ function createAiDevops(options) {
       gemini: { model: PROVIDERS.gemini.model, apiKey: '' }
     }
   };
-  const runCommand = options.runCommand || execFileAsync;
+  const runCommand = options.runCommand || null;
+  const spawnCommand = options.spawnCommand || spawn;
   const fetchAI = options.fetch || fetch;
   const events = new EventEmitter();
   let controller = null;
@@ -53,7 +54,7 @@ function createAiDevops(options) {
   let state = {
     id: null, status: 'idle', phase: 'idle', progress: 0, current: '',
     startedAt: null, finishedAt: null, updatedAt: Date.now(),
-    logs: [], checks: [], analysis: '', error: '', proposal: null
+    logs: [], checks: [], analysis: '', error: '', lastFailure: null, proposal: null
   };
 
   try {
@@ -329,7 +330,9 @@ function createAiDevops(options) {
 
   async function command(workspace, name, executable, args, timeout = 10 * 60 * 1000) {
     if (controller.signal.aborted) throw new Error('لغو عملیات توسط مدیر.');
-    log('info', 'شروع: ' + name, executable + ' ' + args.join(' '));
+    const startedAt = Date.now();
+    const commandLine = [executable].concat(args).join(' ');
+    log('info', 'شروع: ' + name, commandLine);
     const env = {
       PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
       HOME: process.env.HOME || os.homedir(),
@@ -338,24 +341,96 @@ function createAiDevops(options) {
       npm_config_audit: 'false',
       npm_config_fund: 'false'
     };
+    let stdout = '', stderr = '';
+    const append = (kind, chunk) => {
+      const value = String(chunk || '');
+      if (!value) return;
+      if (kind === 'stdout') stdout = (stdout + value).slice(-24000);
+      else stderr = (stderr + value).slice(-24000);
+      value.split(/\r?\n/).filter(Boolean).forEach(line => log('output', name, line.slice(-900)));
+    };
     try {
-      const result = await runCommand(executable, args, {
-        cwd: workspace, env, timeout, maxBuffer: 4 * 1024 * 1024,
-        signal: controller.signal, windowsHide: true
-      });
-      const output = [result.stdout, result.stderr].filter(Boolean).join('\n').trim();
-      if (output) log('output', name + ' — خروجی', output.slice(-1000));
-      state.checks.push({ name, status: 'passed', at: Date.now(), summary: 'فرمان با کد خروج صفر تمام شد.' });
-      log('success', 'موفق: ' + name);
+      if (runCommand) {
+        const result = await runCommand(executable, args, {
+          cwd: workspace, env, timeout, maxBuffer: 8 * 1024 * 1024,
+          signal: controller.signal, windowsHide: true
+        });
+        stdout = String(result.stdout || '');
+        stderr = String(result.stderr || '');
+        const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+        if (output) log('output', name + ' — خروجی', output.slice(-4000));
+      } else {
+        await new Promise((resolve, reject) => {
+          let settled = false, timedOut = false;
+          const child = spawnCommand(executable, args, {
+            cwd: workspace, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
+          });
+          const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            controller.signal.removeEventListener('abort', abort);
+            if (error) {
+              error.stdout = stdout;
+              error.stderr = stderr;
+              error.killed = timedOut;
+              reject(error);
+            } else resolve();
+          };
+          const abort = () => child.kill('SIGTERM');
+          const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, timeout);
+          controller.signal.addEventListener('abort', abort, { once: true });
+          child.stdout.on('data', chunk => append('stdout', chunk.toString('utf8')));
+          child.stderr.on('data', chunk => append('stderr', chunk.toString('utf8')));
+          child.on('error', error => finish(error));
+          child.on('close', (code, signal) => {
+            if (controller.signal.aborted) {
+              const error = new Error('عملیات متوقف شد.');
+              error.name = 'AbortError'; error.signal = signal;
+              return finish(error);
+            }
+            if (timedOut) return finish(new Error('زمان اجرای فرمان به پایان رسید.'));
+            if (code !== 0) {
+              const error = new Error('فرمان با کد خروج ' + code + (signal ? ' و سیگنال ' + signal : '') + ' پایان یافت.');
+              error.code = code; error.signal = signal;
+              return finish(error);
+            }
+            finish();
+          });
+        });
+      }
+      state.checks.push({ name, status: 'passed', at: Date.now(), durationMs: Date.now() - startedAt, summary: 'فرمان با کد خروج صفر تمام شد.' });
+      log('success', 'موفق: ' + name + ' (' + (Date.now() - startedAt) + 'ms)');
       await persist();
-      return { ok: true, output: redact(output).slice(-4000) };
+      return { ok: true, output: redact([stdout, stderr].filter(Boolean).join('\n')).slice(-8000) };
     } catch (error) {
-      const output = [error.stdout, error.stderr].filter(Boolean).join('\n').trim();
-      const message = error.killed ? 'زمان اجرای بررسی به پایان رسید.' : error.signal === 'SIGTERM' || error.name === 'AbortError' ? 'عملیات متوقف شد.' : 'فرمان ناموفق بود: ' + (error.message || 'unknown');
-      state.checks.push({ name, status: 'failed', at: Date.now(), summary: redact(message) });
-      log('error', 'ناموفق: ' + name, output.slice(-1000) || message);
+      const message = error.killed && !controller.signal.aborted ? 'زمان اجرای بررسی به پایان رسید.' :
+        error.name === 'AbortError' || controller.signal.aborted ? 'عملیات متوقف شد.' :
+        'فرمان ناموفق بود: ' + (error.message || 'unknown');
+      const failure = {
+        command: name, executable, args: args.map(x => String(x)),
+        workingDirectory: path.relative(root, workspace) || '.', exitCode: Number.isInteger(error.code) ? error.code : null,
+        signal: error.signal || null, durationMs: Date.now() - startedAt,
+        stdout: redact(stdout || error.stdout || '').slice(-12000),
+        stderr: redact(stderr || error.stderr || '').slice(-12000),
+        message: redact(message), at: Date.now()
+      };
+      state.lastFailure = failure;
+      state.checks.push({
+        name, status: 'failed', at: Date.now(), durationMs: failure.durationMs,
+        summary: redact(message), exitCode: failure.exitCode, signal: failure.signal
+      });
+      log('error', 'ناموفق: ' + name, [
+        message,
+        failure.exitCode !== null ? 'Exit code: ' + failure.exitCode : '',
+        failure.signal ? 'Signal: ' + failure.signal : '',
+        failure.stdout ? 'STDOUT:\n' + failure.stdout : '',
+        failure.stderr ? 'STDERR:\n' + failure.stderr : ''
+      ].filter(Boolean).join('\n').slice(-12000));
       await persist();
-      throw new Error(message);
+      const detailed = new Error(message);
+      detailed.failure = failure;
+      throw detailed;
     }
   }
 
@@ -594,7 +669,7 @@ function createAiDevops(options) {
     state = {
       id: crypto.randomBytes(12).toString('hex'), status: 'running', phase: 'preparing', progress: 2,
       current: 'ساخت محیط ایزوله', startedAt: Date.now(), finishedAt: null, updatedAt: Date.now(),
-      logs: [], checks: [], analysis: '', error: ''
+      logs: [], checks: [], analysis: '', error: '', lastFailure: null
     };
     publish('started', snapshot());
     log('info', 'بررسی کامل AI DevOps آغاز شد؛ فایل‌های حساس و داده‌های کاربران وارد محیط تست نمی‌شوند.');
@@ -644,8 +719,53 @@ function createAiDevops(options) {
     }
   }
 
+  function getDiagnosticReport() {
+    const current = snapshot();
+    const lines = [
+      '# APK-Store AI DevOps Diagnostic Report',
+      '',
+      '- Run ID: ' + (current.id || 'n/a'),
+      '- Status: ' + (current.status || 'n/a'),
+      '- Phase: ' + (current.phase || 'n/a'),
+      '- Progress: ' + (Number(current.progress) || 0) + '%',
+      '- Started: ' + (current.startedAt ? new Date(current.startedAt).toISOString() : 'n/a'),
+      '- Finished: ' + (current.finishedAt ? new Date(current.finishedAt).toISOString() : 'n/a'),
+      '- Current step: ' + (current.current || 'n/a'),
+      '- Error: ' + (current.error || 'none'),
+      '',
+      '## Checks'
+    ];
+    for (const check of current.checks || []) {
+      lines.push('- [' + check.status + '] ' + check.name + ': ' + (check.summary || '') +
+        (check.exitCode !== null && check.exitCode !== undefined ? ' (exit ' + check.exitCode + ')' : ''));
+    }
+    if (current.lastFailure) {
+      const failure = current.lastFailure;
+      lines.push('', '## Last failed command',
+        '- Name: ' + failure.command,
+        '- Executable: ' + failure.executable,
+        '- Arguments: ' + JSON.stringify(failure.args),
+        '- Working directory: ' + failure.workingDirectory,
+        '- Exit code: ' + failure.exitCode,
+        '- Signal: ' + failure.signal,
+        '- Duration: ' + failure.durationMs + ' ms',
+        '- Error: ' + failure.message,
+        '', '### STDOUT', '---', failure.stdout || '(empty)', '---',
+        '', '### STDERR', '---', failure.stderr || '(empty)', '---');
+    }
+    lines.push('', '## Agent logs');
+    for (const item of (current.logs || []).slice().reverse()) {
+      lines.push('- [' + new Date(item.at).toISOString() + '] [' + item.level + '] ' + item.message);
+      if (item.detail) lines.push('  ' + item.detail);
+    }
+    lines.push('', '## AI analysis', current.analysis || '(not available)',
+      '', '## Safety', 'This report excludes API keys, .env files, user data and uploaded files. It is diagnostic evidence, not proof of production safety.');
+    return lines.join('\n').slice(0, 60000);
+  }
+
   return {
     getStatus: snapshot,
+    getDiagnosticReport,
     getSettings: publicSettings,
     saveSettings,
     testConnection,
