@@ -623,6 +623,7 @@
     if ($('newDirectSection')) $('newDirectSection').hidden = me.role !== 'manager';
     if ($('edGithubSettings')) $('edGithubSettings').hidden = me.role !== 'manager';
     $('updaterPanel').hidden = me.role !== 'manager';
+    $('smartUpdatePanel').hidden = me.role !== 'manager';
     if (me.role === 'manager') loadUpdaterStatus();
     if (me.role === 'manager') loadBackupAutomation();
     if (me.role === 'manager') loadGithubAutoStatus();
