@@ -871,6 +871,9 @@
       $('smartUpdateMode').value = ['manual', 'hybrid', 'auto'].indexOf(s.mode) > -1 ? s.mode : 'hybrid';
       $('smartUpdateInterval').value = String(s.intervalMinutes || 60);
       $('smartUpdateChannel').value = s.channel === 'beta' ? 'beta' : 'stable';
+      $('smartUpdateConcurrency').value = String(s.maxConcurrent || 1);
+      $('smartUpdateRetries').value = String(s.retryLimit == null ? 2 : s.retryLimit);
+      $('smartUpdateStartupScan').checked = s.startupScan !== false;
       renderSmartUpdateStatus(data.status || {});
     }).catch(function (error) {
       $('smartUpdateMessage').textContent = 'دریافت تنظیمات ناموفق بود: ' + error.message;
@@ -885,7 +888,10 @@
       enabled: $('smartUpdateEnabled').checked,
       mode: $('smartUpdateMode').value,
       intervalMinutes: Number($('smartUpdateInterval').value),
-      channel: $('smartUpdateChannel').value
+      channel: $('smartUpdateChannel').value,
+      maxConcurrent: Number($('smartUpdateConcurrency').value),
+      retryLimit: Number($('smartUpdateRetries').value),
+      startupScan: $('smartUpdateStartupScan').checked
     }).then(function (data) {
       $('smartUpdateMessage').textContent = 'تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.';
       renderSmartUpdateStatus(data.status || {});
