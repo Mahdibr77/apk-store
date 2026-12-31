@@ -177,6 +177,8 @@ test('failed command retains redacted stdout and stderr in a copyable diagnostic
   assert.match(status.lastFailure.stderr, /expected value/);
   assert.doesNotMatch(status.lastFailure.stderr, /sk-test-secret-123456789/);
   const report = engine.getDiagnosticReport();
+  assert.match(report, /## Parsed test failures/);
+  assert.match(report, /- not ok 1 - sample assertion/);
   assert.match(report, /## Last failed command/);
   assert.match(report, /TAP version 13/);
   assert.match(report, /expected value/);
