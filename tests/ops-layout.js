@@ -49,6 +49,10 @@
       frame.width = String(width);
       const root = doc.documentElement;
       const label = language + ' ' + width;
+      // In RTL Chrome reserves the scrollbar on the left. Measure within the
+      // zero-margin body's content edges, independently of the scrollbar side.
+      const bounds = doc.body.getBoundingClientRect();
+      check(Math.abs(bounds.width - root.clientWidth) <= 1, label + ' body width');
       check(root.scrollWidth <= root.clientWidth + 1, label + ' document overflow ' + root.scrollWidth + '/' + root.clientWidth);
       check(hash.clientWidth > 0 && hash.scrollWidth <= hash.clientWidth + 1, label + ' hash overflow');
       check(get('.adm-mobile select').value === 'ops', label + ' selected section');
@@ -56,8 +60,8 @@
       for (const node of doc.querySelectorAll('.adm-nav, .admin-top, #opsPanel, #opsPanel *')) {
         if (!node.clientWidth) continue;
         const rect = node.getBoundingClientRect();
-        check(node.scrollWidth <= node.clientWidth + 1 && rect.left >= -1 && rect.right <= root.clientWidth + 1,
-          label + ' overflow in ' + (node.id || node.className || node.tagName) + ' ' + node.scrollWidth + '/' + node.clientWidth);
+        check(node.scrollWidth <= node.clientWidth + 1 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+          label + ' overflow in ' + (node.id || node.className || node.tagName) + ' ' + node.scrollWidth + '/' + node.clientWidth + ' at ' + [rect.left, rect.right] + ' in ' + [bounds.left, bounds.right]);
       }
     }
   }
