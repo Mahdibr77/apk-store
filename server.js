@@ -1429,6 +1429,11 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
   if (ft.ok && !ft.ok(await magic(downloadedPath))) throw new Error('محتوای فایل با پسوند برنامه مطابقت ندارد.');
   const hash = await sha256(downloadedPath);
   if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || '')) || hash !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل پیش از نصب ناموفق بود.');
+  if (ext === 'apk') {
+    const currentAbis = await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, current.file));
+    const incomingAbis = await githubAppUpdater.inspectApkAbis(downloadedPath);
+    if (!githubAppUpdater.sameAbiSet(currentAbis, incomingAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد؛ جایگزینی لغو شد.');
+  }
   const oldFile = current.file, oldIcon = current.icon;
   if (!oldFile) throw new Error('فایل فعلی برای تهیه نسخه پشتیبان پیدا نشد.');
   const oldPath = path.join(APK_DIR, oldFile);
@@ -1471,6 +1476,7 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset) {
 
 const githubAutoUpdater = createAutomaticGithubUpdates({
   apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub,
+  getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
   onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
@@ -1505,7 +1511,8 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'ابتدا مخزن GitHub این برنامه را ثبت کنید.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
     const latest = await githubAppUpdater.getLatestRelease(repoInfo);
-    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
+    const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
     if (comparison === null) return res.status(400).json({ error: 'نسخه فعلی برنامه معتبر نیست؛ ابتدا نسخه را در مشخصات برنامه اصلاح کنید.' });
     res.json({
@@ -1514,7 +1521,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
       updateAvailable: comparison < 0, upToDate: comparison === 0,
       releaseName: String(latest.release.name || latest.release.tag_name || '').slice(0, 160),
       releaseUrl: String(latest.release.html_url || ''), publishedAt: latest.release.published_at || null,
-      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id, assetDigest: String(asset.digest || '')
+      assetName: asset.name, assetSize: Number(asset.size), assetId: asset.id, assetDigest: String(asset.digest || ''), architectures: targetAbis
     });
   } catch (error) {
     res.status(502).json({ error: String(error.message || 'بررسی انتشار GitHub ناموفق بود.').slice(0, 240) });
@@ -1527,7 +1534,8 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
     const latest = await githubAppUpdater.getLatestRelease(repoInfo);
-    const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
+    const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
+    const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
     if (comparison === null || comparison >= 0) return res.status(409).json({ error: 'نسخه جدیدتری برای جایگزینی وجود ندارد.' });
     const maxBytes = Number(MAX_APK) || 1024 * 1024 * 1024;
