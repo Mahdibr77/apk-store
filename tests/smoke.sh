@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/dev/null || true' ERR
 
-cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/github-app-auto-updater.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
+cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/github-app-auto-updater.js" "$ROOT/external-file-downloader.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
 mkdir -p "$TMP/data" "$TMP/uploads"
 # A persisted report exercises the exact rendered content that can widen a phone screen.
@@ -85,6 +85,12 @@ curl -fsS -c "$COOKIE" -H 'Content-Type: application/json' \
   -d '{"username":"manager","password":"manager-pass-123"}' "$BASE/api/admin/login" >/dev/null
 curl -fsS -b "$COOKIE" "$BASE/api/admin/update/status" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{if(JSON.parse(s).state!=="idle")process.exit(1)})'
 curl -fsS -b "$COOKIE" "$BASE/api/admin/me" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const u=JSON.parse(s);if(u.role!=="manager")process.exit(1)})'
+# Direct external import rejects insecure and private-network targets before any network request.
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/json' -d '{"name":"Unsafe URL","version":"1.0","extension":"apk","url":"http://example.com/app.apk"}' "$BASE/api/admin/apps/from-url")"
+[ "$code" = 400 ] || { echo "Insecure direct URL expected 400, got $code" >&2; exit 1; }
+code="$(status_code -b "$COOKIE" -H 'Content-Type: application/json' -d '{"name":"Unsafe URL","version":"1.0","extension":"apk","url":"https://127.0.0.1/app.apk"}' "$BASE/api/admin/apps/from-url")"
+[ "$code" = 400 ] || { echo "Private direct URL expected 400, got $code" >&2; exit 1; }
+
 
 curl -fsS -b "$COOKIE" -X PUT -H 'Content-Type: application/json' \
   -d '{"siteName":"CI Smoke Test","panelTemplate":"material","panelStyle":{"primary":"#ff7800","secondary":"#16a085"}}' "$BASE/api/admin/settings" >/dev/null
