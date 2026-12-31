@@ -30,6 +30,7 @@ function createAiDevops(options) {
   const events = new EventEmitter();
   let controller = null;
   let running = false;
+  let persistQueue = Promise.resolve();
   let state = {
     id: null, status: 'idle', phase: 'idle', progress: 0, current: '',
     startedAt: null, finishedAt: null, updatedAt: Date.now(),
@@ -57,11 +58,15 @@ function createAiDevops(options) {
     }));
   }
 
-  async function persist() {
-    await fsp.mkdir(dataDir, { recursive: true, mode: 0o700 });
-    const temp = stateFile + '.tmp-' + process.pid;
-    await fsp.writeFile(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
-    await fsp.rename(temp, stateFile);
+  function persist() {
+    const write = persistQueue.catch(() => {}).then(async () => {
+      await fsp.mkdir(dataDir, { recursive: true, mode: 0o700 });
+      const temp = stateFile + '.tmp-' + process.pid;
+      await fsp.writeFile(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
+      await fsp.rename(temp, stateFile);
+    });
+    persistQueue = write.catch(error => { console.error('AI DevOps state save failed:', error.message); });
+    return write;
   }
 
   function publish(type, data) {
