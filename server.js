@@ -1674,14 +1674,17 @@ async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, 
     if (!githubAppUpdater.sameAbiSet(currentAbis, incomingAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد؛ جایگزینی لغو شد.');
   }
   const oldFile = current.file, oldIcon = current.icon;
-  if (!oldFile) throw new Error('فایل فعلی برای تهیه نسخه پشتیبان پیدا نشد.');
+  if (!oldFile) throw new Error('فایل فعلی برای جایگزینی پیدا نشد.');
   const oldPath = path.join(APK_DIR, oldFile);
   await fsp.access(oldPath);
-  await fsp.mkdir(APP_UPDATE_BACKUP_DIR, { recursive: true, mode: 0o700 });
-  const backupName = current.id + '-' + Date.now() + '-' + oldFile;
-  const backupPath = path.join(APP_UPDATE_BACKUP_DIR, backupName);
-  await fsp.copyFile(oldPath, backupPath, fs.constants.COPYFILE_EXCL);
-  await fsp.chmod(backupPath, 0o600);
+  const skipBackup = metadata.skipBackup === true;
+  if (!skipBackup) {
+    await fsp.mkdir(APP_UPDATE_BACKUP_DIR, { recursive: true, mode: 0o700 });
+    const backupName = current.id + '-' + Date.now() + '-' + oldFile;
+    const backupPath = path.join(APP_UPDATE_BACKUP_DIR, backupName);
+    await fsp.copyFile(oldPath, backupPath, fs.constants.COPYFILE_EXCL);
+    await fsp.chmod(backupPath, 0o600);
+  }
   const newId = rid(), newFile = newId + '.' + ext, newPath = path.join(APK_DIR, newFile);
   let newIcon = null, newIconBg = null;
   const before = Object.assign({}, current);
@@ -1708,9 +1711,11 @@ async function replaceAppFromGithubUnlocked(appRecord, downloadedPath, version, 
   }
   await rm(oldPath);
   if (newIcon && oldIcon && oldIcon !== newIcon) await rm(path.join(ICON_DIR, oldIcon));
-  const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
-  await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
-  console.log('GitHub app updated:', current.name, before.version, '->', version, 'backup:', backupName);
+  if (!skipBackup) {
+    const backups = (await fsp.readdir(APP_UPDATE_BACKUP_DIR)).filter(name => name.startsWith(current.id + '-')).sort().reverse();
+    await Promise.all(backups.slice(5).map(name => rm(path.join(APP_UPDATE_BACKUP_DIR, name))));
+  }
+  console.log('GitHub app updated:', current.name, before.version, '->', version, skipBackup ? '(no backup)' : '(backup retained)');
 }
 async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, metadata = {}) {
   const id = appRecord && appRecord.id;
@@ -1740,7 +1745,7 @@ function normalizeSmartUpdateSettings(input) {
 }
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
 const githubAutoUpdater = createAutomaticGithubUpdates({
-  apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub, smartSettings: smartUpdateSettings,
+  apps, maxBytes: MAX_APK, replaceApp: (appRecord, downloadedPath, version, asset) => replaceAppFromGithub(appRecord, downloadedPath, version, asset, { skipBackup: true }), smartSettings: smartUpdateSettings,
   getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
