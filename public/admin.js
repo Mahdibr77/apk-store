@@ -322,6 +322,7 @@
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';
     if ($('newGithubSettings')) $('newGithubSettings').hidden = me.role !== 'manager';
+    if ($('newDirectSection')) $('newDirectSection').hidden = me.role !== 'manager';
     if ($('edGithubSettings')) $('edGithubSettings').hidden = me.role !== 'manager';
     $('updaterPanel').hidden = me.role !== 'manager';
     if (me.role === 'manager') loadUpdaterStatus();
@@ -1114,7 +1115,7 @@
   $('newDirectPublish').onclick = async function () {
     if (creatingRemoteApp) return;
     var name = $('n').value.trim(), url = $('newDirectUrl').value.trim();
-    var version = $('v').value.trim(), extension = $('newGithubExt').value.trim().replace(/^\./, '').toLowerCase();
+    var version = $('v').value.trim(), extension = $('newDirectExt').value.trim().replace(/^\./, '').toLowerCase();
     if (!name) return msg('نام برنامه را وارد کنید.', false);
     if (!version) return msg('نسخه برنامه را وارد کنید.', false);
     if (!extension) return msg('پسوند فایل را وارد کنید.', false);
@@ -1128,7 +1129,7 @@
       });
       $('newDirectStatus').className = 'msg ok';
       $('newDirectStatus').textContent = 'برنامه «' + result.name + '» با نسخه ' + result.version + ' دریافت و منتشر شد.';
-      ['n', 'v', 'd', 'pw', 'newDirectUrl', 'newDirectSha256', 'newGithubExt'].forEach(function (id) { $(id).value = ''; });
+      ['n', 'v', 'd', 'pw', 'newDirectUrl', 'newDirectExt', 'newDirectSha256'].forEach(function (id) { $(id).value = ''; });
       await loadApps();
     } catch (error) {
       $('newDirectStatus').className = 'msg err'; $('newDirectStatus').textContent = error.message || 'دریافت از لینک مستقیم ناموفق بود.';
