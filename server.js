@@ -1085,7 +1085,7 @@ app.get('/api/admin/devops/events', auth, managerOnly, (req, res) => {
   send({ type: 'snapshot', at: Date.now(), data: aiDevops.getStatus() });
   const unsubscribe = aiDevops.subscribe(send);
   const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
-  req.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+  res.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
 });
 app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
   let disk = null;
