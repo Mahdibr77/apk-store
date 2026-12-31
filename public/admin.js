@@ -834,26 +834,32 @@
   function smartUpdateActive() {
     return !!me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'smart';
   }
+  function smartUpdateText(fa, en) { return document.documentElement.lang === 'en' ? en : fa; }
   function renderSmartUpdateStatus(status) {
     var box = $('smartUpdateSummary');
     if (!box) return;
-    var state = status.running ? 'در حال بررسی' : status.enabled ? 'فعال' : 'متوقف';
-    box.textContent = 'وضعیت موتور: ' + state + ' · حالت: ' + (status.mode || 'hybrid') +
-      ' · بررسی‌شده: ' + nf.format(status.checked || 0) +
-      ' · نسخه جدید: ' + nf.format((status.apps || []).filter(function (x) { return x.state === 'update-available'; }).length) +
-      ' · نصب موفق: ' + nf.format(status.updated || 0) +
-      ' · خطا: ' + nf.format(status.failed || 0) +
-      (status.nextRunAt ? ' · بررسی بعدی: ' + new Date(status.nextRunAt).toLocaleString() : '');
+    var state = status.running ? smartUpdateText('در حال بررسی', 'Scanning') : status.enabled ? smartUpdateText('فعال', 'Enabled') : smartUpdateText('متوقف', 'Paused');
+    var mode = status.mode === 'auto' ? 'Automatic' : status.mode === 'manual' ? 'Manual' : 'Hybrid';
+    if (document.documentElement.lang !== 'en') mode = status.mode === 'auto' ? 'خودکار' : status.mode === 'manual' ? 'دستی' : 'نیمه‌خودکار';
+    var locale = document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR';
+    var number = function (value) { return new Intl.NumberFormat(locale).format(Number(value) || 0); };
+    box.textContent = smartUpdateText('وضعیت موتور: ', 'Engine: ') + state +
+      smartUpdateText(' · حالت: ', ' · Mode: ') + mode +
+      smartUpdateText(' · بررسی‌شده: ', ' · Checked: ') + number(status.checked) +
+      smartUpdateText(' · نسخه جدید: ', ' · Updates found: ') + number((status.apps || []).filter(function (x) { return x.state === 'update-available'; }).length) +
+      smartUpdateText(' · نصب موفق: ', ' · Installed: ') + number(status.updated) +
+      smartUpdateText(' · خطا: ', ' · Errors: ') + number(status.failed) +
+      (status.nextRunAt ? smartUpdateText(' · بررسی بعدی: ', ' · Next check: ') + new Date(status.nextRunAt).toLocaleString(locale) : '');
     box.dataset.state = status.failed ? 'warning' : status.running ? 'running' : status.enabled ? 'success' : 'idle';
     var results = $('smartUpdateResults');
     results.replaceChildren();
     var items = Array.isArray(status.apps) ? status.apps : [];
     if (!items.length) {
-      results.appendChild(opsNode('p', 'meta', status.lastFinishedAt ? 'در آخرین بررسی برنامه‌ای برای نمایش وجود نداشت.' : 'هنوز بررسی‌ای اجرا نشده است.'));
+      results.appendChild(opsNode('p', 'meta', status.lastFinishedAt ? smartUpdateText('در آخرین بررسی برنامه‌ای برای نمایش وجود نداشت.', 'No app results in the last scan.') : smartUpdateText('هنوز بررسی‌ای اجرا نشده است.', 'No scan has been run yet.')));
     }
     items.slice().reverse().forEach(function (item) {
       var row = opsNode('article', 'ops-row');
-      var stateText = item.state === 'updated' ? 'به‌روزرسانی شد' : item.state === 'update-available' ? 'نسخه جدید موجود است' : item.state === 'up-to-date' ? 'به‌روز است' : item.state === 'failed' ? 'خطا' : 'رد شد';
+      var stateText = item.state === 'updated' ? smartUpdateText('به‌روزرسانی شد', 'Updated') : item.state === 'update-available' ? smartUpdateText('نسخه جدید موجود است', 'Update available') : item.state === 'up-to-date' ? smartUpdateText('به‌روز است', 'Up to date') : item.state === 'failed' ? smartUpdateText('خطا', 'Failed') : smartUpdateText('رد شد', 'Skipped');
       var title = opsNode('strong', '', (item.name || item.appId || 'برنامه') + ' · ' + stateText);
       var detail = item.message || (item.currentVersion && item.latestVersion ? item.currentVersion + ' ← ' + item.latestVersion : '');
       row.append(title, opsNode('p', 'meta', detail));
@@ -893,7 +899,7 @@
       retryLimit: Number($('smartUpdateRetries').value),
       startupScan: $('smartUpdateStartupScan').checked
     }).then(function (data) {
-      $('smartUpdateMessage').textContent = 'تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.';
+      $('smartUpdateMessage').textContent = smartUpdateText('تنظیمات با موفقیت ذخیره و روی موتور اعمال شد.', 'Settings saved and applied successfully.');
       renderSmartUpdateStatus(data.status || {});
       saveToast('تنظیمات به‌روزرسانی هوشمند ذخیره شد.', true);
     }).catch(function (error) {
@@ -929,6 +935,7 @@
     clearTimeout(smartUpdatePollTimer);
     pollSmartUpdateStatus();
   });
+  document.addEventListener('apk-store:languagechange', function () { if (smartUpdateActive()) pollSmartUpdateStatus(); });
   window.addEventListener('smart-update-tab-close', function () {
     clearTimeout(smartUpdatePollTimer);
     smartUpdatePollTimer = null;
