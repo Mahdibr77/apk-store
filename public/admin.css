@@ -483,3 +483,63 @@
  .smart-update-section-label>span:last-child{font-size:8px}
 }
 @media(prefers-reduced-motion:reduce){.smart-update-setting,.smart-setting-toggle input[type="checkbox"],.smart-setting-toggle input[type="checkbox"]:after{transition:none}}
+
+
+/* GitHub upload / replacement — unified live workflow */
+.github-app-update,.remote-import-box{
+  min-width:0;margin-block:14px;padding:clamp(14px,2.5vw,20px);
+  border:1px solid color-mix(in srgb,var(--primary) 22%,var(--line));
+  border-radius:18px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--surface) 96%,var(--primary) 4%),color-mix(in srgb,var(--surface) 88%,var(--primary) 12%));
+  box-shadow:0 8px 24px rgba(28,36,68,.045);
+}
+.github-app-update>h3,.remote-import-box>h4{display:flex;align-items:center;gap:9px;margin:0 0 10px;color:var(--text);font-size:15px;font-weight:850}
+.github-app-update>h3:before{content:"↗";display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--primary) 15%,var(--surface));color:var(--primary);font-size:19px}
+.github-app-update>p{line-height:1.85}
+.github-app-update label,.remote-import-box label{display:block;margin:12px 0 6px;font-size:12px;font-weight:750;color:var(--text)}
+.github-app-update input:not([type=checkbox]),.github-app-update select,.remote-import-box input{width:100%;max-width:100%;min-width:0;min-height:44px;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px}
+.github-app-update small,.remote-import-box small{display:block;margin-top:7px;color:var(--muted);font-size:11px;line-height:1.8;overflow-wrap:anywhere}
+.github-app-update .check-row{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.github-app-update .acts{display:flex;gap:9px;flex-wrap:wrap}
+.github-app-update .acts .btn{flex:1 1 150px;min-height:42px;border-radius:11px}
+.github-live-progress{
+  --glp:var(--primary);display:grid;gap:11px;min-width:0;margin:13px 0;padding:15px;
+  border:1px solid color-mix(in srgb,var(--primary) 26%,var(--line));border-radius:16px;
+  background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--surface) 88%,var(--primary) 12%));
+  box-shadow:0 8px 22px rgba(26,35,67,.055);
+}
+.github-live-progress[hidden]{display:none}
+.github-live-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.github-live-head strong{font-size:13px;color:var(--text)}
+.github-live-percent{font-size:14px;font-weight:900;color:var(--primary);font-variant-numeric:tabular-nums}
+.github-live-track{height:10px;border-radius:99px;overflow:hidden;background:var(--line)}
+.github-live-track i{display:block;width:0;height:100%;border-radius:inherit;background:linear-gradient(90deg,#6558dd,#23a9a0);transition:width .35s ease}
+.github-live-message{margin:0;color:var(--text);font-size:12px;font-weight:750;line-height:1.8;overflow-wrap:anywhere}
+.github-live-meta{min-height:16px;color:var(--muted);font-size:10px;line-height:1.7;overflow-wrap:anywhere;direction:rtl}
+.github-live-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:2px 0 0;padding:0;list-style:none}
+.github-live-steps li{position:relative;min-width:0;padding:24px 7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted);font-size:9px;line-height:1.55;text-align:center;overflow-wrap:anywhere}
+.github-live-steps li:before{content:"";position:absolute;top:8px;inset-inline-start:calc(50% - 5px);width:10px;height:10px;border:2px solid var(--muted);border-radius:50%;background:var(--surface)}
+.github-live-steps li.is-done{border-color:color-mix(in srgb,#159b72 38%,var(--line));color:color-mix(in srgb,#159b72 78%,var(--text))}
+.github-live-steps li.is-done:before{border-color:#159b72;background:#159b72;box-shadow:inset 0 0 0 2px var(--surface)}
+.github-live-steps li.is-current{border-color:var(--primary);background:color-mix(in srgb,var(--primary) 9%,var(--surface));color:var(--text);font-weight:800}
+.github-live-steps li.is-current:before{border-color:var(--primary);background:var(--primary);box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 16%,transparent)}
+.github-live-steps li.is-error{border-color:#d34f58;color:#c33d49}
+.github-live-steps li.is-error:before{border-color:#d34f58;background:#d34f58}
+.github-live-progress.is-complete{border-color:color-mix(in srgb,#159b72 45%,var(--line))}
+.github-live-progress.is-failed{border-color:color-mix(in srgb,#d34f58 50%,var(--line))}
+.github-live-progress.is-failed .github-live-track i{background:#d34f58}
+#newGithubPublishStatus,#edGithubStatus{overflow-wrap:anywhere;line-height:1.8}
+#ed .ed-body{max-width:100%;min-width:0}
+#ed .ed-body>*{max-width:100%;box-sizing:border-box}
+#ed .ed-body input,#ed .ed-body select,#ed .ed-body textarea{max-width:100%;min-width:0;box-sizing:border-box}
+#ed .replace-box{min-width:0;overflow:hidden}
+#queue .upload-item,#queue .q-item{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .github-live-progress{padding:12px;border-radius:14px}
+ .github-live-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .github-live-steps li:last-child{grid-column:1/-1}
+ .github-app-update,.remote-import-box{padding:13px;border-radius:14px}
+ .github-app-update .acts .btn{flex:1 1 100%;width:100%}
+ #ed .ed-body{padding:14px}
+}
+@media(prefers-reduced-motion:reduce){.github-live-track i{transition:none}}
