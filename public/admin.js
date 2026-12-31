@@ -1485,7 +1485,49 @@
     finally { creating = false; $('start').disabled = false; }
   };
 
-  // انتشار برنامه جدید مستقیماً از GitHub؛ بدون انتخاب یا انتقال فایل از دستگاه
+  function renderGithubJobProgress(panelId, state) {
+    var panel = $(panelId);
+    if (!panel || !state) return;
+    panel.hidden = false;
+    panel.classList.toggle('is-failed', state.state === 'failed');
+    panel.classList.toggle('is-complete', state.state === 'completed');
+    var pct = Math.max(0, Math.min(100, Number(state.progress) || 0));
+    panel.querySelector('.github-live-percent').textContent = nf.format(pct) + '٪';
+    panel.querySelector('.github-live-track i').style.width = pct + '%';
+    panel.querySelector('.github-live-message').textContent = state.message || 'در حال پردازش…';
+    var meta = [];
+    if (state.assetName) meta.push(state.assetName);
+    if (state.total > 0) meta.push(fmt(state.downloaded || 0) + ' از ' + fmt(state.total));
+    if (state.version) meta.push('نسخه ' + state.version);
+    panel.querySelector('.github-live-meta').textContent = meta.join(' · ');
+    var order = ['checking', 'downloading', 'verifying', 'installing', 'publishing', 'complete'];
+    var active = order.indexOf(state.phase);
+    panel.querySelectorAll('.github-live-steps li').forEach(function (item) {
+      var index = order.indexOf(item.getAttribute('data-phase'));
+      item.classList.toggle('is-done', state.state === 'completed' || (active >= 0 && index >= 0 && index < active));
+      item.classList.toggle('is-current', state.state === 'running' && item.getAttribute('data-phase') === state.phase);
+      item.classList.toggle('is-error', state.state === 'failed' && item.getAttribute('data-phase') === state.phase);
+    });
+  }
+  async function waitForGithubJob(endpoint, jobId, panelId) {
+    var state, failures = 0;
+    while (true) {
+      try {
+        state = await api('GET', endpoint + '/' + encodeURIComponent(jobId));
+        failures = 0;
+        renderGithubJobProgress(panelId, state);
+        if (state.state === 'completed' || state.state === 'failed') return state;
+      } catch (error) {
+        failures++;
+        if (failures >= 8) throw error;
+        var panel = $(panelId);
+        if (panel) panel.querySelector('.github-live-message').textContent = 'ارتباط موقتاً قطع شد؛ تلاش مجدد برای دریافت وضعیت…';
+      }
+      await new Promise(function (resolve) { setTimeout(resolve, 800); });
+    }
+  }
+
+  // Publish a new app from GitHub with durable server-side live progress.
   var creatingGithubApp = false;
   $('newGithubPublish').onclick = async function () {
     if (creatingGithubApp) return;
@@ -1500,13 +1542,17 @@
     var button = $('newGithubPublish');
     button.disabled = true;
     $('newGithubPublishStatus').className = 'msg';
-    $('newGithubPublishStatus').textContent = 'درخواست ثبت شد؛ سرور در حال دریافت آخرین انتشار و بررسی فایل است…';
+    $('newGithubPublishStatus').textContent = 'درخواست ثبت شد؛ عملیات روی سرور آغاز می‌شود…';
+    $('newGithubProgress').hidden = false;
+    renderGithubJobProgress('newGithubProgress', { state: 'queued', phase: 'queued', progress: 0, message: 'در انتظار شروع عملیات روی سرور…' });
     try {
-      var result = await api('POST', '/api/admin/apps/from-github', {
+      var job = await api('POST', '/api/admin/apps/from-github/jobs', {
         name: name, desc: $('d').value, repo: repo, assetPattern: pattern,
         extension: extension, channel: $('newGithubChannel').value,
         autoUpdate: $('newGithubAuto').checked, password: can('password') ? $('pw').value : ''
       });
+      var result = await waitForGithubJob('/api/admin/github/import-jobs', job.id, 'newGithubProgress');
+      if (result.state === 'failed') throw new Error(result.message || 'دریافت و انتشار از GitHub ناموفق بود.');
       $('newGithubPublishStatus').className = 'msg ok';
       $('newGithubPublishStatus').textContent = 'برنامه «' + result.name + '» با نسخه ' + result.version + ' از GitHub دریافت و منتشر شد.';
       ['n', 'v', 'd', 'pw', 'newGithubRepo', 'newGithubPattern', 'newGithubExt'].forEach(function (id) { $(id).value = ''; });
@@ -1843,14 +1889,10 @@
       $('edGithubStatus').textContent = 'نسخه ' + check.latestVersion + ' موجود است: ' + check.assetName + ' (' + fmt(check.assetSize) + ').' + (check.architectures && check.architectures.length ? ' معماری تشخیص‌داده‌شده: ' + check.architectures.join(', ') : '');
       if (!confirm('نسخه ' + check.latestVersion + ' برای «' + app.name + '» دریافت و جایگزین شود؟ فایل فعلی تا تکمیل و اعتبارسنجی فایل جدید در دسترس می‌ماند.')) return;
       $('edGithubStatus').textContent = 'درخواست به‌روزرسانی به سرور ارسال شد؛ انتقال فایل به اینترنت مرورگر وابسته نیست…';
+      $('edGithubProgress').hidden = false;
+      renderGithubJobProgress('edGithubProgress', { state: 'queued', phase: 'queued', progress: 0, message: 'در انتظار شروع دریافت و جایگزینی روی سرور…' });
       var job = await api('POST', '/api/admin/apps/' + app.id + '/github/update-jobs', {});
-      var terminal = false;
-      while (!terminal) {
-        await new Promise(function (resolve) { setTimeout(resolve, 1500); });
-        var state = await api('GET', '/api/admin/github/update-jobs/' + job.id);
-        $('edGithubStatus').textContent = (state.message || 'در حال پردازش روی سرور…') + (state.progress ? ' (' + state.progress + '٪)' : '');
-        terminal = state.state === 'completed' || state.state === 'failed';
-      }
+      var state = await waitForGithubJob('/api/admin/github/update-jobs', job.id, 'edGithubProgress');
       if (state.state === 'failed') throw new Error(state.message || 'به‌روزرسانی روی سرور ناموفق بود.');
       $('edVer').value = state.version || check.latestVersion;
       $('edGithubStatus').textContent = state.message || 'به‌روزرسانی روی سرور کامل شد.';
