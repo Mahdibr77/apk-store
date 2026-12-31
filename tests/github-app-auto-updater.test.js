@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const fs = require('fs/promises');
 const path = require('path');
+const os = require('os');
 const { createAutomaticGithubUpdates } = require('../github-app-auto-updater');
 
 test('scheduled scanner updates only configured apps with a newer stable release', async () => {
