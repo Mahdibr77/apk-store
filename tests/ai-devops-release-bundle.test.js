@@ -14,7 +14,7 @@ test('npm test uses Node test discovery and does not depend on shell wildcard ex
 });
 
 test('release ZIP includes the tests directory needed by the on-server DevOps agent', () => {
-  assert.match(workflow, /README\\.fa\\.md public docs ops tests "\\$STAGE\\/"/);
+  assert.ok(workflow.includes('README.fa.md public docs ops tests "$STAGE/"'));
   assert.match(workflow, /npm test/);
 });
 
