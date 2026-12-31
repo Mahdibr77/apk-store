@@ -2166,7 +2166,19 @@ async function runGithubUpdateJob(job) {
     job.phase = 'downloading'; job.progress = 5; job.version = latest.version; job.assetName = asset.name; job.message = 'سرور در حال دریافت مستقیم فایل از GitHub است…'; job.updatedAt = Date.now(); await saveGithubJobs();
     tempDir = await fsp.mkdtemp(path.join(APK_DIR, '.github-job-'));
     const downloaded = path.join(tempDir, 'incoming.' + ext);
-    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK);
+    let lastProgressSave = 0, progressSave = Promise.resolve();
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK, undefined, (received, total) => {
+      const ratio = total > 0 ? Math.min(1, received / total) : 0;
+      job.phase = 'downloading'; job.progress = 5 + Math.floor(ratio * 65);
+      job.downloaded = received; job.total = total || Number(asset.size);
+      job.message = 'دریافت فایل از GitHub: ' + Math.floor(ratio * 100) + '٪';
+      job.updatedAt = Date.now();
+      if (Date.now() - lastProgressSave > 500 || received >= total) {
+        lastProgressSave = Date.now();
+        progressSave = progressSave.then(() => saveGithubJobs()).catch(error => console.error('GitHub update progress save failed:', error));
+      }
+    });
+    await progressSave;
     job.phase = 'verifying'; job.progress = 75; job.message = 'بررسی SHA-256، نوع فایل و معماری روی سرور…'; job.updatedAt = Date.now(); await saveGithubJobs();
     const actualDigest = await sha256(downloaded);
     if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
