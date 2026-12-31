@@ -498,7 +498,7 @@ function createAiDevops(options) {
         if (fs.existsSync(path.join(workspace, file))) await command(workspace, 'node --check ' + file, process.execPath, ['--check', file], 30000);
       }
       await setPhase('shell', 84, 'بررسی نحو اسکریپت‌های Shell');
-      for (const file of ['install.sh', 'uninstall.sh', 'ops/apk-store-update', 'tests/install-security.sh', 'tests/uninstall.sh', 'tests/smoke.sh']) {
+      for (const file of ['install.sh', 'uninstall.sh', 'ops/apk-store-update', 'ops/apk-store-ai-deploy', 'tests/install-security.sh', 'tests/uninstall.sh', 'tests/smoke.sh']) {
         if (fs.existsSync(path.join(workspace, file))) await command(workspace, 'bash -n ' + file, 'bash', ['-n', file], 30000);
       }
       await setPhase('ai-review', 92, 'تحلیل گزارش تست‌ها');
