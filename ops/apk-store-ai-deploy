@@ -47,9 +47,9 @@ start_worker(){
 
 run_worker(){
   mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
-  flock -n 9 || { PHASE=failed; write_status failed "یک عملیات استقرار دیگر در حال اجراست."; exit 1; }
+  flock 9
   [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
-  for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
+  for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv dirname rm mkdir env; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
   mapfile -t jobs < <(find "$QUEUE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
   [ "\${#jobs[@]}" -eq 1 ] || fail "باید دقیقاً یک اصلاحیه در صف استقرار باشد."
   JOB_ID="\${jobs[0]}"
