@@ -82,6 +82,10 @@ test('scan navigation, results, errors and controls have English translations', 
 
 
 
+test('public storefront labels, dynamic file cards, and theme controls have English translations', () => {
+  for (const phrase of ['همه‌ی انواع', 'جستجوی نام فایل...', 'چیزی پیدا نشد', 'عبارت جستجو یا فیلتر رو تغییر بده.', 'فایل', 'نسخه', 'حجم', 'دانلود', 'آپلود: ', ' · به‌روزرسانی: ', 'به‌روز شد', 'جدید', 'دانلود با رمز', 'دانلود فایل  ↓', 'نمایش SHA-256', 'این فایل رمز دارد', 'رمز دانلود', 'ادامه دانلود', 'انصراف', 'اتصال برقرار نشد.', 'تم: خودکار']) assert.ok(source.includes(JSON.stringify(phrase) + ':'), 'missing public translation: ' + phrase);
+});
+
 test('Persian translation dictionary has no duplicate keys', () => {
   const start = source.indexOf('var fa = {');
   const end = source.indexOf('\n  };', start);
@@ -95,6 +99,13 @@ test('Persian translation dictionary has no duplicate keys', () => {
     keys.add(match[1]);
   }
   assert.deepEqual(duplicates, []);
+});
+
+test('public index contains no literal escaped newline text and uses refreshed translation assets', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /\\\\n<link/);
+  assert.match(html, /i18n\\.js\\?v=4/);
+  assert.match(html, /i18n\\.css\\?v=3/);
 });
 
 test('restore sessions JSON is valid and interrupted GitHub jobs are recoverable', () => {
