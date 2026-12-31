@@ -2137,7 +2137,7 @@ async function saveGithubJobs() {
 }
 if (githubJobs.some(job => job && job.phase === 'failed' && String(job.message || '').includes('راه‌اندازی مجدد سرور'))) saveGithubJobs().catch(error => console.error('stale GitHub update jobs could not be saved:', error));
 function publicGithubJob(job) {
-  return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
+  return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, downloaded: job.downloaded || 0, total: job.total || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
 }
 async function runGithubUpdateJob(job) {
   if (githubJobLocks.has(job.appId)) return;
