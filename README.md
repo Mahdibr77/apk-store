@@ -293,7 +293,7 @@ The manager-only **Smart Updates** tab is a separate control center for the GitH
 
 Settings are saved on the server in `data/smart-update-settings.json` and restored when the service restarts. Only the main manager can view or change them. The panel shows scan progress, last results, detected releases, successful updates, failures, and the next scheduled check.
 
-**Backup behavior:** Smart Update automatic replacements do not create an additional old-app-file backup. This is separate from the site's Backup and Restore feature and from the existing manual replacement workflow. If you need a full site backup, create one from Backup and Restore before enabling automatic replacement.
+**Backup scope:** GitHub-based app replacement—whether initiated by Smart Update or manually—does not create a separate backup of the previous app file. The site's own Backup and Restore features remain fully available, including manual and scheduled site backups, remote delivery and restoration; they are not removed or changed.
 
 **Compatibility note:** The Smart Update Center controls the existing GitHub app updater. It does not update APK Store itself, alter the server installer, or publish a GitHub Release.
 
