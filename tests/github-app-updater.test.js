@@ -19,6 +19,12 @@ test('compares semantic release versions including prereleases', () => {
   assert.equal(compareVersions('1.0.0-rc.1', '1.0.0'), -1);
   assert.equal(compareVersions('1.0.0', '1.0.0'), 0);
   assert.equal(compareVersions('latest', '1.0.0'), null);
+  assert.equal(compareVersions('1.0.0garbage', '1.0.0'), null);
+  assert.equal(compareVersions('01.0.0', '1.0.0'), null);
+  assert.equal(compareVersions('1.0.0-01', '1.0.0'), null);
+  assert.equal(compareVersions('1.0.0-rc..1', '1.0.0'), null);
+  assert.equal(compareVersions('1.0.0+build.01', '1.0.0+build.02'), 0);
+  assert.equal(compareVersions('999999999999999999999.0.0', '999999999999999999998.0.0'), 1);
 });
 
 test('selects a unique matching release asset and refuses ambiguity', () => {
