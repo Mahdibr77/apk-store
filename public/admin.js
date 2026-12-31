@@ -40,6 +40,82 @@
         });
       });
   }
+  // ---------- مرکز عملیات ----------
+  function opsBytes(value) {
+    var n = Number(value) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(1) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(0) + ' MB';
+    return Math.round(n / 1024) + ' KB';
+  }
+  function opsNode(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function loadOpsCenter() {
+    return Promise.all([
+      api('GET', '/api/admin/ops/summary'),
+      api('GET', '/api/admin/ops/notifications')
+    ]).then(function (data) {
+      var s = data[0], metrics = $('opsMetrics');
+      metrics.textContent = '';
+      var disk = s.disk ? s.disk.usedPercent + '% استفاده (' + opsBytes(s.disk.freeBytes) + ' آزاد)' : 'نامشخص';
+      var items = [
+        ['وضعیت سرویس', 'فعال · ' + Math.floor(s.service.uptimeSeconds / 3600) + ' ساعت'],
+        ['برنامه‌ها', s.catalog.apps],
+        ['مجموع دانلودها', s.catalog.totalDownloads],
+        ['فضای دیسک', disk],
+        ['حافظه آزاد', opsBytes(s.service.freeMemory)],
+        ['آپلود فعال', s.uploads.active],
+        ['کارهای GitHub', s.github.activeJobs.length],
+        ['خطاهای GitHub', s.github.failedJobs.length]
+      ];
+      items.forEach(function (item) {
+        var card = opsNode('div', 'ops-metric');
+        card.appendChild(opsNode('span', 'meta', item[0]));
+        card.appendChild(opsNode('strong', '', String(item[1])));
+        metrics.appendChild(card);
+      });
+      var top = $('opsTopApps'); top.textContent = '';
+      if (!s.catalog.topApps.length) top.appendChild(opsNode('p', 'meta', 'هنوز برنامه‌ای ثبت نشده است.'));
+      s.catalog.topApps.forEach(function (app) {
+        var row = opsNode('div', 'ops-row');
+        row.appendChild(opsNode('strong', '', app.name));
+        row.appendChild(opsNode('span', 'meta', String(app.downloads) + ' دانلود'));
+        top.appendChild(row);
+      });
+      renderOpsNotifications(data[1]);
+    }).catch(function (error) { $('opsMetrics').textContent = 'دریافت وضعیت عملیات ناموفق بود: ' + error.message; });
+  }
+  function renderOpsNotifications(data) {
+    var box = $('opsNotifications'); box.textContent = '';
+    var items = data && data.items || [];
+    if (!items.length) box.appendChild(opsNode('p', 'meta', 'اعلانی ثبت نشده است.'));
+    items.slice(0, 30).forEach(function (event) {
+      var row = opsNode('div', 'ops-row ops-event ' + (event.severity || 'info'));
+      var content = opsNode('div', '');
+      content.appendChild(opsNode('strong', '', event.title));
+      content.appendChild(opsNode('p', 'meta', event.detail || ''));
+      row.appendChild(content);
+      row.appendChild(opsNode('time', 'meta', new Date(event.at).toLocaleString()));
+      box.appendChild(row);
+    });
+  }
+  $('opsRefresh').onclick = loadOpsCenter;
+  $('opsScan').onclick = function () {
+    $('opsScan').disabled = true;
+    $('opsScanResult').textContent = 'اسکن فایل‌ها روی سرور در حال اجراست…';
+    api('POST', '/api/admin/ops/scan', {}).then(function (r) {
+      $('opsScanResult').textContent = 'اسکن تمام شد: ' + r.ok + ' سالم، ' + r.warning + ' هشدار، ' + r.error + ' خطا. این بررسی یکپارچگی و نوع فایل است و جایگزین آنتی‌ویروس تخصصی نیست.';
+      return loadOpsCenter();
+    }).catch(function (e) { $('opsScanResult').textContent = 'اسکن ناموفق بود: ' + e.message; })
+      .finally(function () { $('opsScan').disabled = false; });
+  };
+  $('opsRead').onclick = function () {
+    api('POST', '/api/admin/ops/notifications/read', {}).then(loadOpsCenter).catch(function (e) { saveToast(e.message, false); });
+  };
+
   function show(ok) {
     $('dash').hidden = !ok; $('loginBox').hidden = ok;
     if (!ok) { me = null; return; }
@@ -63,6 +139,8 @@
     $('pwBox').hidden = !can('password');
     if (!can('upload')) $('pendPanel').hidden = true;
     api('GET', '/api/admin/config').then(function (c) { allowed = c.all ? null : c.exts; maxBytes = Number(c.maxBytes) || 0; $('extHint').textContent = c.all ? '(همه‌ی فرمت‌ها)' : '(' + c.exts.join(' · ') + ')'; }).catch(function () {});
+    $('opsPanel').hidden = me.role !== 'manager';
+    if (me.role === 'manager') loadOpsCenter();
     loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
   }
   function enter() { return api('GET', '/api/admin/me').then(function (m) { me = m; show(true); resumeAuthPaused(); }); }
