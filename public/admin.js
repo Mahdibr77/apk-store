@@ -1059,7 +1059,7 @@
       if (!repo) throw new Error('ابتدا آدرس مخزن GitHub را وارد و ذخیره کنید.');
       await api('PUT', '/api/admin/apps/' + app.id, {
         name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
-        githubSource: { repo: repo, assetPattern: pattern, autoUpdate: $('edGithubAuto').checked }
+        githubSource: { repo: repo, assetPattern: pattern, channel: $('edGithubChannel').value, autoUpdate: $('edGithubAuto').checked }
       });
       var check = await api('GET', '/api/admin/apps/' + app.id + '/github/check');
       if (!check.updateAvailable) {
