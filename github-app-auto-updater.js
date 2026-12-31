@@ -146,7 +146,7 @@ function createAutomaticGithubUpdates(options) {
           apps: results.slice(-100)
         });
       }
-      publish({ lastFinishedAt: new Date().toISOString(), nextRunAt: new Date(Date.now() + intervalMs).toISOString() });
+      publish({ lastFinishedAt: new Date().toISOString(), nextRunAt: new Date(Date.now() + config.intervalMs).toISOString() });
       return JSON.parse(JSON.stringify(state));
     } finally {
       running = false;
