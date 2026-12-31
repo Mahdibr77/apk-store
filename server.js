@@ -1528,6 +1528,91 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
     res.status(502).json({ error: String(error.message || 'بررسی انتشار GitHub ناموفق بود.').slice(0, 240) });
   }
 });
+
+// --- Server-side durable GitHub update jobs: no browser file transfer ---
+const GITHUB_JOB_FILE = path.join(DATA_DIR, 'github-update-jobs.json');
+let githubJobs = [];
+try {
+  const savedJobs = JSON.parse(await fsp.readFile(GITHUB_JOB_FILE, 'utf8'));
+  if (Array.isArray(savedJobs)) githubJobs = savedJobs;
+} catch (_) {}
+const githubJobLocks = new Set();
+async function saveGithubJobs() {
+  const tmp = GITHUB_JOB_FILE + '.tmp-' + process.pid;
+  await fsp.writeFile(tmp, JSON.stringify(githubJobs.slice(-100), null, 2), { mode: 0o600 });
+  await fsp.rename(tmp, GITHUB_JOB_FILE);
+}
+function publicGithubJob(job) {
+  return { id: job.id, appId: job.appId, appName: job.appName, state: job.state, phase: job.phase, progress: job.progress || 0, message: job.message || '', version: job.version || null, assetName: job.assetName || null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt || null };
+}
+async function runGithubUpdateJob(job) {
+  if (githubJobLocks.has(job.appId)) return;
+  githubJobLocks.add(job.appId);
+  let tempDir = null;
+  try {
+    job.state = 'running'; job.phase = 'checking'; job.message = 'در حال بررسی انتشار GitHub روی سرور…'; job.updatedAt = Date.now();
+    await saveGithubJobs();
+    const appRecord = apps.find(x => x.id === job.appId);
+    if (!appRecord || !appRecord.githubSource || !appRecord.githubSource.repo) throw new Error('برنامه یا منبع GitHub دیگر در دسترس نیست.');
+    if (backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، عملیات متوقف شد.');
+    if (sessions.some(session => session.replaceId === appRecord.id)) throw new Error('برای این برنامه آپلود جایگزینی دستی نیمه‌تمام وجود دارد.');
+    const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
+    const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
+    if (comparison === null) throw new Error('نسخه فعلی برنامه معتبر نیست.');
+    if (comparison >= 0) {
+      job.state = 'completed'; job.phase = 'complete'; job.progress = 100; job.message = 'برنامه از آخرین انتشار انتخاب‌شده جدیدتر یا هم‌نسخه است.';
+      job.finishedAt = Date.now(); job.updatedAt = Date.now(); await saveGithubJobs(); return;
+    }
+    const ext = String(appRecord.ext || '').toLowerCase();
+    const targetAbis = ext === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
+    const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, ext, appRecord.githubSource.assetPattern);
+    if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای این فایل SHA-256 معتبر ارائه نکرده است.');
+    if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1 || Number(asset.size) > MAX_APK) throw new Error('حجم فایل از سقف مجاز سرور بیشتر است.');
+    job.phase = 'downloading'; job.progress = 5; job.version = latest.version; job.assetName = asset.name; job.message = 'سرور در حال دریافت مستقیم فایل از GitHub است…'; job.updatedAt = Date.now(); await saveGithubJobs();
+    tempDir = await fsp.mkdtemp(path.join(APK_DIR, '.github-job-'));
+    const downloaded = path.join(tempDir, 'incoming.' + ext);
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK);
+    job.phase = 'verifying'; job.progress = 75; job.message = 'بررسی SHA-256، نوع فایل و معماری روی سرور…'; job.updatedAt = Date.now(); await saveGithubJobs();
+    const actualDigest = await sha256(downloaded);
+    if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
+    const ft = FILE_TYPES[ext] || (typeOk(ext) ? {} : null);
+    if (!ft || (ft.ok && !ft.ok(await magic(downloaded)))) throw new Error('محتوای فایل با پسوند برنامه مطابقت ندارد.');
+    if (targetAbis) {
+      const incomingAbis = await githubAppUpdater.inspectApkAbis(downloaded);
+      if (!githubAppUpdater.sameAbiSet(targetAbis, incomingAbis)) throw new Error('معماری APK جدید با نسخه فعلی مطابقت ندارد.');
+    }
+    job.phase = 'installing'; job.progress = 90; job.message = 'در حال جایگزینی امن فایل روی سرور…'; job.updatedAt = Date.now(); await saveGithubJobs();
+    await replaceAppFromGithub(appRecord, downloaded, latest.version, asset);
+    job.state = 'completed'; job.phase = 'complete'; job.progress = 100; job.message = 'به‌روزرسانی روی سرور کامل شد؛ فایل موقت حذف خواهد شد.';
+    job.finishedAt = Date.now(); job.updatedAt = Date.now(); await saveGithubJobs();
+  } catch (error) {
+    job.state = 'failed'; job.phase = 'failed'; job.message = String(error.message || 'خطای عملیات سرور').slice(0, 240);
+    job.finishedAt = Date.now(); job.updatedAt = Date.now();
+    await saveGithubJobs().catch(() => {});
+  } finally {
+    if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    githubJobLocks.delete(job.appId);
+  }
+}
+app.post('/api/admin/apps/:id/github/update-jobs', auth, managerOnly, async (req, res) => {
+  const appRecord = apps.find(x => x.id === req.params.id);
+  if (!appRecord) return res.sendStatus(404);
+  const active = githubJobs.find(j => j.appId === appRecord.id && (j.state === 'queued' || j.state === 'running'));
+  if (active) return res.status(202).json(publicGithubJob(active));
+  const job = { id: rid(), appId: appRecord.id, appName: appRecord.name, state: 'queued', phase: 'queued', progress: 0, message: 'در صف اجرای سرور قرار گرفت.', createdAt: Date.now(), updatedAt: Date.now() };
+  githubJobs.push(job); githubJobs = githubJobs.slice(-100);
+  await saveGithubJobs();
+  res.status(202).json(publicGithubJob(job));
+  setImmediate(() => runGithubUpdateJob(job));
+});
+app.get('/api/admin/github/update-jobs/:id', auth, managerOnly, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  const job = githubJobs.find(j => j.id === req.params.id);
+  if (!job) return res.sendStatus(404);
+  res.json(publicGithubJob(job));
+});
+
 app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, res) => {
   const appRecord = apps.find(x => x.id === req.params.id);
   if (!appRecord) return res.sendStatus(404);
