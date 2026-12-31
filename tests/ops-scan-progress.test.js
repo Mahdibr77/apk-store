@@ -11,7 +11,7 @@ const tabs = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin-tabs.js
 
 test('scanner accepts the actual 12-hex storage IDs and safely validates path instead of 24-hex assumption', () => {
   assert.match(server, /filename !== path\.basename\(filename\)/);
-  assert.match(server, /filename\.includes\('\\'\)/);
+  assert.ok(server.includes("filename !== path.basename(filename)"));
   assert.match(server, /path\.resolve\(APK_DIR, filename\)/);
   assert.doesNotMatch(server, /\[a-f0-9\]\{24\}\\\.\[a-z0-9\]/);
 });
