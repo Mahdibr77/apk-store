@@ -95,6 +95,25 @@
       const root = doc.documentElement;
       check(root.scrollWidth <= root.clientWidth + 1, key + ' overflow ' + root.scrollWidth + '/' + root.clientWidth);
     }
+    if (key === 'upload') {
+      check(!!get('#newDirectUrl') && !!get('#newDirectSha256') && !!get('#newDirectPublish'), 'Direct URL publishing controls are missing');
+      check(get('label[for="newDirectUrl"]').textContent.includes('Direct download URL (HTTPS)'), 'Direct URL label is not translated in English');
+      check(get('#newDirectPublish').textContent.includes('Fetch and publish from URL'), 'Direct URL publish action is not translated in English');
+      check(get('#edRemoteApply').textContent.includes('Fetch and replace from URL'), 'Direct URL replacement action is not translated in English');
+      for (const width of [320, 360, 390]) {
+        frame.width = String(width);
+        const box = get('.github-app-update');
+        const bounds = doc.body.getBoundingClientRect();
+        const rect = box.getBoundingClientRect();
+        check(box.scrollWidth <= box.clientWidth + 1 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+          'Direct URL panel overflows at ' + width + 'px');
+        for (const id of ['newDirectUrl', 'newDirectSha256']) {
+          const field = get('#' + id), fieldRect = field.getBoundingClientRect();
+          check(field.scrollWidth <= field.clientWidth + 1 && fieldRect.left >= rect.left - 1 && fieldRect.right <= rect.right + 1,
+            id + ' overflows at ' + width + 'px');
+        }
+      }
+    }
   }
   choose('ops');
   await waitFor(() => !get('#opsRefresh').disabled, 'Refresh stuck');
