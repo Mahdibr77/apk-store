@@ -19,6 +19,7 @@ const { createBackupAutomation } = require('./backup-automation');
 const githubAppUpdater = require('./github-app-updater');
 const externalFileDownloader = require('./external-file-downloader');
 const { createAutomaticGithubUpdates } = require('./github-app-auto-updater');
+const { createAiDevops } = require('./ai-devops');
 
 // ---------- تنظیمات ----------
 const PORT = process.env.PORT || 3000;
@@ -1056,6 +1057,36 @@ function addOpsEvent(type, title, detail, severity) {
   if (opsEvents.length > 500) opsEvents.length = 500;
   opsEventsDB.save().catch(e => console.error('ops event save failed', e));
 }
+
+const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR });
+app.get('/api/admin/devops/status', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json(aiDevops.getStatus());
+});
+app.post('/api/admin/devops/run', auth, managerOnly, (_req, res) => {
+  const result = aiDevops.start();
+  if (!result.accepted) return res.status(409).json({ error: 'یک بررسی AI DevOps در حال اجراست.', status: result.status });
+  addOpsEvent('ai-devops', 'بررسی هوشمند پروژه آغاز شد', 'اجرای تشخیص در محیط موقت و ایزوله', 'info');
+  res.status(202).json(result.status);
+});
+app.post('/api/admin/devops/stop', auth, managerOnly, (_req, res) => {
+  if (!aiDevops.stop()) return res.status(409).json({ error: 'در حال حاضر عملیات فعالی برای توقف وجود ندارد.' });
+  res.json({ ok: true, status: aiDevops.getStatus() });
+});
+app.get('/api/admin/devops/events', auth, managerOnly, (req, res) => {
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders && res.flushHeaders();
+  const send = payload => {
+    if (!res.writableEnded) res.write('event: update\\ndata: ' + JSON.stringify(payload) + '\\n\\n');
+  };
+  send({ type: 'snapshot', at: Date.now(), data: aiDevops.getStatus() });
+  const unsubscribe = aiDevops.subscribe(send);
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\\n\\n'); }, 20000);
+  req.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+});
 app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
   let disk = null;
   try {
