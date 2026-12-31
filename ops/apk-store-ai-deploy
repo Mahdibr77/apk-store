@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Root-owned, narrowly scoped AI DevOps deployment worker.
+set -Eeuo pipefail
+umask 077
+DIR=/var/www/apk-store
+[ ! -r /etc/apk-store-ai-deployer.conf ] || . /etc/apk-store-ai-deployer.conf
+DIR="\${APK_STORE_DIR:-$DIR}"
+QUEUE="$DIR/data/ai-devops-deploy/queue"
+STATE=/var/lib/apk-store-ai-deploy
+STATUS="$STATE/status.json"
+SERVICE=apk-store
+TMP=""
+PHASE=starting
+JOB_ID=""
+
+write_status() {
+  local state="$1" message="$2"
+  mkdir -p "$STATE"; chmod 0755 "$STATE"
+  python3 - "$STATUS" "$state" "$message" "$PHASE" "$JOB_ID" <<'PY'
+import json, os, sys, tempfile, datetime
+path, state, message, phase, job = sys.argv[1:]
+progress={"queued":5,"validating":15,"backup":30,"installing":55,"restarting":75,"healthcheck":90,"complete":100,"rolled-back":100,"rollback-failed":100,"failed":0}.get(phase,0)
+obj={"state":state,"message":message,"phase":phase,"progress":progress,"proposalId":job or None,"updatedAt":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+fd,tmp=tempfile.mkstemp(prefix=".status-",dir=os.path.dirname(path))
+with os.fdopen(fd,"w",encoding="utf-8") as f:
+    json.dump(obj,f,ensure_ascii=False); f.flush(); os.fsync(f.fileno())
+os.chmod(tmp,0o644); os.replace(tmp,path)
+PY
+}
+cleanup(){ [ -z "$TMP" ] || rm -rf "$TMP"; }
+trap cleanup EXIT
+trap 'rc=$?; line=$LINENO; PHASE=failed; write_status failed "استقرار در خط $line با کد $rc متوقف شد." || true; exit "$rc"' ERR
+fail(){ PHASE=failed; write_status failed "$1" || true; exit 1; }
+
+start_worker(){
+  mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
+  if ! flock -n 9; then PHASE=failed; write_status failed "یک عملیات استقرار دیگر در حال اجراست."; exit 1; fi
+  [ -d "$QUEUE" ] || { PHASE=failed; write_status failed "صف استقرار پیدا نشد."; exit 1; }
+  mapfile -t jobs < <(find "$QUEUE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+  [ "\${#jobs[@]}" -eq 1 ] || { PHASE=failed; write_status failed "باید دقیقاً یک اصلاحیه در صف استقرار باشد."; exit 1; }
+  JOB_ID="\${jobs[0]}"
+  [[ "$JOB_ID" =~ ^[a-f0-9]{24}$ ]] || { PHASE=failed; write_status failed "شناسه اصلاحیه معتبر نیست."; exit 1; }
+  PHASE=queued; write_status queued "درخواست استقرار ثبت شد."
+  UNIT="apk-store-ai-deploy-$(date +%s)-$$"
+  systemd-run --quiet --collect --unit="$UNIT" --property=Type=oneshot /usr/local/sbin/apk-store-ai-deploy --worker
+}
+
+run_worker(){
+  mkdir -p "$STATE"; exec 9>"$STATE/deploy.lock"
+  flock -n 9 || { PHASE=failed; write_status failed "یک عملیات استقرار دیگر در حال اجراست."; exit 1; }
+  [ -f "$DIR/server.js" ] && [ -f "$DIR/.env" ] || fail "نصب موجود یا فایل تنظیمات پیدا نشد."
+  for cmd in python3 systemctl systemd-run flock find sort install chown chmod curl runuser npm sed tail tr seq sleep cp stat mv; do command -v "$cmd" >/dev/null || fail "ابزار لازم نصب نیست: $cmd"; done
+  mapfile -t jobs < <(find "$QUEUE" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | LC_ALL=C sort)
+  [ "\${#jobs[@]}" -eq 1 ] || fail "باید دقیقاً یک اصلاحیه در صف استقرار باشد."
+  JOB_ID="\${jobs[0]}"
+  [[ "$JOB_ID" =~ ^[a-f0-9]{24}$ ]] || fail "شناسه اصلاحیه معتبر نیست."
+  JOB="$QUEUE/$JOB_ID"
+  [ -d "$JOB" ] && [ ! -L "$JOB" ] || fail "پوشه اصلاحیه معتبر نیست."
+  TMP="$(mktemp -d "$STATE/work.XXXXXX")"
+  PHASE=validating; write_status running "در حال اعتبارسنجی فایل‌های اصلاحیه."
+  if ! python3 - "$JOB" "$TMP/payload" "$TMP/files.txt" <<'PY'
+import hashlib, json, os, pathlib, re, stat, sys
+job=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2]); listing=pathlib.Path(sys.argv[3])
+allowed={"server.js","ai-devops.js","github-app-updater.js","github-app-auto-updater.js","backup-automation.js","external-file-downloader.js","icon-extract.js","public/admin.js","public/admin.html","public/admin.css"}
+if job.is_symlink() or not job.is_dir(): raise SystemExit("unsafe job directory")
+mf=job/"manifest.json"
+if mf.is_symlink() or not mf.is_file(): raise SystemExit("manifest missing or unsafe")
+manifest=json.loads(mf.read_text(encoding="utf-8"))
+if not re.fullmatch(r"[a-f0-9]{24}",str(manifest.get("proposalId",""))): raise SystemExit("invalid proposal id")
+if manifest["proposalId"] != job.name: raise SystemExit("proposal id mismatch")
+files=manifest.get("files")
+if not isinstance(files,list) or not 1 <= len(files) <= 10: raise SystemExit("invalid file list")
+dest.mkdir(parents=True,exist_ok=False); seen=set()
+for item in files:
+    name=item.get("path") if isinstance(item,dict) else None
+    digest=item.get("sha256") if isinstance(item,dict) else None
+    if name not in allowed or name in seen: raise SystemExit("path not allowed or duplicated")
+    if not re.fullmatch(r"[a-f0-9]{64}",str(digest)): raise SystemExit("invalid sha256")
+    seen.add(name); src=job/"payload"/name
+    if src.is_symlink() or not src.is_file(): raise SystemExit("payload file missing or unsafe")
+    fd=os.open(src,os.O_RDONLY | getattr(os,"O_NOFOLLOW",0))
+    try:
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 2_000_000: raise SystemExit("payload file invalid or too large")
+        chunks=[]
+        while True:
+            b=os.read(fd,65536)
+            if not b: break
+            chunks.append(b)
+        data=b"".join(chunks)
+    finally: os.close(fd)
+    if hashlib.sha256(data).hexdigest()!=digest: raise SystemExit("payload checksum mismatch")
+    target=dest/name; target.parent.mkdir(parents=True,exist_ok=True)
+    with target.open("xb") as f: f.write(data)
+    os.chmod(target,0o600)
+listing.write_text("\n".join(sorted(seen))+"\n",encoding="utf-8")
+PY
+  then fail "فهرست اصلاحیه، مسیرها یا SHA256 معتبر نیستند."; fi
+  mapfile -t FILES < "$TMP/files.txt"
+  [ "\${#FILES[@]}" -gt 0 ] || fail "اصلاحیه هیچ فایلی ندارد."
+  for rel in "\${FILES[@]}"; do
+    target="$DIR/$rel"; [ -f "$target" ] && [ ! -L "$target" ] || fail "فایل مقصد موجود یا امن نیست: $rel"
+    parent="$(dirname "$target")"; [ ! -L "$parent" ] || fail "مسیر مقصد شامل پیوند نمادین است: $rel"
+  done
+  PHASE=backup; write_status running "در حال تهیه نسخه پشتیبان از فایل‌های هدف."
+  mkdir -p "$STATE/backups/$JOB_ID"
+  for rel in "\${FILES[@]}"; do mkdir -p "$STATE/backups/$JOB_ID/$(dirname "$rel")"; cp -p -- "$DIR/$rel" "$STATE/backups/$JOB_ID/$rel"; done
+  PHASE=installing; write_status running "در حال نصب اصلاحیه تأییدشده."
+  for rel in "\${FILES[@]}"; do
+    target="$DIR/$rel"; mode="$(stat -c '%a' "$target")"; tmpfile="$target.ai-deploy-$JOB_ID.tmp"
+    install -o root -g root -m "$mode" "$TMP/payload/$rel" "$tmpfile"; mv -f -- "$tmpfile" "$target"
+  done
+  rollback(){
+    local failed=0
+    for rel in "\${FILES[@]}"; do
+      src="$STATE/backups/$JOB_ID/$rel"; target="$DIR/$rel"
+      if [ -f "$src" ] && [ ! -L "$src" ]; then
+        tmpfile="$target.rollback-$JOB_ID.tmp"
+        install -o root -g root -m "$(stat -c '%a' "$src")" "$src" "$tmpfile" && mv -f -- "$tmpfile" "$target" || failed=1
+      else failed=1; fi
+    done
+    systemctl restart "$SERVICE" || failed=1
+    if [ "$failed" -eq 0 ]; then PHASE=rolled-back; write_status rolled-back "انتشار ناموفق بود؛ نسخه پشتیبان بازگردانی و سرویس دوباره راه‌اندازی شد."
+    else PHASE=rollback-failed; write_status rollback-failed "انتشار و بازگردانی کامل ناموفق بود؛ بررسی دستی فوری لازم است."; fi
+    return "$failed"
+  }
+  PHASE=restarting; write_status running "در حال راه‌اندازی مجدد سرویس."
+  if ! systemctl restart "$SERVICE"; then rollback || true; fail "راه‌اندازی مجدد سرویس ناموفق بود."; fi
+  PHASE=healthcheck
+  PORT="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1 | tr -cd '0-9')"; PORT="\${PORT:-3000}"
+  OK=0
+  for _ in $(seq 1 30); do if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi; sleep 2; done
+  if [ "$OK" -ne 1 ]; then rollback || true; fail "بررسی سلامت پس از راه‌اندازی مجدد ناموفق بود."; fi
+  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test -- --test-reporter=dot; then rollback || true; fail "تست‌های پس از انتشار ناموفق بودند."; fi
+  PHASE=complete; write_status success "اصلاحیه پس از بکاپ، راه‌اندازی مجدد و تست سلامت با موفقیت منتشر شد."
+  rm -rf -- "$JOB"
+}
+
+case "\${1:-}" in
+  --start) start_worker ;;
+  --worker) run_worker ;;
+  *) exit 64 ;;
+esac
