@@ -1633,7 +1633,7 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
   const body = req.body || {};
   const name = clean(body.name, 80);
   const desc = cleanMultiline(body.desc, 1000);
-  const extension = String(body.extension || '').trim().replace(/^\\./, '').toLowerCase();
+  const extension = String(body.extension || '').trim().replace(/^\./, '').toLowerCase();
   if (!name) return res.status(400).json({ error: 'نام برنامه الزامی است.' });
   if (!/^[a-z0-9]{1,15}$/.test(extension)) return res.status(400).json({ error: 'پسوند فایل معتبر نیست.' });
   if (!typeOk(extension)) return res.status(400).json({ error: 'این پسوند در تنظیمات فروشگاه مجاز نیست.' });
@@ -1704,7 +1704,7 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
 const externalImportLocks = new Set();
 function validateRemoteImport(body, requireVersion) {
   const name = clean(body.name, 80), version = clean(body.version, 30);
-  const extension = String(body.extension || '').trim().replace(/^\\./, '').toLowerCase();
+  const extension = String(body.extension || '').trim().replace(/^\./, '').toLowerCase();
   if (!name) throw new Error('نام برنامه الزامی است.');
   if (requireVersion && !version) throw new Error('نسخه برنامه را وارد کنید.');
   if (!/^[a-z0-9]{1,15}$/.test(extension) || !typeOk(extension)) throw new Error('پسوند فایل معتبر نیست یا در فروشگاه مجاز نیست.');
