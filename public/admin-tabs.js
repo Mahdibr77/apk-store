@@ -32,21 +32,44 @@
   });
   grid.classList.add('adm-groups');
 
-  var nav = mk('nav', 'adm-tabs'), current = 'upload';
+  var nav = mk('nav', 'adm-nav'), tabs = mk('div', 'adm-tabs'), current = 'upload';
+  var mobile = mk('label', 'adm-mobile'), select = mk('select');
+  nav.setAttribute('aria-label', 'بخش‌های پنل');
+  mobile.append(mk('span', '', 'بخش‌های پنل'), select);
+  nav.append(mobile, tabs);
   try { current = sessionStorage.getItem('adm-tab') || current; } catch (_) {}
   var need = { tpl: 'template', look: 'look', ads: 'ads', support: 'support' };
   var allowed = function (t) { if (need[t[0]]) return ($('settingsPanel').dataset.perms || '').split(' ').indexOf(need[t[0]]) > -1; return !t[2] || !$(t[2]).hidden; };
   function open(key) {
     var list = TABS.filter(allowed);
     if (!list.some(function (t) { return t[0] === key; })) key = list[0][0];
-    TABS.forEach(function (t, i) { var hide = !allowed(t); if (nav.children[i].hidden !== hide) nav.children[i].hidden = hide; nav.children[i].classList.toggle('on', t[0] === key); });
+    select.replaceChildren();
+    TABS.forEach(function (t, i) {
+      var button = tabs.children[i], active = t[0] === key;
+      button.hidden = !allowed(t);
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+      if (!button.hidden) select.add(new Option(t[1], t[0], false, active));
+    });
     dash.querySelectorAll('[data-tab]').forEach(function (n) { n.classList.toggle('adm-off', n.dataset.tab.split(' ').indexOf(key) < 0); });
-    if (key === 'ops') window.dispatchEvent(new Event('ops-tab-open'));
+    var previous = dash.dataset.activeTab;
+    dash.dataset.activeTab = dash.hidden ? '' : key;
+    if (previous !== dash.dataset.activeTab) {
+      if (previous === 'ops') window.dispatchEvent(new Event('ops-tab-close'));
+      if (key === 'ops' && !dash.hidden) window.dispatchEvent(new Event('ops-tab-open'));
+    }
   }
+  function choose(key) {
+    current = key;
+    try { sessionStorage.setItem('adm-tab', current); } catch (_) {}
+    open(current);
+    window.scrollTo(0, 0);
+  }
+  select.onchange = function () { choose(select.value); };
   TABS.forEach(function (t) {
     var b = mk('button', '', t[1]); b.type = 'button';
-    b.onclick = function () { current = t[0]; try { sessionStorage.setItem('adm-tab', current); } catch (_) {} open(current); window.scrollTo(0, 0); };
-    nav.appendChild(b);
+    b.onclick = function () { choose(t[0]); };
+    tabs.appendChild(b);
   });
   dash.prepend(nav);
   // متن نسخه‌ی پنل از تنظیمات سایت خوانده می‌شود (قابل ویرایش در «ظاهر و لوگو»)؛ خالی باشد نمایش داده نمی‌شود
@@ -58,7 +81,7 @@
     .then(function (st) { if (typeof st.panelVersion === 'string') setVer(st.panelVersion); }).catch(function () {});
   // فقط خود پنل‌های دسترسی زیر نظرند، نه کل صفحه؛ وگرنه برگه‌ها خودشان را بی‌پایان صدا می‌زنند
   var watcher = new MutationObserver(function () { open(current); });
-  ['upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel', 'backupPanel', 'updaterPanel', 'opsPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
+  ['dash', 'upPanel', 'usersPanel', 'settingsPanel', 'textsPanel', 'panelPanel', 'dlPanel', 'backupPanel', 'updaterPanel', 'opsPanel'].forEach(function (id) { watcher.observe($(id), { attributes: true, attributeFilter: ['hidden', 'data-perms'] }); });
   open(current);
 
   // گالری قالب‌ها صفحه‌بندی می‌شود: هر صفحه فقط شش قالب

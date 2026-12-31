@@ -1,0 +1,294 @@
+/* Admin rules are served as a stylesheet because the site's CSP blocks inline CSS. */
+.adm-nav {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  padding: 10px max(14px, (100% - 1120px) / 2);
+  background: var(--bg);
+  border-block-end: 1px solid var(--line);
+}
+.adm-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.adm-tabs button, .adm-mobile select {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 13px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.adm-tabs button:hover, .adm-mobile select:hover { border-color: var(--primary); }
+.adm-tabs button.on {
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 72%, var(--line));
+}
+.adm-mobile { display: none; }
+.admin-top { height: auto; min-height: 72px; gap: 12px; padding-block: 10px; }
+.admin-top .brand { flex: none; }
+.admin-top-actions { min-width: 0; overflow-wrap: anywhere; }
+.admin-wrap { max-width: 1120px; padding-top: 20px; }
+.admin-wrap > .panel { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.admin-wrap .f > *, .admin-wrap .fm-cell, .admin-wrap .backup-version-info { min-width: 0; }
+.admin-wrap :is(input, select, textarea, .btn) { max-width: 100%; }
+.admin-wrap .fm-row > .acts .btn { white-space: normal; }
+#dash[data-active-tab="ops"] .dashboard-heading { display: none; }
+
+@media (max-width: 900px), (max-height: 500px) {
+  .adm-nav { padding: 8px 12px; }
+  .adm-tabs { display: none; }
+  .adm-mobile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    max-width: 600px;
+    margin: 0 auto;
+    font-weight: 700;
+  }
+  .adm-mobile select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 16px;
+    background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+    border-color: color-mix(in srgb, var(--primary) 48%, var(--line));
+  }
+  .adm-mobile option { background: var(--surface); color: var(--text); }
+}
+@media (max-width: 700px) {
+  .admin-wrap { width: calc(100% - 20px); padding-top: 12px; }
+  .admin-wrap > .panel { padding: 14px; border-radius: 18px; }
+  .admin-top { padding: 10px 12px; flex-wrap: wrap; }
+  .admin-top-actions { gap: 6px; flex: 1 1 285px; }
+  .admin-top-actions > * { min-width: 0; }
+  .admin-top-actions .apk-language-toggle { margin: 0; }
+  .dashboard-heading { flex-wrap: wrap; gap: 8px; }
+  .login-brand { flex-wrap: wrap; }
+}
+@media (max-width: 480px) {
+  .admin-top .brand { margin-inline: auto; }
+  .admin-top-actions { justify-content: center; }
+  .admin-top-actions .btn, .admin-top-actions .apk-language-toggle { font-size: 11px; padding: 7px; }
+  .admin-wrap .f, .admin-wrap .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The scan view inherits the panel palette and follows the selected language. */
+.ops-panel {
+  --ops-ok: #69d7ad;
+  --ops-warning: #ffca72;
+  --ops-error: #ff939b;
+  --ops-card: color-mix(in srgb, var(--bg) 42%, var(--surface));
+  --ops-accent: color-mix(in srgb, var(--primary) 44%, var(--text));
+  --ops-border: color-mix(in srgb, var(--primary) 27%, var(--line));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:root[data-theme="light"] .ops-panel {
+  --ops-ok: #126848;
+  --ops-warning: #88500a;
+  --ops-error: #ac303c;
+  --ops-card: color-mix(in srgb, white 66%, var(--surface));
+}
+.ops-panel * { min-width: 0; }
+.ops-panel :is(h2, h3, p, .meta) { margin: 0; }
+.ops-panel h3 { font-size: 16px; line-height: 1.65; }
+.ops-panel :is(button, summary):focus-visible, .adm-nav :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.ops-hero, .ops-progress-meta, .ops-scan-head, .ops-section-title, .ops-file-head, #opsTopApps .ops-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ops-hero { justify-content: flex-start; margin-block-end: 16px; }
+.ops-mark {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--primary) 13%, var(--ops-card));
+  color: var(--ops-accent);
+  border-radius: 15px;
+}
+.ops-kicker { color: var(--muted); font-size: 12px; font-weight: 600; }
+.ops-hero h2 { font-size: clamp(17px, 2vw, 23px); line-height: 1.55; }
+#opsRefresh { flex: none; margin-inline-start: auto; width: auto; min-height: 42px; }
+.ops-server { margin-block-end: 14px; }
+.ops-server summary, .ops-digest summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.ops-panel summary::-webkit-details-marker { display: none; }
+.ops-panel summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin: -4px 3px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.ops-panel details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.ops-server summary { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.ops-metrics, .ops-results, .ops-scan-stats {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ops-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-block-start: 12px; }
+.ops-metric, .ops-row, .ops-scan-card {
+  background: var(--ops-card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 15px;
+}
+.ops-metric { display: grid; align-content: start; gap: 5px; }
+.ops-metric strong { font-size: 15px; }
+.ops-scan-card {
+  padding: clamp(14px, 2.4vw, 24px);
+  border-color: var(--ops-border);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 7%, var(--ops-card)), var(--ops-card) 75%);
+}
+.ops-scan-head, .ops-section-title, .ops-progress-meta { flex-wrap: wrap; }
+.ops-state, .ops-result-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--status-color, var(--ops-accent));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.ops-state::before, .ops-result-badge::before, .ops-live-line i {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ops-panel [data-status="ok"], .ops-state[data-state="completed"], .ops-live-line .done { --status-color: var(--ops-ok); }
+.ops-panel [data-status="warning"] { --status-color: var(--ops-warning); }
+.ops-panel [data-status="error"], .ops-state[data-state="failed"] { --status-color: var(--ops-error); }
+.ops-progress-meta { margin: 16px 0 6px; font-size: 13px; color: var(--muted); }
+#opsScanPercent { font-size: 19px; color: var(--text); }
+.ops-progress-track { height: 9px; border-radius: 99px; background: var(--line); }
+#opsProgressFill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--primary); }
+#opsProgressBar[data-state="completed"] #opsProgressFill { background: var(--ops-ok); }
+.ops-live-line { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 16px; font-size: 13px; }
+.ops-live-line i { color: var(--status-color, var(--muted)); }
+.ops-live-line .running { color: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 15%, transparent); }
+#opsScan {
+  min-height: 44px;
+  background: color-mix(in srgb, var(--primary) 70%, #151525);
+  color: white;
+}
+.ops-panel .ops-disclaimer { margin-block-start: 10px; color: var(--muted); font-size: 12px; line-height: 1.9; }
+.ops-section { margin-block-start: 24px; }
+.ops-panel .ops-section > h3, .ops-section-title { margin-block-end: 12px; }
+.ops-scan-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-block-end: 12px; }
+.ops-scan-stats button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--status-color, var(--text));
+  background: var(--ops-card);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  min-height: 48px;
+  padding: 7px 4px;
+  cursor: pointer;
+}
+.ops-scan-stats strong { font-size: 19px; line-height: 1.35; }
+.ops-scan-stats button[aria-pressed="true"] {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+  background: color-mix(in srgb, currentColor 8%, var(--ops-card));
+}
+.ops-row { font-size: 14px; line-height: 1.7; }
+.ops-results { align-items: start; }
+.ops-results > .meta { grid-column: 1/-1; }
+.ops-file-head { align-items: flex-start; }
+.ops-file-head strong { font-size: 15px; line-height: 1.8; }
+.ops-result small { display: block; font-size: 12px; line-height: 1.9; margin-block-start: 7px; color: var(--muted); }
+.ops-result .ops-issue { color: var(--status-color); }
+.ops-digest { border-block-start: 1px solid var(--line); margin-block-start: 10px; }
+.ops-digest summary { font-size: 12px; padding-top: 5px; color: var(--ops-accent); }
+.ops-size { margin-inline-end: auto; color: var(--muted); font-size: 13px; }
+.ops-hash {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  margin: 6px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: all;
+  font: 13px/1.7 ui-monospace, Consolas, monospace;
+}
+.ops-digest .btn { min-height: 40px; }
+#opsTopApps .meta { text-align: end; flex: none; max-width: 46%; }
+.ops-event { border-inline-start: 3px solid var(--ops-border); }
+.ops-event.warning { border-inline-start-color: var(--ops-warning); }
+.ops-event.error { border-inline-start-color: var(--ops-error); }
+.ops-event.success { border-inline-start-color: var(--ops-ok); }
+.ops-panel .ops-event p, .ops-panel .ops-event time { display: block; margin-block-start: 5px; }
+.ops-event time { font-size: 11px; }
+.ops-event.is-read { color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  #opsProgressFill { transition: width .25s ease; }
+}
+@media (max-width: 760px) {
+  .ops-results { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ops-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ops-metric { padding: 11px; }
+  #opsScan { width: 100%; }
+}
+@media (max-width: 520px) {
+  #opsRefresh span { display: none; }
+  #opsRefresh { width: 42px; padding: 0; }
+  .ops-mark { width: 38px; height: 38px; padding: 7px; }
+  .ops-hero { gap: 8px; margin-block-end: 8px; }
+  .ops-scan-stats { gap: 6px; }
+  .ops-scan-stats button { flex-direction: column; gap: 2px; font-size: 12px; max-width: 100%; }
+  .ops-scan-stats button > * { max-width: 100%; overflow-wrap: anywhere; }
+  .ops-scan-head { gap: 6px; }
+  .ops-row { padding: 12px; border-radius: 14px; }
+  .ops-panel h3 { font-size: 15px; }
+  .ops-file-head strong { font-size: 14px; }
+  .ops-result-badge, .ops-state { padding: 4px 8px; font-size: 11px; }
+}
+@media (max-width: 360px) {
+  .adm-mobile { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .adm-mobile > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

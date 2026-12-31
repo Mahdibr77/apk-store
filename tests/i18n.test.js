@@ -55,3 +55,11 @@ test('updater backup choices have explicit English translations and dynamic prog
   assert.match(source, /Backup in progress/);
   assert.match(source, /Choose backup contents/);
 });
+
+test('scan navigation, results, errors and controls have English translations', () => {
+  for (const phrase of ['🩺 سلامت و اسکن', 'سلامت و امنیت فایل‌ها', 'نتیجه بررسی فایل‌ها',
+    'کپی SHA-256', 'فیلتر نتایج اسکن', 'در حال اسکن', 'تکمیل شد', 'اجرای دوباره اسکن',
+    'مغایرت SHA-256: محتوای فایل با هش ثبت‌شده متفاوت است.']) {
+    assert.ok(source.includes("'" + phrase + "':"), phrase);
+  }
+});

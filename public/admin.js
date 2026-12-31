@@ -45,6 +45,7 @@
     var n = Number(value) || 0;
     if (n >= 1073741824) return (n / 1073741824).toFixed(1) + ' GB';
     if (n >= 1048576) return (n / 1048576).toFixed(0) + ' MB';
+    if (n < 1024) return n + ' B';
     return Math.round(n / 1024) + ' KB';
   }
   function opsNode(tag, cls, text) {
@@ -53,134 +54,270 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  function loadOpsCenter() {
-    return Promise.all([
-      api('GET', '/api/admin/ops/summary'),
-      api('GET', '/api/admin/ops/notifications')
-    ]).then(function (data) {
-      var s = data[0], metrics = $('opsMetrics');
-      metrics.textContent = '';
-      var disk = s.disk ? s.disk.usedPercent + '% استفاده (' + opsBytes(s.disk.freeBytes) + ' آزاد)' : 'نامشخص';
-      var items = [
-        ['وضعیت سرویس', 'فعال · ' + Math.floor(s.service.uptimeSeconds / 3600) + ' ساعت'],
-        ['برنامه‌ها', s.catalog.apps],
-        ['مجموع دانلودها', s.catalog.totalDownloads],
-        ['فضای دیسک', disk],
-        ['حافظه آزاد', opsBytes(s.service.freeMemory)],
-        ['آپلود فعال', s.uploads.active],
-        ['کارهای GitHub', s.github.activeJobs.length],
-        ['خطاهای GitHub', s.github.failedJobs.length]
-      ];
-      items.forEach(function (item) {
-        var card = opsNode('article', 'ops-metric');
-        card.appendChild(opsNode('span', 'meta', item[0]));
-        card.appendChild(opsNode('strong', '', String(item[1])));
-        metrics.appendChild(card);
-      });
-      var top = $('opsTopApps'); top.textContent = '';
-      if (!s.catalog.topApps.length) top.appendChild(opsNode('p', 'meta', 'هنوز برنامه‌ای ثبت نشده است.'));
-      s.catalog.topApps.forEach(function (app) {
-        var row = opsNode('article', 'ops-row');
-        row.appendChild(opsNode('strong', '', app.name));
-        row.appendChild(opsNode('span', 'meta', String(app.downloads) + ' دانلود'));
-        top.appendChild(row);
-      });
-      renderOpsNotifications(data[1]);
-      return api('GET', '/api/admin/ops/scan').then(renderOpsScan);
-    }).catch(function (error) { $('opsMetrics').textContent = 'دریافت وضعیت عملیات ناموفق بود: ' + error.message; });
+  function isolatedText(value, dir) {
+    var node = opsNode('bdi', '', value);
+    node.dir = dir || 'auto';
+    node.setAttribute('data-no-translate', '');
+    return node;
+  }
+  function opsNumber(value) {
+    return nf.format(Number(value) || 0);
+  }
+  function renderOpsSummary(s) {
+    var metrics = $('opsMetrics');
+    metrics.replaceChildren();
+    var disk = opsNode('span');
+    if (s.disk) {
+      disk.append(opsNode('span', '', opsNumber(s.disk.usedPercent) + '٪ استفاده'), ' · ',
+        isolatedText(opsBytes(s.disk.freeBytes), 'ltr'), ' ', opsNode('span', '', 'آزاد'));
+    } else disk.textContent = 'نامشخص';
+    var items = [
+      ['وضعیت سرویس', 'فعال · ' + opsNumber(Math.floor(s.service.uptimeSeconds / 3600)) + ' ساعت'],
+      ['برنامه‌ها', opsNumber(s.catalog.apps)],
+      ['مجموع دانلودها', opsNumber(s.catalog.totalDownloads)],
+      ['فضای دیسک', disk],
+      ['حافظه آزاد', isolatedText(opsBytes(s.service.freeMemory), 'ltr')],
+      ['آپلود فعال', opsNumber(s.uploads.active)],
+      ['کارهای فعال GitHub', opsNumber(s.github.activeJobs.length)],
+      ['خطاهای GitHub', opsNumber(s.github.failedJobs.length)]
+    ];
+    items.forEach(function (item) {
+      var card = opsNode('article', 'ops-metric');
+      var value = opsNode('strong');
+      value.append(item[1]);
+      card.append(opsNode('span', 'meta', item[0]), value);
+      metrics.appendChild(card);
+    });
+    var top = $('opsTopApps');
+    top.replaceChildren();
+    if (!s.catalog.topApps.length) top.appendChild(opsNode('p', 'meta', 'هنوز برنامه‌ای ثبت نشده است.'));
+    s.catalog.topApps.forEach(function (app) {
+      var row = opsNode('article', 'ops-row');
+      var name = opsNode('strong');
+      name.appendChild(isolatedText(app.name));
+      row.append(name, opsNode('span', 'meta', opsNumber(app.downloads) + ' دانلود'));
+      top.appendChild(row);
+    });
   }
   function renderOpsNotifications(data) {
-    var box = $('opsNotifications'); box.textContent = '';
-    var items = data && data.items || [];
+    var box = $('opsNotifications'), items = data.items || [];
+    box.replaceChildren();
+    $('opsRead').disabled = !data.unread;
     if (!items.length) box.appendChild(opsNode('p', 'meta', 'اعلانی ثبت نشده است.'));
     items.slice(0, 30).forEach(function (event) {
       var row = opsNode('article', 'ops-row ops-event ' + (event.severity || 'info'));
-      var content = opsNode('div', '');
-      content.appendChild(opsNode('strong', '', event.title));
-      content.appendChild(opsNode('p', 'meta', event.detail || ''));
-      row.appendChild(content);
-      row.appendChild(opsNode('time', 'meta', new Date(event.at).toLocaleString()));
+      row.classList.toggle('is-read', !!event.readAt);
+      var time = opsNode('time', 'meta');
+      var date = new Date(event.at);
+      if (Number.isFinite(date.getTime())) time.dateTime = date.toISOString();
+      time.dir = 'auto';
+      row.append(opsNode('strong', '', event.title), opsNode('p', 'meta', event.detail || ''), time);
       box.appendChild(row);
     });
+    formatOpsTimes();
   }
-  $('opsRefresh').onclick = loadOpsCenter;
-  var opsPollTimer = null, opsPollBusy = false;
+  function formatOpsTimes() {
+    var locale = document.documentElement.lang === 'en' ? 'en-US' : 'fa-IR';
+    $('opsNotifications').querySelectorAll('time[datetime]').forEach(function (time) {
+      time.textContent = new Date(time.dateTime).toLocaleString(locale);
+    });
+  }
+  document.addEventListener('apk-store:languagechange', formatOpsTimes);
+
+  function copyOpsHash(hash) {
+    function manual() {
+      var selection = window.getSelection(), range = document.createRange();
+      range.selectNodeContents(hash);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      saveToast('کد را انتخاب کردم. آن را دستی کپی کنید.', false);
+    }
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return manual();
+    navigator.clipboard.writeText(hash.textContent).then(function () {
+      saveToast('کد SHA-256 کپی شد.', true);
+    }, manual);
+  }
+  function opsResultCard(item) {
+    var row = opsNode('article', 'ops-row');
+    var status = item.status === 'ok' || item.status === 'warning' ? item.status : 'error';
+    row.dataset.status = status;
+    var detail = opsNode('div', 'ops-result');
+    var head = opsNode('div', 'ops-file-head');
+    var name = opsNode('strong');
+    if (item.name || item.id) name.appendChild(isolatedText(item.name || item.id));
+    else name.textContent = 'برنامه بدون نام';
+    var label = status === 'ok' ? 'سالم' : status === 'warning' ? 'هشدار' : 'خطا';
+    head.append(name, opsNode('span', 'ops-result-badge', label));
+    detail.appendChild(head);
+    var message = opsNode('small', status === 'ok' ? '' : 'ops-issue', item.message || '');
+    // Always surface problems. Keep the repeated success text with the full digest.
+    if (item.message && (status !== 'ok' || !item.sha256)) detail.appendChild(message);
+    var size = isolatedText(opsBytes(item.size), 'ltr');
+    size.className = 'ops-size';
+    if (item.sha256) {
+      var digest = opsNode('details', 'ops-digest');
+      var summary = opsNode('summary');
+      if (item.size != null) summary.appendChild(size);
+      summary.appendChild(isolatedText('SHA-256', 'ltr'));
+      digest.appendChild(summary);
+      if (item.message && status === 'ok') digest.appendChild(message);
+      var hash = opsNode('code', 'ops-hash', item.sha256);
+      hash.setAttribute('dir', 'ltr');
+      var copy = opsNode('button', 'btn sec sm', 'کپی SHA-256');
+      copy.type = 'button';
+      copy.onclick = function () { copyOpsHash(hash); };
+      digest.append(hash, copy);
+      detail.appendChild(digest);
+    } else if (item.size != null) {
+      detail.appendChild(size);
+    }
+    row.appendChild(detail);
+    return row;
+  }
+
+  var opsFilter = 'all', opsScanId = null, opsRows = [];
+  var opsFilters = $('opsPanel').querySelectorAll('.ops-scan-stats button');
+  function filterOpsResults() {
+    var visible = 0;
+    opsFilters.forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.status === opsFilter));
+    });
+    opsRows.forEach(function (row) {
+      row.hidden = opsFilter !== 'all' && row.dataset.status !== opsFilter;
+      if (!row.hidden) visible++;
+    });
+    $('opsEmpty').hidden = visible > 0;
+    if (!visible) $('opsEmpty').textContent = opsRows.length ? 'در این دسته فایلی نیست.' : 'نتیجه‌ای برای نمایش وجود ندارد.';
+  }
+  opsFilters.forEach(function (button) {
+    button.onclick = function () {
+      opsFilter = button.dataset.status;
+      filterOpsResults();
+    };
+  });
+
   function renderOpsScan(scan) {
-    scan = scan || {};
     var progress = Math.max(0, Math.min(100, Number(scan.progress) || 0));
-    $('opsScanPercent').textContent = progress.toLocaleString('fa-IR') + '٪';
-    $('opsScanCount').textContent = (Number(scan.scanned) || 0).toLocaleString('fa-IR') + ' از ' + (Number(scan.total) || 0).toLocaleString('fa-IR') + ' فایل';
+    var busy = scan.state === 'running' || scan.state === 'queued';
+    $('opsScanPercent').textContent = opsNumber(progress) + '٪';
+    $('opsScanCount').textContent = opsNumber(scan.scanned) + ' از ' + opsNumber(scan.total) + ' فایل';
     $('opsProgressFill').style.width = progress + '%';
     $('opsProgressBar').setAttribute('aria-valuenow', String(progress));
+    $('opsProgressBar').dataset.state = scan.state;
+    $('opsScanState').dataset.state = scan.state;
     $('opsScanState').textContent = scan.state === 'running' ? 'در حال اسکن' : scan.state === 'queued' ? 'در صف اجرا' : scan.state === 'completed' ? 'تکمیل شد' : scan.state === 'failed' ? 'ناموفق' : 'آماده';
-    $('opsScanLive').textContent = scan.current ? 'در حال بررسی: ' + scan.current + ' — ' + (scan.message || '') : (scan.message || 'هنوز اسکن اجرا نشده است.');
-    $('opsLiveDot').className = scan.state === 'running' || scan.state === 'queued' ? 'active' : scan.state === 'completed' ? 'done' : '';
-    var results = scan.results || [];
-    $('opsOk').textContent = results.filter(function (x) { return x.status === 'ok'; }).length.toLocaleString('fa-IR');
-    $('opsWarn').textContent = results.filter(function (x) { return x.status === 'warning'; }).length.toLocaleString('fa-IR');
-    $('opsErr').textContent = results.filter(function (x) { return x.status === 'error'; }).length.toLocaleString('fa-IR');
-    var box = $('opsScanDetails'); box.textContent = '';
-    if (!results.length) box.appendChild(opsNode('p', 'meta', 'نتیجه‌ای برای نمایش وجود ندارد.'));
-    results.forEach(function (item) {
-      var row = opsNode('article', 'ops-row');
-      var detail = opsNode('div', 'ops-result');
-      detail.appendChild(opsNode('strong', '', item.name || item.id || 'برنامه بدون نام'));
-      detail.appendChild(opsNode('small', '', item.message || ''));
-      if (item.size) detail.appendChild(opsNode('small', '', 'اندازه فایل: ' + opsBytes(item.size)));
-      if (item.sha256) {
-        var hash = opsNode('small', 'ops-hash', item.sha256);
-        hash.setAttribute('dir', 'ltr');
-        hash.setAttribute('title', 'SHA-256');
-        detail.appendChild(opsNode('span', 'ops-hash-label', 'کد SHA-256'));
-        detail.appendChild(hash);
-      }
-      row.appendChild(detail);
-      var label = item.status === 'ok' ? 'سالم' : item.status === 'warning' ? 'هشدار' : 'خطا';
-      row.appendChild(opsNode('span', 'ops-result-badge ' + item.status, label));
+    var live = $('opsScanLive');
+    if (busy && scan.current) {
+      live.replaceChildren(opsNode('span', '', 'در حال بررسی'), ' ', isolatedText(scan.current), ' — ', opsNode('span', '', scan.message || ''));
+    } else {
+      live.textContent = scan.message || 'هنوز اسکن اجرا نشده است.';
+    }
+    $('opsLiveDot').className = busy ? 'running' : scan.state === 'completed' ? 'done' : '';
+    var results = Array.isArray(scan.results) ? scan.results : [];
+    var box = $('opsScanDetails');
+    // Results are append-only for a scan ID. Keep any open digests and keyboard focus.
+    if (!scan.id || opsScanId !== scan.id || results.length < opsRows.length) {
+      opsScanId = scan.id;
+      opsFilter = 'all';
+      opsRows = [];
+      box.replaceChildren();
+    }
+    for (var i = opsRows.length; i < results.length; i++) {
+      var row = opsResultCard(results[i]);
+      opsRows.push(row);
       box.appendChild(row);
-    });
-    $('opsScan').disabled = scan.state === 'running' || scan.state === 'queued';
-    $('opsScan').textContent = $('opsScan').disabled ? 'اسکن در حال اجرا…' : scan.state === 'completed' ? 'اجرای دوباره اسکن' : 'شروع اسکن کامل';
+    }
+    $('opsAll').textContent = opsNumber(results.length);
+    $('opsOk').textContent = opsNumber(results.filter(function (x) { return x.status === 'ok'; }).length);
+    $('opsWarn').textContent = opsNumber(results.filter(function (x) { return x.status === 'warning'; }).length);
+    $('opsErr').textContent = opsNumber(results.filter(function (x) { return x.status === 'error'; }).length);
+    filterOpsResults();
+    $('opsScan').disabled = busy;
+    $('opsScan').textContent = busy ? 'اسکن در حال اجرا…' : scan.state === 'completed' ? 'اجرای دوباره اسکن' : 'شروع اسکن کامل';
+  }
+
+  var opsPollTimer, opsRequest = 0, opsOverview = 0, opsStarting = false;
+  function opsActive() {
+    return me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'ops';
+  }
+  function loadOpsCenter() {
+    var request = ++opsOverview;
+    var refresh = $('opsRefresh');
+    refresh.disabled = true;
+    return Promise.all([
+      api('GET', '/api/admin/ops/summary').then(function (s) {
+        if (opsActive() && request === opsOverview) renderOpsSummary(s);
+      }),
+      api('GET', '/api/admin/ops/notifications').then(function (data) {
+        if (opsActive() && request === opsOverview) renderOpsNotifications(data);
+      })
+    ]).catch(function (error) {
+      if (opsActive() && request === opsOverview) saveToast('دریافت وضعیت عملیات ناموفق بود. ' + error.message, false);
+    }).finally(function () { if (request === opsOverview && !opsStarting) refresh.disabled = false; });
   }
   function pollOpsScan() {
-    if (opsPollBusy) return;
-    opsPollBusy = true;
+    if (!opsActive()) return;
+    clearTimeout(opsPollTimer);
+    var request = ++opsRequest;
     api('GET', '/api/admin/ops/scan').then(function (scan) {
+      if (!opsActive() || request !== opsRequest) return;
+      var wasBusy = $('opsScanState').dataset.state === 'running' || $('opsScanState').dataset.state === 'queued';
       renderOpsScan(scan);
       if (scan.state === 'running' || scan.state === 'queued') {
-        if (opsPollTimer) clearTimeout(opsPollTimer);
         opsPollTimer = setTimeout(pollOpsScan, 900);
-      } else {
-        opsPollTimer = null;
-        if (scan.state === 'completed') loadOpsCenter();
-      }
+      } else if (wasBusy) loadOpsCenter();
     }).catch(function (e) {
-      $('opsScanLive').textContent = 'دریافت وضعیت اسکن ناموفق بود: ' + e.message;
-      opsPollTimer = setTimeout(pollOpsScan, 2500);
-    }).finally(function () { opsPollBusy = false; });
+      if (!opsActive() || request !== opsRequest) return;
+      $('opsScanLive').textContent = 'دریافت وضعیت اسکن ناموفق بود. ' + e.message;
+      if (e.status !== 403 && e.status !== 401) opsPollTimer = setTimeout(pollOpsScan, 2500);
+    });
   }
   function startOpsScan() {
+    if (!opsActive() || $('opsScan').disabled || opsStarting) return;
+    opsStarting = true;
+    var request = ++opsRequest;
+    clearTimeout(opsPollTimer);
     $('opsScan').disabled = true;
+    $('opsRefresh').disabled = true;
     $('opsScanLive').textContent = 'درخواست شروع اسکن به سرور ارسال می‌شود…';
     api('POST', '/api/admin/ops/scan', {}).then(function (scan) {
+      if (!opsActive() || request !== opsRequest) return;
       renderOpsScan(scan);
       pollOpsScan();
     }).catch(function (e) {
-      $('opsScanLive').textContent = 'شروع اسکن ناموفق بود: ' + e.message;
+      if (!opsActive() || request !== opsRequest) return;
+      $('opsScanLive').textContent = 'شروع اسکن ناموفق بود. ' + e.message;
       $('opsScan').disabled = false;
+    }).finally(function () {
+      opsStarting = false;
+      if (opsActive()) $('opsRefresh').disabled = false;
     });
   }
+  function refreshOpsPanel() {
+    if (!opsActive()) return;
+    loadOpsCenter();
+    pollOpsScan();
+  }
   $('opsScan').onclick = startOpsScan;
-  window.addEventListener('ops-tab-open', function () { loadOpsCenter(); pollOpsScan(); });
+  $('opsRefresh').onclick = refreshOpsPanel;
+  window.addEventListener('ops-tab-open', refreshOpsPanel);
+  window.addEventListener('ops-tab-close', function () {
+    clearTimeout(opsPollTimer);
+    opsRequest++;
+    opsOverview++;
+  });
 
   $('opsRead').onclick = function () {
-    api('POST', '/api/admin/ops/notifications/read', {}).then(loadOpsCenter).catch(function (e) { saveToast(e.message, false); });
+    $('opsRead').disabled = true;
+    api('POST', '/api/admin/ops/notifications/read', {}).then(function () {
+      if (opsActive()) loadOpsCenter();
+    }).catch(function (e) { $('opsRead').disabled = false; saveToast(e.message, false); });
   };
 
   function show(ok) {
     $('dash').hidden = !ok; $('loginBox').hidden = ok;
     if (!ok) { me = null; return; }
-    $('who').textContent = me.username + ' — ' + (me.role === 'manager' ? 'مدیر' : 'معاون');
+    $('who').replaceChildren(isolatedText(me.username), ' — ', el('span', '', me.role === 'manager' ? 'مدیر' : 'معاون'));
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = me.role !== 'manager';

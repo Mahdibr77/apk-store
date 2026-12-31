@@ -21,6 +21,9 @@ test('scan progress counter exists beside percentage and is available to rendere
   assert.match(html, /id="opsProgressBar"/);
 });
 
-test('refreshes cached admin stylesheet after the scan markup fix', () => {
-  assert.ok(html.includes('style.css?v=311'));
+test('admin loads versioned scan assets from the public directory', () => {
+  for (const file of ['admin.css', 'style.css', 'admin.js', 'admin-tabs.js', 'i18n.js']) {
+    assert.ok(html.includes('/' + file + '?v='), file);
+    assert.ok(fs.statSync(path.join(__dirname, '..', 'public', file)).size > 0);
+  }
 });

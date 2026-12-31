@@ -1057,7 +1057,7 @@ app.get('/api/admin/ops/summary', auth, managerOnly, async (_req, res) => {
 const opsScanDB = store(path.join(DATA_DIR, 'ops-scan-state.json'));
 let opsScan = opsScanDB.arr[0] || { id: null, state: 'idle', phase: 'idle', progress: 0, scanned: 0, total: 0, current: '', results: [], startedAt: null, finishedAt: null, message: 'هنوز اسکن اجرا نشده است.' };
 let opsScanRunning = false;
-if (opsScan.state === 'running' || opsScan.state === 'queued') { opsScan.state = 'failed'; opsScan.phase = 'interrupted'; opsScan.message = 'سرور هنگام اسکن قبلی متوقف شده بود؛ برای اطمینان اسکن را دوباره اجرا کنید.'; opsScan.finishedAt = Date.now(); }
+if (opsScan.state === 'running' || opsScan.state === 'queued') { opsScan.state = 'failed'; opsScan.phase = 'interrupted'; opsScan.current = ''; opsScan.message = 'سرور هنگام اسکن قبلی متوقف شده بود؛ برای اطمینان اسکن را دوباره اجرا کنید.'; opsScan.finishedAt = Date.now(); }
 function publicOpsScan() {
   return { id: opsScan.id, state: opsScan.state, phase: opsScan.phase, progress: opsScan.progress, scanned: opsScan.scanned, total: opsScan.total, current: opsScan.current, results: opsScan.results, startedAt: opsScan.startedAt, finishedAt: opsScan.finishedAt, message: opsScan.message, summary: opsScan.summary || null };
 }
@@ -1071,8 +1071,9 @@ async function runOpsScan() {
   const list = apps.slice();
   opsScan.state = 'running'; opsScan.phase = 'preparing'; opsScan.total = list.length;
   opsScan.scanned = 0; opsScan.progress = 0; opsScan.results = []; opsScan.current = '';
-  opsScan.message = 'اسکن کامل فایل‌ها روی سرور آغاز شد.'; await saveOpsScan();
+  opsScan.message = 'اسکن کامل فایل‌ها روی سرور آغاز شد.';
   try {
+    await saveOpsScan();
     for (const appRecord of list) {
       const filename = String(appRecord.file || '');
       opsScan.current = appRecord.name || filename || 'فایل بدون نام';
@@ -1116,14 +1117,22 @@ async function runOpsScan() {
     addOpsEvent('security-scan', 'بررسی سلامت فایل‌ها انجام شد', summary.ok + ' سالم، ' + summary.warning + ' هشدار، ' + summary.error + ' خطا', summary.error ? 'warning' : summary.warning ? 'warning' : 'success');
     await saveOpsScan();
   } catch (error) {
-    opsScan.state = 'failed'; opsScan.phase = 'failed'; opsScan.message = String(error.message || 'خطای اسکن').slice(0, 200); opsScan.finishedAt = Date.now();
-    await saveOpsScan();
+    opsScan.state = 'failed'; opsScan.phase = 'failed'; opsScan.current = ''; opsScan.message = String(error.message || 'خطای اسکن').slice(0, 200); opsScan.finishedAt = Date.now();
+    await saveOpsScan().catch(e => console.error('scan status save failed', e));
   } finally { opsScanRunning = false; }
 }
 app.post('/api/admin/ops/scan', auth, managerOnly, async (_req, res) => {
-  if (opsScanRunning) return res.status(202).json(publicOpsScan());
+  // Claim the queue before the first asynchronous write, including concurrent clicks.
+  if (opsScanRunning || opsScan.state === 'queued') return res.status(202).json(publicOpsScan());
   opsScan = { id: rid(), state: 'queued', phase: 'queued', progress: 0, scanned: 0, total: apps.length, current: '', results: [], startedAt: Date.now(), finishedAt: null, message: 'اسکن در صف اجرا قرار گرفت.' };
-  await saveOpsScan();
+  try {
+    await saveOpsScan();
+  } catch (error) {
+    console.error('scan queue save failed', error);
+    opsScan.state = 'failed'; opsScan.phase = 'failed'; opsScan.finishedAt = Date.now();
+    opsScan.message = 'ذخیره وضعیت اسکن ناموفق بود.';
+    return res.status(500).json({ error: opsScan.message });
+  }
   res.status(202).json(publicOpsScan());
   setImmediate(() => runOpsScan());
 });

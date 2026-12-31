@@ -20,8 +20,12 @@ test('admin navigation hides every tagged section unless its category is active'
   assert.match(tabs, /tag\(\$\('backupPanel'\), 'backup'\)/);
 });
 
-test('admin uses updated responsive navigation and panel styling', () => {
-  assert.ok(html.includes('style.css?v=311'));
-  assert.ok(html.includes('Iranian-inspired responsive operations center'));
-  assert.ok(html.includes('overflow-x:clip'));
+test('mobile and desktop navigation share permissions and the same tab switch', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.css'), 'utf8');
+  assert.ok(tabs.includes('if (!button.hidden) select.add('));
+  assert.ok(tabs.includes('choose(select.value)'));
+  assert.ok(tabs.includes('choose(t[0])'));
+  assert.match(css, /\.adm-tabs\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(css, /\.adm-mobile\s*\{\s*display: grid/);
+  assert.ok(tabs.includes("new Event('ops-tab-close')"));
 });

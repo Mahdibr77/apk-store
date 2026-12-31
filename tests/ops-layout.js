@@ -1,0 +1,84 @@
+'use strict';
+// This script is served only by the disposable smoke-test server. Load the actual
+// admin page in its same-origin preview mode so Helmet and all assets are active.
+(async function checkLayout() {
+  const check = (condition, message) => { if (!condition) throw new Error(message); };
+  async function waitFor(condition, message) {
+    for (let i = 0; i < 160; i++) {
+      if (condition()) return;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+    throw new Error(message);
+  }
+  const login = await fetch('/api/admin/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'manager', password: 'manager-pass-123' })
+  });
+  check(login.ok, 'Smoke manager login failed');
+  sessionStorage.setItem('adm-tab', 'ops');
+  localStorage.setItem('panelTheme', 'light');
+  const frame = document.createElement('iframe');
+  frame.width = '360';
+  frame.height = '820';
+  frame.src = '/admin.html?sizeedit=1';
+  document.body.appendChild(frame);
+  const get = selector => frame.contentDocument.querySelector(selector);
+  await waitFor(() => get('.ops-hash') && get('.ops-metric') && get('.ops-event') && get('.admin-top .apk-language-toggle'), 'Missing initial report, metrics or notification');
+  const doc = frame.contentDocument;
+  const css = element => frame.contentWindow.getComputedStyle(element);
+  const rows = () => [...doc.querySelectorAll('#opsScanDetails article:not([hidden])')];
+  const digest = get('.ops-digest');
+  check(rows().length === 3 && !digest.open, 'Expected three compact results');
+  get('.ops-server summary').click();
+  get('.ops-digest summary').click();
+  const hash = get('.ops-hash');
+  check(hash.textContent === 'abc123ef'.repeat(8), 'The complete digest must be preserved');
+  check(css(hash).direction === 'ltr' && css(hash).unicodeBidi === 'isolate', 'Digest direction');
+  check(get('.ops-file-head bdi').textContent === 'A'.repeat(80), 'Long app name changed');
+  check(css(get('#opsScanDetails')).display === 'grid', 'Scan stylesheet was blocked');
+  const widths = [320, 360, 390, 430, 768, 1024, 1440];
+  for (const language of ['fa', 'en']) {
+    if (language === 'en') get('.admin-top .apk-language-toggle').click();
+    check(css(get('#opsPanel')).direction === (language === 'fa' ? 'rtl' : 'ltr'), 'Wrong direction in ' + language);
+    if (language === 'en') {
+      check(get('#opsScanCount').textContent === '3 of 3 files', 'Untranslated counter');
+      check(!/[\u0600-\u06ff]/.test(get('#opsPanel').innerText), 'Untranslated text in scan');
+      check(get('.adm-mobile select').selectedOptions[0].text.includes('Health'), 'Untranslated menu');
+    }
+    for (const width of widths) {
+      frame.width = String(width);
+      const root = doc.documentElement;
+      const label = language + ' ' + width;
+      check(root.scrollWidth <= root.clientWidth + 1, label + ' document overflow ' + root.scrollWidth + '/' + root.clientWidth);
+      check(hash.clientWidth > 0 && hash.scrollWidth <= hash.clientWidth + 1, label + ' hash overflow');
+      check(get('.adm-mobile select').value === 'ops', label + ' selected section');
+      check((get('.adm-mobile').offsetWidth > 0) === (width < 900), label + ' navigation mode');
+      for (const node of doc.querySelectorAll('.adm-nav, .admin-top, #opsPanel, #opsPanel *')) {
+        if (!node.clientWidth) continue;
+        const rect = node.getBoundingClientRect();
+        check(node.scrollWidth <= node.clientWidth + 1 && rect.left >= -1 && rect.right <= root.clientWidth + 1,
+          label + ' overflow in ' + (node.id || node.className || node.tagName) + ' ' + node.scrollWidth + '/' + node.clientWidth);
+      }
+    }
+  }
+  get('.admin-top .apk-language-toggle').click();
+  check(digest.open && get('#opsScanCount').textContent === '۳ از ۳ فایل', 'Language round trip lost state');
+  for (const status of ['error', 'warning', 'ok']) {
+    get('.ops-scan-stats [data-status="' + status + '"]').click();
+    check(rows().length === 1 && rows()[0].dataset.status === status, 'Wrong filter ' + status);
+  }
+  frame.width = '360';
+  const select = get('.adm-mobile select');
+  for (const key of ['files', 'ops']) {
+    select.value = key;
+    select.dispatchEvent(new Event('change'));
+    check(!!get('#opsPanel').offsetWidth === (key === 'ops'), 'Section isolation ' + key);
+  }
+  await waitFor(() => !get('#opsRefresh').disabled, 'Refresh stuck');
+  check(digest.open, 'Refreshing the same report closed the selected digest');
+  get('#opsScan').click();
+  await waitFor(() => get('#opsScanState').dataset.state === 'completed' && rows().length === 1 &&
+    get('.ops-file-head bdi').textContent === 'Smoke ZIP', 'Live scan did not replace the previous report');
+  check(get('.ops-hash').textContent.length === 64 && get('#opsProgressBar').getAttribute('aria-valuenow') === '100', 'Live scan incomplete');
+  document.body.textContent = 'PASS: scan layout fa/en ' + widths.join(', ') + ' and live scan';
+})().catch(error => { document.body.textContent = 'FAIL: ' + error.message; });

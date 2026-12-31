@@ -17,6 +17,19 @@ trap 'echo "FAILED at smoke.sh line $LINENO" >&2; cat "$TMP/server.log" >&2 2>/d
 cp "$ROOT/server.js" "$ROOT/icon-extract.js" "$ROOT/backup-automation.js" "$ROOT/github-app-updater.js" "$ROOT/github-app-auto-updater.js" "$ROOT/package.json" "$ROOT/package-lock.json" "$TMP/"
 cp -a "$ROOT/public" "$ROOT/node_modules" "$TMP/"
 mkdir -p "$TMP/data" "$TMP/uploads"
+# A persisted report exercises the exact rendered content that can widen a phone screen.
+node - "$TMP/data" <<'NODE'
+const fs = require('node:fs'), data = process.argv[2];
+const sha256 = 'abc123ef'.repeat(8);
+const results = [
+  {name:'A'.repeat(80), status:'ok', sha256, size:77594624, message:'فایل، مسیر، اندازه، نوع محتوا و SHA-256 تأیید شدند.'},
+  {name:'Android Universal', status:'warning', sha256, size:98304, message:'فایل و نوع آن سالم است؛ هش SHA-256 قبلی در اطلاعات برنامه ثبت نشده بود.'},
+  {name:'Windows', status:'error', message:'مغایرت SHA-256: محتوای فایل با هش ثبت‌شده متفاوت است.'}
+];
+fs.writeFileSync(data+'/ops-scan-state.json', JSON.stringify([{id:'fixture', state:'completed', progress:100, scanned:3, total:3, results, message:'اسکن کامل شد.'}]));
+fs.writeFileSync(data+'/ops-events.json', JSON.stringify([{at:Date.now(), title:'بررسی سلامت فایل‌ها انجام شد', detail:'1 سالم، 1 هشدار، 1 خطا'}]));
+NODE
+
 PORT="$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
 SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
 
@@ -120,6 +133,23 @@ curl -fsS -b "$COOKIE" -X POST "$BASE/api/admin/uploads/$UPLOAD_ID/finish" >/dev
 APP_ID="$(curl -fsS "$BASE/api/apps" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s).find(x=>x.name==="Smoke ZIP");if(!a)process.exit(1);process.stdout.write(a.id)})')"
 curl -fsS "$BASE/download/$APP_ID" -o "$TMP/downloaded.zip"
 cmp "$TMP/sample.zip" "$TMP/downloaded.zip"
+
+# Exercise the real CSS and rendering engine on the Ubuntu Actions runner.
+CHROME="$(command -v google-chrome || command -v chromium || true)"
+if [[ -n "$CHROME" ]] && "$CHROME" --version >/dev/null 2>&1; then
+  cp "$ROOT/tests/ops-layout.js" "$TMP/public/ops-layout.js"
+  echo '<!doctype html><meta charset="utf-8"><body><script src="/ops-layout.js"></script></body>' > "$TMP/public/ops-layout.html"
+  timeout 45 "$CHROME" --headless --disable-gpu --disable-dev-shm-usage --no-first-run \
+    --user-data-dir="$TMP/chrome" --virtual-time-budget=18000 --dump-dom "$BASE/ops-layout.html" \
+    > "$TMP/layout-result.txt" 2> "$TMP/chrome.log" || { tail -20 "$TMP/chrome.log"; exit 1; }
+  grep -F 'PASS: scan layout' "$TMP/layout-result.txt" || { head -c 1000 "$TMP/layout-result.txt"; exit 1; }
+  rm "$TMP/public/ops-layout.js" "$TMP/public/ops-layout.html"
+elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  echo 'Missing Chrome on GitHub Actions' >&2
+  exit 1
+else
+  echo 'Skipping browser layout checks: Chrome unavailable'
+fi
 
 # Full backup contains application code, settings, accounts and uploaded software, but never secrets or dependencies.
 curl -fsS -b "$COOKIE" "$BASE/api/admin/backup" -o "$TMP/apk-store-backup.tar.gz"

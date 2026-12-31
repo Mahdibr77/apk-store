@@ -489,6 +489,48 @@
     'وضعیت بررسی خودکار دریافت نشد: ':'Could not load automatic check status: ',
     'بررسی همه برنامه‌های متصل به GitHub در صف اجرا قرار گرفت.':'A scan of all GitHub-linked apps has been queued.',
     'بررسی خودکار هم‌اکنون در حال اجراست.':'An automatic scan is already running.',
+    'بخش‌های پنل':'Panel sections',
+    '⬆ آپلود':'⬆ Upload','📁 فایل‌ها':'📁 Files','🎨 قالب':'🎨 Theme','🖌 ظاهر و لوگو':'🖌 Design & logo',
+    '📢 تبلیغات':'📢 Ads','💬 پشتیبانی':'💬 Support','👥 معاون‌ها':'👥 Deputies','📝 متن‌ها':'📝 Text',
+    '🧩 قالب پنل':'🧩 Panel theme','⬇ دکمه‌ی دانلود':'⬇ Download button','🛡 مدیریت بکاپ':'🛡 Backups',
+    '🔄 به‌روزرسانی':'🔄 Updates','🩺 سلامت و اسکن':'🩺 Health & scan',
+    '🌓 خودکار':'🌓 Auto','☀️ روشن':'☀️ Light','🌙 تاریک':'🌙 Dark','نسخه‌ی پنل: ۶':'Panel version: 6',
+    'مرکز پایش':'Monitoring','سلامت و امنیت فایل‌ها':'File health & security','تازه‌سازی':'Refresh',
+    'وضعیت سرور و آمار فروشگاه':'Server health & store statistics','در حال دریافت وضعیت سرور…':'Loading server status…',
+    'وضعیت سرویس':'Service status','برنامه‌ها':'Apps','مجموع دانلودها':'Total downloads',
+    'فضای دیسک':'Disk usage','آزاد':'free','حافظه آزاد':'Available memory',
+    'آپلود فعال':'Active uploads','کارهای فعال GitHub':'Active GitHub jobs','خطاهای GitHub':'Failed GitHub jobs',
+    'اسکن سلامت و یکپارچگی':'File integrity scan','پیشرفت اسکن فایل‌ها':'File scan progress',
+    'هنوز اسکن اجرا نشده است.':'No scan has run yet.','شروع اسکن کامل':'Start full scan',
+    'این اسکن مسیر، اندازه، نوع و هش فایل‌ها را بررسی می‌کند و جایگزین آنتی‌ویروس نیست.':'This scan checks the path, size, type and hash of each file. It does not scan for malware.',
+    'نتیجه بررسی فایل‌ها':'Scan results','فیلتر نتایج اسکن':'Filter scan results',
+    'همه':'All','سالم':'Passed','هشدار':'Warning','در این دسته فایلی نیست.':'No files match this filter.',
+    'پس از اجرای اسکن، جزئیات هر فایل اینجا نمایش داده می‌شود.':'File details will appear here after the scan.',
+    'نتیجه‌ای برای نمایش وجود ندارد.':'No results yet.','برنامه‌های پربازدید':'Most downloaded apps',
+    'هنوز برنامه‌ای ثبت نشده است.':'No apps yet.','اعلان‌های اخیر':'Recent notifications',
+    'علامت‌گذاری به‌عنوان خوانده‌شده':'Mark all as read','اعلانی ثبت نشده است.':'No notifications yet.',
+    'برنامه بدون نام':'Unnamed app','فایل بدون نام':'Unnamed file','کپی SHA-256':'Copy SHA-256',
+    '✓  کد SHA-256 کپی شد.':'✓  SHA-256 copied.','!  کد را انتخاب کردم. آن را دستی کپی کنید.':'!  Select Copy to copy the highlighted hash.',
+    'در حال اسکن':'Scanning','در صف اجرا':'Queued','تکمیل شد':'Completed','در حال بررسی':'Checking',
+    'اسکن در حال اجرا…':'Scanning…','اجرای دوباره اسکن':'Scan again',
+    'درخواست شروع اسکن به سرور ارسال می‌شود…':'Requesting a scan…',
+    'اسکن کامل فایل‌ها روی سرور آغاز شد.':'The server has started scanning files.',
+    'اسکن در صف اجرا قرار گرفت.':'The scan is queued.','اسکن کامل شد.':'Scan complete.',
+    'سرور هنگام اسکن قبلی متوقف شده بود؛ برای اطمینان اسکن را دوباره اجرا کنید.':'The server stopped during the last scan. Run it again.',
+    'بررسی سلامت فایل‌ها انجام شد':'File integrity scan complete',
+    'فایل، مسیر، اندازه، نوع محتوا و SHA-256 تأیید شدند.':'File, path, size, content type and SHA-256 verified.',
+    'فایل و نوع آن سالم است؛ هش SHA-256 قبلی در اطلاعات برنامه ثبت نشده بود.':'File and type verified. No previous SHA-256 was recorded for comparison.',
+    'نام یا مسیر فایل ناامن است.':'Unsafe filename or path.',
+    'مسیر فایل خارج از پوشه مجاز است.':'The file is outside the allowed folder.',
+    'فایل معمولی نیست یا لینک نمادین است.':'The file is a symbolic link or is not a regular file.',
+    'اندازه فایل خالی یا بیشتر از سقف مجاز است.':'The file is empty or exceeds the size limit.',
+    'پسوند فایل با نوع ثبت‌شده برنامه مطابقت ندارد.':'The extension differs from the saved file type.',
+    'این پسوند در تنظیمات سرور مجاز نیست.':'This extension is not allowed on the server.',
+    'محتوای واقعی فایل با پسوند آن مطابقت ندارد.':'The file contents do not match its extension.',
+    'SHA-256 ثبت‌شده در اطلاعات برنامه معتبر نیست.':'The stored SHA-256 is invalid.',
+    'مغایرت SHA-256: محتوای فایل با هش ثبت‌شده متفاوت است.':'SHA-256 mismatch. The contents differ from the stored hash.',
+    'بررسی فایل ناموفق بود.':'File check failed.','خطای اسکن':'Scan failed.',
+    'ذخیره وضعیت اسکن ناموفق بود.':'Could not save the scan status.',
     'تنظیم منبع GitHub فقط برای مدیر اصلی مجاز است.':'Only the main manager can configure GitHub sources.'
 
   };
@@ -501,11 +543,26 @@
   var scheduled = false;
   var SKIP = 'script,style,pre,code,textarea,input,[contenteditable="true"],[data-no-translate]';
 
-  function exactTranslate(value) {
+  function exactTranslate(value, node) {
+    // Numeric reports are generated in fa-IR. Keep names and checksums untouched.
+    if (node && node.parentElement && node.parentElement.closest('#opsPanel') && /[۰-۹]/.test(value)) {
+      value = value.replace(/[۰-۹]/g, function (n) { return String(n.charCodeAt(0) - 0x06F0); })
+        .replace(/٬/g, ',').replace(/٪/g, '%');
+    }
     if (!value || !/[\u0600-\u06FF]/.test(value)) return value;
     var trimmed = value.trim();
     if (Object.prototype.hasOwnProperty.call(fa, trimmed)) return value.replace(trimmed, fa[trimmed]);
     var patterns = [
+      [/^فعال · ([\d,]+) ساعت$/, 'Online · $1 h'],
+      [/^([\d,]+)% استفاده$/, '$1% used'],
+      [/^([\d,]+) دانلود$/, '$1 downloads'],
+      [/^([\d,]+) از ([\d,]+) فایل$/, '$1 of $2 files'],
+      [/^بررسی (\d+) از (\d+) فایل کامل شد\.$/, 'Checked $1 of $2 files.'],
+      [/^(\d+) سالم، (\d+) هشدار، (\d+) خطا$/, 'Passed $1 · Warnings $2 · Errors $3'],
+      [/^مشکل در بررسی فایل: (.+)$/, 'File check failed for $1'],
+      [/^دریافت وضعیت اسکن ناموفق بود\. (.+)$/, 'Could not load scan status. $1'],
+      [/^شروع اسکن ناموفق بود\. (.+)$/, 'Could not start the scan. $1'],
+      [/^!  دریافت وضعیت عملیات ناموفق بود\. (.+)$/, '!  Could not refresh the dashboard. $1'],
       [/^در حال تهیه بکاپ؛ (\d+)٪ تکمیل شده است\.$/, 'Backup in progress; $1% complete.'],
       [/^(.+)» با موفقیت جایگزین شد\.$/, '$1” was replaced successfully.'],
       [/^(.+)» با موفقیت منتشر شد\.$/, '$1” was published successfully.'],
@@ -593,7 +650,7 @@
       var last = lastAppliedText.get(node);
       if (!originalText.has(node) || (last !== undefined && current !== last)) originalText.set(node, current);
       var source = originalText.get(node);
-      var next = english ? exactTranslate(source) : exactPersian(source);
+      var next = english ? exactTranslate(source, node) : exactPersian(source);
       if (current !== next) node.nodeValue = next;
       lastAppliedText.set(node, next);
     });

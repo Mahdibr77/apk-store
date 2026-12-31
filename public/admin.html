@@ -9,168 +9,10 @@
 <link rel="alternate icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/i18n.css?v=2">
-<link rel="stylesheet" href="/style.css?v=311">
-<style>
-.ops-panel *{box-sizing:border-box;min-width:0}
-.ops-panel{width:100%;max-width:100%;overflow-x:clip}
-.ops-panel [dir="ltr"],.ops-panel code,.ops-panel .ops-hash{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;word-break:break-word;text-align:left;max-width:100%}
-.ops-panel .ops-row,.ops-panel .ops-result{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.ops-panel .ops-row>*{min-width:0;max-width:100%}
-.ops-panel .ops-result small[dir="ltr"]{direction:ltr;unicode-bidi:isolate;text-align:left;overflow-wrap:anywhere;word-break:break-all;max-width:100%}
-@media(max-width:480px){.ops-panel .ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-panel .ops-scan-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-panel .ops-row{gap:8px;padding:12px}.ops-panel .ops-result{width:100%}}
-.ops-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:5px 0 18px}.ops-hero h2{margin:4px 0}.ops-hero p,.ops-scan-head p{margin:4px 0;color:var(--muted);font-size:12px;line-height:1.9}
-.ops-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:14px 0 20px}.ops-metric{display:grid;gap:7px;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface,rgba(120,130,150,.06))}.ops-metric strong{font-size:1.18rem;overflow-wrap:anywhere}
-.ops-scan-card{padding:17px;border:1px solid color-mix(in srgb,var(--primary) 35%,var(--line));border-radius:20px;background:linear-gradient(145deg,color-mix(in srgb,var(--primary) 7%,var(--surface)),var(--surface));box-shadow:0 10px 28px rgba(0,0,0,.06)}
-.ops-scan-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ops-scan-head h3{font-size:17px;margin:5px 0}.ops-state{white-space:nowrap;padding:6px 10px;border-radius:99px;background:color-mix(in srgb,var(--secondary) 14%,transparent);font-size:11px;font-weight:800}
-.ops-progress-meta{display:flex;justify-content:space-between;align-items:center;margin:18px 0 8px}.ops-progress-meta strong{font-size:22px;direction:ltr}.ops-progress-track{height:13px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--muted) 18%,transparent);border:1px solid var(--line)}.ops-progress-track span{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--primary),var(--secondary));transition:width .25s ease}
-.ops-live-line{display:flex;align-items:center;gap:9px;min-height:34px;margin:10px 0;font-size:12px;color:var(--muted)}.ops-live-line i{width:9px;height:9px;flex:none;border-radius:50%;background:var(--muted)}.ops-live-line i.active{background:#d69b36;box-shadow:0 0 0 5px color-mix(in srgb,#d69b36 16%,transparent);animation:opsPulse 1.3s infinite}.ops-live-line i.done{background:#269b69}
-@keyframes opsPulse{50%{opacity:.45}}
-.ops-scan-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:13px 0}.ops-scan-stats div{display:grid;text-align:center;gap:3px;padding:10px;border:1px solid var(--line);border-radius:13px}.ops-scan-stats strong{font-size:21px}.ops-scan-stats span{font-size:11px;color:var(--muted)}.ops-scan-stats div:first-child strong{color:#269b69}.ops-scan-stats div:nth-child(2) strong{color:#d69b36}.ops-scan-stats div:last-child strong{color:#d9534f}
-.ops-actions{display:flex;flex-wrap:wrap;gap:9px;margin:13px 0}.ops-disclaimer{font-size:10px;color:var(--muted);margin:8px 0 0}
-.ops-list{display:grid;gap:8px;margin:10px 0 20px}.ops-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--line);border-radius:12px}.ops-event{align-items:flex-start}.ops-event p{margin:5px 0 0}.ops-event.warning{border-inline-start:3px solid #d69b36}.ops-event.error{border-inline-start:3px solid #d9534f}.ops-event.success{border-inline-start:3px solid #269b69}.ops-result{display:grid;gap:5px}.ops-result small{color:var(--muted);line-height:1.8}.ops-result-badge{font-size:10px;font-weight:800;padding:4px 8px;border-radius:99px;white-space:nowrap}.ops-result-badge.ok{color:#269b69;background:color-mix(in srgb,#269b69 12%,transparent)}.ops-result-badge.warning{color:#b77b1b;background:color-mix(in srgb,#d69b36 15%,transparent)}.ops-result-badge.error{color:#d9534f;background:color-mix(in srgb,#d9534f 12%,transparent)}
-.ops-panel>h3{margin:22px 0 8px;font-size:15px}
-@media(max-width:520px){.ops-hero{align-items:flex-start;flex-direction:column}.ops-hero>.btn{width:100%}.ops-row{align-items:flex-start;flex-direction:column}.ops-scan-card{padding:13px}}
-
-/* Refined Persian operations center: framed copy, clear hierarchy, no bare text */
-#opsPanel{--ops-ink:#392b40;--ops-plum:#75516f;--ops-gold:#c18b4b;--ops-cream:#fffaf3}
-#opsPanel .ops-hero{padding:18px;border:1px solid color-mix(in srgb,var(--ops-plum) 20%,var(--line));border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--ops-plum) 9%,var(--surface)),color-mix(in srgb,var(--ops-gold) 7%,var(--surface)));box-shadow:0 8px 22px rgba(70,48,70,.045)}
-#opsPanel .ops-hero-copy{min-width:0;flex:1}
-#opsPanel .ops-kicker{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid color-mix(in srgb,var(--ops-gold) 35%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--ops-gold) 10%,var(--surface));color:var(--ops-plum);font-size:11px;font-weight:800;letter-spacing:.1px}
-#opsPanel .ops-hero h2{margin:10px 0 7px;line-height:1.55}
-#opsPanel .ops-hero p{display:block;max-width:70ch;margin:0;padding:10px 12px;border-inline-start:3px solid var(--ops-gold);border-radius:9px;background:color-mix(in srgb,var(--surface) 78%,transparent);line-height:2}
-#opsPanel .ops-metric{position:relative;overflow:hidden;min-height:92px;padding:15px;border-radius:17px;background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--ops-plum) 5%,var(--surface)));box-shadow:0 5px 16px rgba(54,40,60,.035)}
-#opsPanel .ops-metric:before{content:"";position:absolute;inset:0 0 0 auto;width:3px;background:linear-gradient(var(--ops-gold),var(--ops-plum));opacity:.8}
-#opsPanel .ops-metric .meta{line-height:1.8}
-#opsPanel .ops-metric strong{line-height:1.6;color:var(--ops-ink)}
-#opsPanel .ops-scan-card{padding:clamp(15px,2.5vw,23px);border-radius:22px;background:linear-gradient(150deg,color-mix(in srgb,var(--ops-plum) 7%,var(--surface)),color-mix(in srgb,var(--ops-gold) 5%,var(--surface)) 58%,var(--surface));border-color:color-mix(in srgb,var(--ops-plum) 24%,var(--line))}
-#opsPanel .ops-scan-head>div{min-width:0}
-#opsPanel .ops-scan-head p{max-width:65ch;padding:9px 11px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--surface) 85%,transparent);line-height:1.9}
-#opsPanel .ops-state{border:1px solid color-mix(in srgb,var(--ops-gold) 40%,var(--line));background:color-mix(in srgb,var(--ops-gold) 12%,var(--surface));color:var(--ops-ink)}
-#opsPanel .ops-progress-meta{flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--surface) 86%,transparent)}
-#opsPanel .ops-progress-meta>span:first-child{font-weight:700}
-#opsPanel .ops-scan-count{margin-inline-start:auto;padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--ops-plum) 10%,var(--surface));font-size:11px;color:var(--ops-plum)}
-#opsPanel .ops-progress-track{height:14px;background:color-mix(in srgb,var(--ops-plum) 9%,var(--surface))}
-#opsPanel .ops-live-line{min-height:44px;padding:10px 12px;border:1px dashed color-mix(in srgb,var(--ops-gold) 48%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--ops-gold) 7%,var(--surface));line-height:1.9}
-#opsPanel .ops-scan-stats>div{min-width:0;padding:13px 8px;border-radius:15px;background:color-mix(in srgb,var(--surface) 88%,transparent);box-shadow:0 4px 12px rgba(54,40,60,.025)}
-#opsPanel .ops-scan-stats>div:first-child{background:color-mix(in srgb,#269b69 8%,var(--surface))}
-#opsPanel .ops-scan-stats>div:nth-child(2){background:color-mix(in srgb,#d69b36 9%,var(--surface))}
-#opsPanel .ops-scan-stats>div:last-child{background:color-mix(in srgb,#d9534f 8%,var(--surface))}
-#opsPanel .ops-section{margin-top:18px;padding:16px;border:1px solid var(--line);border-radius:19px;background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--ops-plum) 3%,var(--surface)));box-shadow:0 6px 18px rgba(54,40,60,.03)}
-#opsPanel .ops-section-title{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding-bottom:11px;border-bottom:1px solid var(--line)}
-#opsPanel .ops-section-title h3{margin:0;padding-inline-start:10px;border-inline-start:3px solid var(--ops-gold);font-size:15px;line-height:1.8}
-#opsPanel .ops-section-note{padding:4px 9px;border-radius:999px;background:color-mix(in srgb,var(--ops-plum) 8%,var(--surface));color:var(--muted);font-size:10px}
-#opsPanel .ops-results{display:grid;gap:9px;min-width:0}
-#opsPanel .ops-results>.meta{margin:0;padding:14px;border:1px dashed color-mix(in srgb,var(--ops-plum) 25%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--ops-plum) 4%,var(--surface));line-height:1.9}
-#opsPanel .ops-row{padding:13px 14px;border-radius:14px;background:color-mix(in srgb,var(--surface) 92%,var(--ops-cream));box-shadow:0 3px 10px rgba(54,40,60,.025)}
-#opsPanel .ops-result{gap:7px}
-#opsPanel .ops-result strong{line-height:1.8;overflow-wrap:anywhere}
-#opsPanel .ops-result small{display:block;max-width:100%;line-height:1.9;overflow-wrap:anywhere}
-#opsPanel .ops-result .ops-hash{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--ops-plum) 5%,var(--surface));font-size:10px;letter-spacing:.1px}
-#opsPanel .ops-hash-label{font-size:10px;color:var(--ops-plum);font-weight:800}
-#opsPanel .ops-disclaimer{padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--surface) 86%,transparent);line-height:1.9}
-#opsPanel .ops-actions .btn{border-radius:12px}
-@media(max-width:520px){
- #opsPanel .ops-hero{padding:14px}
- #opsPanel .ops-section{padding:12px}
- #opsPanel .ops-section-title{align-items:flex-start}
- #opsPanel .ops-scan-head{flex-wrap:wrap}
- #opsPanel .ops-progress-meta{justify-content:flex-start}
- #opsPanel .ops-scan-count{margin-inline-start:0}
- #opsPanel .ops-row{flex-direction:column;align-items:stretch}
- #opsPanel .ops-result-badge{align-self:flex-start}
-}
-
-</style>
-
+<link rel="stylesheet" href="/style.css?v=312">
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
-<style>
-/* Admin UI polish v2.1.41 */
-.admin-wrap{max-width:1120px;padding-top:22px}
-.dashboard-heading{padding:8px 2px 17px;margin-bottom:12px}
-.adm-tabs{position:sticky;top:0;z-index:30;gap:8px;padding:12px 4px;margin:0 -2px 18px;scrollbar-width:thin;overscroll-behavior-inline:contain}
-.adm-tabs button{min-height:42px;padding:9px 15px;border-radius:13px;font-size:12px;font-weight:700;white-space:nowrap;transition:background .18s,border-color .18s,transform .18s}
-.adm-tabs button:active{transform:scale(.97)}
-.adm-tabs button.on{box-shadow:0 5px 14px color-mix(in srgb,var(--primary) 22%,transparent)}
-#dash>[data-tab]{animation:adminPanelIn .2s ease both}
-@keyframes adminPanelIn{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-.admin-wrap>.panel{border-radius:22px;padding:clamp(16px,2.5vw,26px);box-shadow:0 12px 32px rgba(25,20,45,.045)}
-.admin-wrap>.panel h2{font-size:clamp(18px,2vw,23px);letter-spacing:-.25px}
-.admin-wrap>.panel .muted{line-height:1.9}
-.updater-panel,.backup-panel,.ops-panel{overflow:hidden}
-.updater-heading,.backup-hero,.ops-hero{gap:18px}
-@media(max-width:700px){
- .admin-wrap{padding-top:12px;padding-bottom:34px;width:calc(100% - 20px)}
- .dashboard-heading{align-items:flex-start;gap:8px;margin-bottom:8px}
- .adm-tabs{margin-inline:-10px;padding:10px 10px 12px;gap:7px}
- .adm-tabs button{min-height:40px;padding:8px 12px;font-size:11px}
- .admin-wrap>.panel{padding:15px;border-radius:18px;margin-bottom:13px}
-}
-</style>
-
-<style>
-/* Iranian-inspired responsive operations center */
-.ops-panel{--ops-ink:#302b3b;--ops-muted:#777184;--ops-line:#e9e1ed;--ops-purple:#7650a8;--ops-plum:#50366f;--ops-peach:#f5e5dc;--ops-mint:#e5f2eb;color:var(--ops-ink);max-width:100%;min-width:0;overflow:hidden}
-.ops-panel *{box-sizing:border-box;min-width:0}
-.ops-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:clamp(18px,3vw,30px);border:1px solid #eadfed;border-radius:22px;background:radial-gradient(circle at 95% 0%,#f3e4f2 0,transparent 42%),linear-gradient(130deg,#fffaf5,#f5eef8 70%,#f1eaf6);margin-bottom:16px}
-.ops-hero-copy{max-width:680px}.ops-kicker{display:inline-block;color:var(--ops-purple);font-size:11px;font-weight:800;letter-spacing:.2px;margin-bottom:7px}
-.ops-hero h2{font-size:clamp(20px,3vw,27px);line-height:1.55;margin:0 0 6px;color:#392d48}.ops-hero p,.ops-scan-head p{margin:0;color:var(--ops-muted);font-size:13px;line-height:1.9}
-.ops-hero>.btn{flex:none;border-radius:13px}
-.ops-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:14px 0 18px}
-.ops-metric{display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:96px;padding:15px;border:1px solid var(--ops-line);border-radius:17px;background:#fff;box-shadow:0 5px 18px rgba(67,44,80,.035);overflow:hidden}
-.ops-metric span{color:var(--ops-muted);font-size:11px;line-height:1.7}.ops-metric strong{display:block;font-size:clamp(16px,2vw,21px);line-height:1.5;color:#392d48;overflow-wrap:anywhere;word-break:break-word}
-.ops-scan-card{padding:clamp(15px,2.5vw,23px);border:1px solid #e4d7eb;border-radius:22px;background:linear-gradient(145deg,#fbf7fc,#f7f0f8 55%,#fff9f3);box-shadow:0 12px 30px rgba(67,44,80,.055);max-width:100%;overflow:hidden}
-.ops-scan-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.ops-scan-head h3{font-size:18px;line-height:1.55;margin:0 0 4px;color:#392d48}
-.ops-state{flex:none;max-width:42%;white-space:normal;text-align:center;padding:7px 11px;border-radius:99px;background:#eee6f5;color:#68468c;font-size:11px;font-weight:800;line-height:1.5}
-.ops-progress-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:21px 0 8px;font-size:12px;color:var(--ops-muted)}
-.ops-progress-meta strong{font-size:23px;color:var(--ops-plum);font-variant-numeric:tabular-nums;direction:rtl}
-.ops-progress-track{height:12px;width:100%;border-radius:99px;overflow:hidden;background:#e9e1ed;border:1px solid #e2d7e8}
-.ops-progress-track span{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#9870bc,#69468f);transition:width .3s ease}
-.ops-live-line{display:flex;align-items:flex-start;gap:9px;min-height:38px;margin:12px 0;color:#61596b;font-size:12px;line-height:1.9;overflow-wrap:anywhere;word-break:break-word}
-.ops-live-line i{width:9px;height:9px;flex:none;margin-top:7px;border-radius:50%;background:#a49aaa}
-.ops-live-line i.active{background:#d49b48;box-shadow:0 0 0 5px rgba(212,155,72,.14);animation:opsPulse 1.3s infinite}.ops-live-line i.done{background:#398b68}
-@keyframes opsPulse{50%{opacity:.45}}
-.ops-scan-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
-.ops-scan-stats>div{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:12px 8px;border:1px solid var(--ops-line);border-radius:15px;background:#fff}
-.ops-scan-stats strong{font-size:22px;line-height:1.4;font-variant-numeric:tabular-nums}.ops-scan-stats span{font-size:11px;color:var(--ops-muted)}
-.ops-stat-ok strong{color:#398b68}.ops-stat-warn strong{color:#b47b2c}.ops-stat-error strong{color:#c35b5b}
-.ops-actions{display:flex;flex-wrap:wrap;gap:9px;margin:15px 0 8px}.ops-actions .btn{border-radius:13px;min-height:43px}
-.ops-disclaimer{margin:8px 0 0;color:var(--ops-muted);font-size:10px;line-height:1.9}
-.ops-section{margin-top:22px;max-width:100%;min-width:0}
-.ops-section-title{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.ops-section-title h3{font-size:16px;margin:0;color:#392d48}.ops-section-note{font-size:10px;color:var(--ops-muted)}
-.ops-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:100%;min-width:0}
-.ops-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px;border:1px solid var(--ops-line);border-radius:16px;background:#fff;max-width:100%;min-width:0;overflow:hidden}
-.ops-result{display:grid;gap:6px;flex:1 1 auto;min-width:0;max-width:100%;text-align:right}
-.ops-result strong{font-size:13px;line-height:1.8;overflow-wrap:anywhere;word-break:break-word}
-.ops-result small{display:block;max-width:100%;font-size:11px;line-height:1.9;color:var(--ops-muted);overflow-wrap:anywhere;word-break:break-word;unicode-bidi:plaintext}
-.ops-result small[dir="ltr"]{direction:ltr;text-align:left;unicode-bidi:isolate;overflow-wrap:anywhere;word-break:break-all}
-.ops-result-badge{flex:none;align-self:flex-start;font-size:10px;font-weight:800;padding:5px 9px;border-radius:99px;white-space:nowrap;line-height:1.5}
-.ops-result-badge.ok{color:#287451;background:#e5f2eb}.ops-result-badge.warning{color:#96631c;background:#fbf0d9}.ops-result-badge.error{color:#ae4141;background:#f9e7e7}
-.ops-event{align-items:flex-start}.ops-event p{margin:3px 0 0;font-size:11px;line-height:1.8;overflow-wrap:anywhere}.ops-event time{flex:none;max-width:38%;font-size:10px;line-height:1.7;color:var(--ops-muted);direction:ltr;text-align:left;overflow-wrap:anywhere}
-@media(max-width:760px){.ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-results{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){
- .ops-panel{padding:12px!important}
- .ops-hero{padding:16px;border-radius:17px;flex-direction:column;gap:12px}
- .ops-hero>.btn{width:100%}
- .ops-hero h2{font-size:20px}
- .ops-metrics{gap:8px;margin:10px 0 13px}
- .ops-metric{min-height:83px;padding:11px;border-radius:14px}
- .ops-metric strong{font-size:16px}
- .ops-scan-card{padding:14px;border-radius:17px}
- .ops-scan-head h3{font-size:16px}
- .ops-state{font-size:10px;padding:6px 8px}
- .ops-scan-stats{gap:6px}
- .ops-scan-stats>div{padding:9px 4px;gap:4px;flex-direction:column}
- .ops-scan-stats strong{font-size:20px}
- .ops-actions{display:grid;grid-template-columns:minmax(0,1fr)}
- .ops-actions .btn{width:100%}
- .ops-row{padding:12px;border-radius:14px;gap:8px}
- .ops-result strong{font-size:12px}
- .ops-result small{font-size:10px}
- .ops-result-badge{font-size:9px;padding:4px 7px}
-}
-</style>
+<link rel="stylesheet" href="/admin.css?v=1">
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
@@ -196,32 +38,58 @@
   <header class="admin-top"><a class="brand" href="/"><span class="brand-mark">⬡</span> APK STORE <span class="admin-caption">CONTROL PANEL</span></a><div class="admin-top-actions"><strong id="who"></strong><a class="btn ghost sm" href="/">مشاهده سایت ↗</a><button class="btn ghost sm" id="logout">خروج</button></div></header>
   <div class="wrap admin-wrap">
     <div class="dashboard-heading"><div><span class="eyebrow">پنل کاری</span><h1>مدیریت فروشگاه</h1><p class="muted">همه‌چیز برای مدیریت فایل‌ها و کاربران در یک‌جا.</p></div><span class="status-pill"><i></i> سیستم فعال</span></div>
-    <section class="panel ops-panel" id="opsPanel" hidden dir="rtl">
+    <section class="panel ops-panel" id="opsPanel" hidden aria-labelledby="opsTitle">
       <header class="ops-hero">
-        <div class="ops-hero-copy"><span class="ops-kicker">مرکز پایش APK STORE</span><h2>سلامت و امنیت فایل‌ها</h2><p>وضعیت سرور و بررسی یکپارچگی فایل‌های منتشرشده، در یک نمای منظم.</p></div>
-        <button id="opsRefresh" class="btn sec sm" type="button">↻ تازه‌سازی</button>
+        <svg class="ops-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2 3.5 5.5V11c0 5 3.5 9 8.5 11 5-2 8.5-6 8.5-11V5.5Z"/><path d="m8 11.5 2.7 2.7 5.3-5.3"/>
+        </svg>
+        <div><span class="ops-kicker">مرکز پایش</span><h2 id="opsTitle">سلامت و امنیت فایل‌ها</h2></div>
+        <button id="opsRefresh" class="btn sec sm" type="button" aria-label="تازه‌سازی" title="تازه‌سازی">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 5v6h-6M20 11a8 8 0 1 0-1.6 6"/>
+          </svg>
+          <span>تازه‌سازی</span>
+        </button>
       </header>
-      <div class="ops-metrics" id="opsMetrics"><div class="meta">در حال دریافت وضعیت سرور…</div></div>
+      <details class="ops-server">
+        <summary>وضعیت سرور و آمار فروشگاه</summary>
+        <div class="ops-metrics" id="opsMetrics"><p class="meta">در حال دریافت وضعیت سرور…</p></div>
+      </details>
       <section class="ops-scan-card" aria-labelledby="opsScanTitle">
         <div class="ops-scan-head">
-          <div><span class="ops-kicker">بررسی فایل‌ها</span><h3 id="opsScanTitle">اسکن سلامت و یکپارچگی</h3><p>کنترل مسیر، وجود فایل، اندازه، نوع محتوا و تطبیق SHA-256</p></div>
+          <h3 id="opsScanTitle">اسکن سلامت و یکپارچگی</h3>
           <span id="opsScanState" class="ops-state">آماده</span>
         </div>
-        <div class="ops-progress-meta"><span>پیشرفت اسکن</span><strong id="opsScanPercent">۰٪</strong><span id="opsScanCount" class="ops-scan-count">۰ از ۰ فایل</span></div>
+        <div class="ops-progress-meta"><span id="opsScanCount">۰ از ۰ فایل</span><strong id="opsScanPercent">۰٪</strong></div>
         <div class="ops-progress-track" role="progressbar" aria-label="پیشرفت اسکن فایل‌ها" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="opsProgressBar"><span id="opsProgressFill"></span></div>
-        <div class="ops-live-line"><i id="opsLiveDot"></i><span id="opsScanLive" aria-live="polite">هنوز اسکن اجرا نشده است.</span></div>
-        <div class="ops-scan-stats">
-          <div class="ops-stat-ok"><strong id="opsOk">۰</strong><span>فایل سالم</span></div>
-          <div class="ops-stat-warn"><strong id="opsWarn">۰</strong><span>نیازمند بررسی</span></div>
-          <div class="ops-stat-error"><strong id="opsErr">۰</strong><span>خطا</span></div>
-        </div>
-        <div class="ops-actions"><button id="opsScan" class="btn" type="button">شروع اسکن کامل</button><button id="opsRead" class="btn sec" type="button">خواندن اعلان‌ها</button></div>
-        <p class="ops-disclaimer">این ابزار سلامت و یکپارچگی فایل را بررسی می‌کند و جایگزین آنتی‌ویروس تخصصی نیست.</p>
+        <div class="ops-live-line"><i id="opsLiveDot" aria-hidden="true"></i><span id="opsScanLive" role="status">هنوز اسکن اجرا نشده است.</span></div>
+        <button id="opsScan" class="btn" type="button">شروع اسکن کامل</button>
+        <p class="ops-disclaimer">این اسکن مسیر، اندازه، نوع و هش فایل‌ها را بررسی می‌کند و جایگزین آنتی‌ویروس نیست.</p>
       </section>
-      <section class="ops-section"><div class="ops-section-title"><h3>نتیجه بررسی فایل‌ها</h3><span class="ops-section-note">گزارش هر برنامه به‌صورت جداگانه</span></div><div id="opsScanDetails" class="ops-results"><p class="meta">پس از اجرای اسکن، جزئیات هر فایل اینجا نمایش داده می‌شود.</p></div></section>
-      <section class="ops-section"><div class="ops-section-title"><h3>برنامه‌های پربازدید</h3><span class="ops-section-note">بر اساس آمار دانلود</span></div><div id="opsTopApps" class="ops-results"></div></section>
-      <section class="ops-section"><div class="ops-section-title"><h3>اعلان‌های اخیر</h3><span class="ops-section-note">رویدادها و خطاهای ثبت‌شده</span></div><div id="opsNotifications" class="ops-results"></div></section>
+      <section class="ops-section" aria-labelledby="opsResultsTitle">
+        <h3 id="opsResultsTitle">نتیجه بررسی فایل‌ها</h3>
+        <div class="ops-scan-stats" role="group" aria-label="فیلتر نتایج اسکن">
+          <button type="button" data-status="all" aria-pressed="true"><strong id="opsAll">۰</strong><span>همه</span></button>
+          <button type="button" data-status="ok" aria-pressed="false"><strong id="opsOk">۰</strong><span>سالم</span></button>
+          <button type="button" data-status="warning" aria-pressed="false"><strong id="opsWarn">۰</strong><span>هشدار</span></button>
+          <button type="button" data-status="error" aria-pressed="false"><strong id="opsErr">۰</strong><span>خطا</span></button>
+        </div>
+        <div id="opsScanDetails" class="ops-results"></div>
+        <p id="opsEmpty" class="meta" role="status">پس از اجرای اسکن، جزئیات هر فایل اینجا نمایش داده می‌شود.</p>
+      </section>
+      <section class="ops-section" aria-labelledby="opsTopTitle">
+        <h3 id="opsTopTitle">برنامه‌های پربازدید</h3>
+        <div id="opsTopApps" class="ops-results"></div>
+      </section>
+      <section class="ops-section" aria-labelledby="opsEventsTitle">
+        <div class="ops-section-title">
+          <h3 id="opsEventsTitle">اعلان‌های اخیر</h3>
+          <button id="opsRead" class="btn sec sm" type="button">علامت‌گذاری به‌عنوان خوانده‌شده</button>
+        </div>
+        <div id="opsNotifications" class="ops-results"></div>
+      </section>
     </section>
+
     <section class="panel" id="upPanel">
       <h2>آپلود فایل جدید</h2>
       <div id="githubAutoStatus" class="github-auto-status" role="status" aria-live="polite">بررسی خودکار GitHub پس از راه‌اندازی سرویس فعال می‌شود.</div>
@@ -286,7 +154,7 @@
       </div>
 
       <div id="updateStatus" class="updater-status" role="status" aria-live="polite">در حال دریافت نسخه نصب‌شده…</div>
-      <div id="updateVersionInfo" hidden data-state="idle" style="display:none">
+      <div id="updateVersionInfo" hidden data-state="idle">
         <strong id="updateFromVersion"></strong><strong id="updateToVersion"></strong><span id="updateVersionCaption"></span>
       </div>
       <div id="updateProgressTrack" class="updater-progress-track" hidden><div id="updateProgress"></div></div>
@@ -379,7 +247,7 @@
       <div class="backup-footer">
         <div><strong>اعمال تنظیمات و اجرای بکاپ</strong><p class="meta">پس از تغییر زمان‌بندی، مقصد یا محتوای بکاپ، تنظیمات را ذخیره کن.</p></div>
         <div class="acts wrap2"><button id="backupAutoSave" class="btn" type="button">ذخیره تنظیمات بکاپ</button><button id="backupAutoRun" class="btn sec" type="button">▶ اجرای بکاپ همین الان</button></div>
-        <div class="backup-live-status"><div id="backupAutoStatus" class="meta" role="status">وضعیت بکاپ خودکار هنوز دریافت نشده است.</div><div class="prog"><i id="backupAutoProgress" style="width:0%"></i></div><div id="backupAutoMsg" class="msg" role="status"></div></div>
+        <div class="backup-live-status"><div id="backupAutoStatus" class="meta" role="status">وضعیت بکاپ خودکار هنوز دریافت نشده است.</div><div class="prog"><i id="backupAutoProgress"></i></div><div id="backupAutoMsg" class="msg" role="status"></div></div>
       </div>
     </section>
 
@@ -569,9 +437,9 @@
 <script src="/banner.js?v=2"></script>
 <script src="/templates.js?v=8" defer></script>
 <script src="/live-upload.js?v=130"></script>
-<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=167"></script>
-<script src="/admin-tabs.js?v=161" defer></script>
+<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=168"></script>
+<script src="/admin-tabs.js?v=162" defer></script>
 <script src="/texts.js?v=40" defer></script><script src="/logos.js?v=50" defer></script><script src="/colors.js?v=100" defer></script><script src="/panel-layout.js?v=100" defer></script><script src="/dl-click.js?v=306" defer></script><script src="/dl-click-panel.js?v=306" defer></script><script src="/dl-panel.js?v=306" defer></script><script src="/txt.js?v=40" defer></script>
-<script src="/i18n.js?v=3" defer></script>
+<script src="/i18n.js?v=4" defer></script>
 </body>
 </html>
