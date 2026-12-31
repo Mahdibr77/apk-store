@@ -110,14 +110,34 @@
           <button id="devopsStop" class="btn sec" type="button" disabled>■ توقف عملیات</button>
           <button id="devopsRefresh" class="btn sec" type="button">تازه‌سازی</button>
         </div>
-        <p class="ops-disclaimer">برای ایمنی، این نسخه پروژه را در پوشه موقت و ایزوله آزمایش می‌کند؛ فایل‌های زنده، .env، داده‌ها، آپلودها و node_modules را تغییر یا کپی نمی‌کند. انتشار بدون تأیید مدیر انجام نمی‌شود.</p>
+        <p class="ops-disclaimer">بررسی‌ها در محیط موقت انجام می‌شوند. اصلاحیه‌های AI فعلاً فقط فایل‌های رابط کاربری public را هدف می‌گیرند؛ قبل از انتشار Diff و تست‌ها نمایش داده می‌شوند و تأیید مدیر الزامی است. در صورت شکست تست‌های پس از انتشار، بکاپ فایل‌های تغییرکرده بازگردانی می‌شود.</p>
       </section>
       <div class="devops-columns">
         <section class="ops-section"><h3>گزارش تست‌ها</h3><div id="devopsChecks" class="devops-checks"><p class="meta">هنوز بررسی‌ای اجرا نشده است.</p></div></section>
-        <section class="ops-section"><h3>تحلیل هوش مصنوعی</h3><div id="devopsAnalysis" class="devops-analysis">برای فعال شدن تحلیل هوش مصنوعی، AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL را در فایل محیطی سرور تنظیم کن.</div></section>
+        <section class="ops-section"><h3>تحلیل هوش مصنوعی</h3><div id="devopsAnalysis" class="devops-analysis">برای فعال شدن تحلیل و اصلاح هوشمند، AI را در تنظیمات همین پنل فعال کن. بدون API، بررسی‌ها و تست‌های معمول فعال می‌مانند.</div></section>
       </div>
       <section class="ops-section"><div class="ops-section-title"><h3>گزارش زنده فعالیت Agent</h3><span id="devopsLiveBadge" class="ops-state">قطع</span></div><div id="devopsLogs" class="devops-logs" role="log" aria-live="polite"><p class="meta">رویدادها پس از شروع بررسی اینجا نمایش داده می‌شوند.</p></div></section>
-      <section class="devops-release-gate"><strong>دروازه انتشار</strong><p id="devopsReleaseGate">انتشار خودکار غیرفعال است. پس از تکمیل اتصال GitHub و تعریف فرایند انتشار، تأیید نهایی مدیر در همین بخش اضافه می‌شود.</p><span class="ops-state">تأیید مدیر الزامی</span></section>
+      <section class="ops-section devops-settings">
+        <div class="ops-section-title"><h3>تنظیمات هوش مصنوعی (اختیاری)</h3><span id="devopsSettingsState" class="ops-state">غیرفعال</span></div>
+        <label class="check-row"><input id="devopsAiEnabled" type="checkbox"> فعال‌سازی قابلیت‌های AI</label>
+        <label for="devopsApiKey">کلید API (برای حفظ کلید فعلی خالی بگذار)</label><input id="devopsApiKey" type="password" dir="ltr" autocomplete="new-password" maxlength="5000" placeholder="API key">
+        <div class="devops-settings-grid"><div><label for="devopsModel">شناسه مدل</label><input id="devopsModel" type="text" dir="ltr" maxlength="120" placeholder="مدل API"></div><div><label>کلید ذخیره‌شده</label><div id="devopsKeyHint" class="devops-key-hint">تنظیم نشده</div></div></div>
+        <div class="devops-actions"><button id="devopsSaveSettings" class="btn" type="button">ذخیره تنظیمات</button><button id="devopsTestSettings" class="btn sec" type="button">آزمایش اتصال</button><button id="devopsClearKey" class="btn danger" type="button">حذف کلید ذخیره‌شده</button></div>
+        <p id="devopsSettingsMessage" class="meta" role="status">بدون تنظیم API، اسکن و تست‌های معمول همچنان کار می‌کنند.</p>
+      </section>
+      <section class="ops-section devops-repair">
+        <h3>تولید اصلاحیه با هوش مصنوعی</h3>
+        <label for="devopsRepairPrompt">شرح باگ یا تغییر موردنظر</label>
+        <textarea id="devopsRepairPrompt" rows="4" maxlength="4000" placeholder="مثلاً: در موبایل، کارت‌های بخش اسکن از عرض صفحه بیرون می‌زنند؛ علت را بررسی و اصلاح کن."></textarea>
+        <div class="devops-actions"><button id="devopsGenerateRepair" class="btn" type="button">تولید اصلاحیه و اجرای تست‌ها</button><span id="devopsRepairMessage" class="meta" role="status">اصلاحیه ابتدا فقط در محیط جداگانه ساخته و آزمایش می‌شود.</span></div>
+      </section>
+      <section id="devopsProposal" class="ops-section devops-proposal" hidden>
+        <div class="ops-section-title"><h3>بازبینی اصلاحیه (Diff)</h3><span id="devopsProposalState" class="ops-state">در انتظار بررسی</span></div>
+        <p id="devopsProposalSummary" class="meta"></p>
+        <div id="devopsDiffFiles" class="devops-diff-files"></div>
+        <div class="devops-actions"><button id="devopsApproveRepair" class="btn" type="button">تأیید من و انتشار اصلاحیه</button><button id="devopsDiscardRepair" class="btn sec" type="button">رد اصلاحیه</button><span id="devopsApprovalMessage" class="meta">انتشار فقط با تأیید مدیر انجام می‌شود.</span></div>
+      </section>
+      <section class="devops-release-gate"><strong>دروازه انتشار</strong><p id="devopsReleaseGate">ابتدا اصلاحیه در محیط ایزوله تست می‌شود. انتشار پس از تأیید مدیر انجام می‌شود و در صورت شکست تست‌های پس از انتشار، فایل‌های تغییرکرده از بکاپ بازگردانی می‌شوند.</p><span class="ops-state">تأیید مدیر الزامی</span></section>
     </section>
 
     <section class="panel" id="upPanel">

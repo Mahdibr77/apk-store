@@ -50,3 +50,20 @@ test('AI DevOps control center is registered as a manager-only live admin tab', 
   assert.match(tabs, /\['devops'.*'devopsPanel'\]/);
   assert.match(css, /AI DevOps Control Center/);
 });
+
+test('AI settings and repair lifecycle endpoints are manager-only', () => {
+  for (const route of [
+    "app.get('/api/admin/devops/settings', auth, managerOnly",
+    "app.put('/api/admin/devops/settings', auth, managerOnly",
+    "app.post('/api/admin/devops/settings/test', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/generate', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/approve', auth, managerOnly",
+    "app.post('/api/admin/devops/repair/discard', auth, managerOnly"
+  ]) assert.ok(server.includes(route), route);
+  assert.ok(admin.includes('devopsSaveSettings'));
+  assert.ok(admin.includes('devopsGenerateRepair'));
+  assert.ok(admin.includes('devopsApproveRepair'));
+  assert.ok(admin.includes('devopsDiscardRepair'));
+  assert.ok(html.includes('devopsApiKey'));
+  assert.ok(html.includes('devopsDiffFiles'));
+});

@@ -27,7 +27,11 @@ function createAiDevops(options) {
   const root = path.resolve(options.root);
   const dataDir = path.resolve(options.dataDir);
   const stateFile = path.join(dataDir, 'ai-devops-state.json');
+  const settingsFile = path.join(dataDir, 'ai-devops-settings.enc.json');
+  const settingsKey = crypto.scryptSync(String(options.secret || ''), 'apk-store-ai-devops-settings-v1', 32);
+  let aiSettings = { enabled: false, model: '', apiKey: '' };
   const runCommand = options.runCommand || execFileAsync;
+  const fetchAI = options.fetch || fetch;
   const events = new EventEmitter();
   let controller = null;
   let running = false;
@@ -35,7 +39,7 @@ function createAiDevops(options) {
   let state = {
     id: null, status: 'idle', phase: 'idle', progress: 0, current: '',
     startedAt: null, finishedAt: null, updatedAt: Date.now(),
-    logs: [], checks: [], analysis: '', error: ''
+    logs: [], checks: [], analysis: '', error: '', proposal: null
   };
 
   try {
@@ -51,12 +55,72 @@ function createAiDevops(options) {
     state.updatedAt = Date.now();
   }
 
+  function encryptSettings(value) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', settingsKey, iv);
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+    return { version: 1, iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: encrypted.toString('base64') };
+  }
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+      if (!saved || saved.version !== 1) throw new Error('unsupported settings version');
+      const decipher = crypto.createDecipheriv('aes-256-gcm', settingsKey, Buffer.from(saved.iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(saved.tag, 'base64'));
+      const plain = Buffer.concat([decipher.update(Buffer.from(saved.data, 'base64')), decipher.final()]).toString('utf8');
+      const parsed = JSON.parse(plain);
+      if (parsed && typeof parsed.apiKey === 'string' && typeof parsed.model === 'string') aiSettings = { enabled: parsed.enabled === true, model: parsed.model, apiKey: parsed.apiKey };
+    } catch (_) { if (fs.existsSync(settingsFile)) console.error('AI DevOps settings could not be decrypted; AI remains disabled.'); }
+  }
+  loadSettings();
+  async function persistSettings() {
+    await fsp.mkdir(dataDir, { recursive: true, mode: 0o700 });
+    const temp = settingsFile + '.tmp-' + process.pid;
+    await fsp.writeFile(temp, JSON.stringify(encryptSettings(aiSettings)), { mode: 0o600 });
+    await fsp.rename(temp, settingsFile);
+    await fsp.chmod(settingsFile, 0o600).catch(() => {});
+  }
+  function publicSettings() {
+    return { enabled: aiSettings.enabled, configured: !!(aiSettings.apiKey && aiSettings.model), model: aiSettings.model, keyConfigured: !!aiSettings.apiKey, keyHint: aiSettings.apiKey ? 'کلید API ذخیره شده' : '' };
+  }
+  async function saveSettings(input) {
+    const body = input && typeof input === 'object' ? input : {};
+    const enabled = body.enabled === true;
+    const model = String(body.model || aiSettings.model || '').trim().slice(0, 120);
+    let apiKey = aiSettings.apiKey;
+    if (body.clearKey === true) apiKey = '';
+    else if (typeof body.apiKey === 'string' && body.apiKey.trim()) apiKey = body.apiKey.trim().slice(0, 5000);
+    if (typeof body.apiKey === 'string' && body.apiKey.trim().length > 5000) throw new Error('طول کلید API بیش از حد مجاز است.');
+    if (enabled && (!apiKey || !model)) throw new Error('برای فعال‌سازی AI، کلید API و نام مدل را وارد کنید.');
+    if (model && !/^[A-Za-z0-9._:/-]{1,120}$/.test(model)) throw new Error('شناسه مدل معتبر نیست.');
+    aiSettings = { enabled, model, apiKey };
+    await persistSettings();
+    log('info', enabled ? 'تنظیمات AI ذخیره و فعال شد.' : 'تنظیمات AI ذخیره شد؛ قابلیت‌های AI غیرفعال هستند.');
+    return publicSettings();
+  }
+  async function callAI(input, maxOutputTokens = 12000) {
+    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) throw new Error('قابلیت هوش مصنوعی فعال نیست یا تنظیمات API کامل نشده است.');
+    const response = await fetchAI('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: 'Bearer ' + aiSettings.apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: aiSettings.model, max_output_tokens: maxOutputTokens, input }), signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
+    const data = await response.json();
+    const output = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
+    if (!output) throw new Error('پاسخ متنی از API هوش مصنوعی دریافت نشد.');
+    return output;
+  }
+  async function testConnection() { return { ok: true, message: redact(await callAI('Reply with exactly: AI DevOps connection OK.', 80)).slice(0, 200) }; }
   function snapshot() {
-    return JSON.parse(JSON.stringify({
+    const copy = JSON.parse(JSON.stringify({
       ...state,
-      aiConfigured: !!(process.env.AI_DEVOPS_API_KEY && process.env.AI_DEVOPS_MODEL),
+      aiConfigured: !!(aiSettings.enabled && aiSettings.apiKey && aiSettings.model),
+      aiSettings: publicSettings(),
       releasePolicy: 'approval-required'
     }));
+    if (copy.proposal && Array.isArray(copy.proposal.edits)) {
+      copy.proposal.edits = copy.proposal.edits.map(edit => ({
+        path: edit.path, diff: edit.diff, beforeHash: edit.beforeHash, afterHash: edit.afterHash
+      }));
+    }
+    return copy;
   }
 
   function persist() {
@@ -185,29 +249,157 @@ function createAiDevops(options) {
   }
 
   async function aiReview(report) {
-    const key = process.env.AI_DEVOPS_API_KEY;
-    const model = process.env.AI_DEVOPS_MODEL;
-    if (!key || !model) {
-      log('warning', 'تحلیل هوش مصنوعی اجرا نشد؛ AI_DEVOPS_API_KEY و AI_DEVOPS_MODEL در تنظیمات سرور تعریف نشده‌اند.');
+    if (!aiSettings.enabled || !aiSettings.apiKey || !aiSettings.model) {
+      log('info', 'AI غیرفعال است؛ بررسی‌ها و تست‌های معمول بدون سرویس هوش مصنوعی ادامه یافتند.');
       return '';
     }
-    log('info', 'ارسال خلاصه نتایج به مدل هوش مصنوعی برای تحلیل');
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        input: 'You are a senior DevOps reviewer. Analyze this automated test report. Do not claim that tests prove production safety. Return concise Persian findings with severity, evidence, and next action. Do not suggest running destructive commands. Report only issues supported by the report.\n\n' + JSON.stringify(report)
-      }),
-      signal: AbortSignal.timeout(90000)
-    });
-    if (!response.ok) throw new Error('AI API پاسخ موفق نداد: HTTP ' + response.status);
-    const data = await response.json();
-    const text = data.output_text || (Array.isArray(data.output) ? data.output.flatMap(x => x.content || []).filter(x => x.type === 'output_text').map(x => x.text).join('\n') : '');
-    if (!text) throw new Error('پاسخ متنی از API هوش مصنوعی دریافت نشد.');
+    log('info', 'ارسال گزارش و خلاصه کد به مدل هوش مصنوعی برای تحلیل');
+    const text = await callAI('You are a senior DevOps reviewer. Analyze this automated test report. Do not claim tests prove production safety. Return concise Persian findings with severity, evidence, and next action. Report only issues supported by the report.\\n\\n' + JSON.stringify(report), 12000);
     return redact(text).slice(0, 12000);
   }
 
+  function safeRepairPath(relative) {
+    if (typeof relative !== 'string' || relative.length > 180 || relative.includes('\\') || relative.startsWith('/')) return false;
+    if (path.posix.normalize(relative) !== relative || relative.startsWith('../') || relative.includes('/../')) return false;
+    return /^public\/[A-Za-z0-9_./-]+\.(?:js|css|html)$/.test(relative) && !relative.split('/').some(part => !part || part.startsWith('.'));
+  }
+  function makeDiff(before, after) {
+    const a = String(before).split('\n'), b = String(after).split('\n');
+    if (a.length * b.length > 90000) return 'Diff is too large; inspect before/after source separately.';
+    const dp = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    const out = []; let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) out.push(' ' + a[i++]), j++;
+      else if (j < b.length && (i === a.length || dp[i][j + 1] >= dp[i + 1][j])) out.push('+' + b[j++]);
+      else out.push('-' + a[i++]);
+      if (out.length > 1200) { out.push('… Diff truncated.'); break; }
+    }
+    return out.join('\n');
+  }
+  async function generateRepair(request) {
+    if (running) throw new Error('ابتدا عملیات جاری را تمام کنید.');
+    if (state.proposal && state.proposal.status === 'awaiting-approval') throw new Error('ابتدا اصلاحیه منتظر تأیید را منتشر یا رد کن.');
+    if (!aiSettings.enabled) throw new Error('ابتدا AI را در تنظیمات پنل فعال و اتصال را آزمایش کنید.');
+    const prompt = String(request && request.prompt || '').trim().slice(0, 4000);
+    if (!prompt) throw new Error('شرح باگ یا درخواست اصلاح الزامی است.');
+    running = true; controller = new AbortController();
+    const workspace = path.join(os.tmpdir(), 'apk-store-ai-repair-' + crypto.randomBytes(8).toString('hex'));
+    state = { id: crypto.randomBytes(12).toString('hex'), status: 'running', phase: 'ai-analysis', progress: 5, current: 'آماده‌سازی محیط اصلاح ایزوله', startedAt: Date.now(), finishedAt: null, updatedAt: Date.now(), logs: [], checks: [], analysis: '', error: '', proposal: null };
+    publish('started', snapshot());
+    try {
+      await fsp.mkdir(workspace, { recursive: true, mode: 0o700 });
+      await copyWorkspace(workspace);
+      await setPhase('ai-analysis', 18, 'تحلیل درخواست و فایل‌های رابط کاربری');
+      const files = (await collectReviewContext(workspace)).filter(file => file.path.startsWith('public/'));
+      if (!files.length) throw new Error('فایل‌های رابط کاربری برای تحلیل پیدا نشدند.');
+      const input = [
+        'You are a senior application engineer. Propose a minimal and safe source repair.',
+        'Return ONLY JSON: {"summary":"Persian summary","edits":[{"path":"public/file.js","content":"complete replacement file content"}]}.',
+        'Only edit existing files under public/. Only .js, .css and .html files. Never edit server-side code, package manifests, credentials, tests, deployment scripts or data.',
+        'Do not add dependencies. If no safe fix is supported, return an empty edits array.',
+        'MANAGER REQUEST:\n' + prompt,
+        'SOURCE FILES:\n' + JSON.stringify(files)
+      ].join('\n\n');
+      const raw = await callAI(input, 16000);
+      let parsed;
+      try { parsed = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')); }
+      catch (_) { throw new Error('پاسخ AI قالب JSON معتبر نداشت؛ هیچ فایلی تغییر نکرد.'); }
+      if (!parsed || !Array.isArray(parsed.edits) || parsed.edits.length > 10) throw new Error('ساختار اصلاحیه AI معتبر نیست.');
+      const edits = [];
+      const editedPaths = new Set();
+      for (const item of parsed.edits) {
+        const relative = item && item.path;
+        if (!safeRepairPath(relative) || typeof item.content !== 'string' || item.content.length > 250000 || editedPaths.has(relative)) throw new Error('اصلاحیه شامل مسیر تکراری، غیرمجاز یا محتوای بیش از حد است.');
+        editedPaths.add(relative);
+        const livePath = path.join(root, relative), stagedPath = path.join(workspace, relative);
+        const stat = await fsp.lstat(livePath);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('فایل هدف معتبر نیست: ' + relative);
+        const before = await fsp.readFile(stagedPath, 'utf8'), after = item.content;
+        if (before === after) continue;
+        await fsp.writeFile(stagedPath, after, { mode: stat.mode & 0o755 });
+        edits.push({ path: relative, before, after, beforeHash: crypto.createHash('sha256').update(before).digest('hex'), afterHash: crypto.createHash('sha256').update(after).digest('hex'), diff: makeDiff(before, after) });
+      }
+      if (!edits.length) throw new Error('AI اصلاحیه قابل اعمالی تولید نکرد؛ هیچ فایلی تغییر نکرد.');
+      state.proposal = { id: crypto.randomBytes(12).toString('hex'), status: 'testing', summary: redact(parsed.summary || 'اصلاحیه پیشنهادی AI'), createdAt: Date.now(), edits };
+      await persist();
+      await setPhase('staging-tests', 35, 'اجرای تست‌ها روی اصلاحیه در محیط جداگانه');
+      await command(workspace, 'npm ci (repair staging)', 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
+      await command(workspace, 'npm test (repair staging)', 'npm', ['test']);
+      for (const edit of edits.filter(x => x.path.endsWith('.js'))) await command(workspace, 'node --check ' + edit.path, process.execPath, ['--check', edit.path], 30000);
+      state.proposal.status = 'awaiting-approval'; state.proposal.testsPassed = true;
+      state.status = 'awaiting-approval'; state.phase = 'awaiting-approval'; state.progress = 100;
+      state.current = 'تست‌ها موفق بودند؛ منتظر تأیید مدیر برای انتشار'; state.finishedAt = Date.now();
+      state.analysis = redact(parsed.summary || 'اصلاحیه آماده بازبینی است.');
+      log('success', 'اصلاحیه در محیط ایزوله تست شد و برای تأیید مدیر آماده است.');
+      publish('proposal-ready', snapshot());
+      return snapshot();
+    } catch (error) {
+      state.status = controller && controller.signal.aborted ? 'canceled' : 'failed'; state.phase = state.status;
+      state.error = redact(error.message); state.current = ''; state.finishedAt = Date.now();
+      if (state.proposal) state.proposal.status = 'tests-failed';
+      log('error', state.error); publish('failed', snapshot()); throw error;
+    } finally {
+      await fsp.rm(workspace, { recursive: true, force: true }).catch(() => {});
+      controller = null; await persist().catch(() => {}); running = false;
+    }
+  }
+  async function discardRepair(proposalId) {
+    if (running) throw new Error('در زمان اجرای عملیات امکان رد اصلاحیه وجود ندارد.');
+    if (!state.proposal || state.proposal.id !== String(proposalId || '') || state.proposal.status !== 'awaiting-approval') throw new Error('اصلاحیه منتظر تأیید پیدا نشد.');
+    state.proposal.status = 'rejected'; state.proposal.rejectedAt = Date.now();
+    state.status = 'completed'; state.phase = 'rejected'; state.current = 'اصلاحیه توسط مدیر رد شد؛ هیچ فایل زنده‌ای تغییر نکرد.';
+    log('warning', 'مدیر اصلاحیه پیشنهادی را رد کرد؛ فایل‌های پروژه دست‌نخورده ماندند.');
+    publish('proposal-rejected', snapshot());
+    await persist();
+    return snapshot();
+  }
+  async function approveRepair(proposalId) {
+    if (running) throw new Error('یک عملیات دیگر در حال اجراست.');
+    const proposal = state.proposal;
+    if (!proposal || proposal.id !== String(proposalId || '') || proposal.status !== 'awaiting-approval' || proposal.testsPassed !== true) throw new Error('اصلاحیه معتبر و آماده انتشار برای تأیید پیدا نشد.');
+    running = true; controller = new AbortController();
+    state.status = 'running'; state.phase = 'backup';
+    const backupDir = path.join(dataDir, 'ai-devops-backups', proposal.id);
+    const written = [];
+    try {
+      await fsp.mkdir(backupDir, { recursive: true, mode: 0o700 });
+      await setPhase('backup', 15, 'تهیه نسخه پشتیبان از فایل‌های هدف');
+      for (const edit of proposal.edits) {
+        if (!safeRepairPath(edit.path)) throw new Error('مسیر فایل در زمان انتشار معتبر نیست.');
+        const target = path.join(root, edit.path), stat = await fsp.lstat(target);
+        if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('فایل هدف تغییر کرده یا معتبر نیست: ' + edit.path);
+        const current = await fsp.readFile(target, 'utf8');
+        if (crypto.createHash('sha256').update(current).digest('hex') !== edit.beforeHash) throw new Error('فایل از زمان تولید اصلاحیه تغییر کرده است؛ اصلاحیه جدید تولید کن: ' + edit.path);
+        const backup = path.join(backupDir, edit.path); await fsp.mkdir(path.dirname(backup), { recursive: true, mode: 0o700 });
+        await fsp.copyFile(target, backup); await fsp.chmod(backup, 0o600);
+      }
+      await setPhase('deploy', 35, 'اعمال اصلاحیه تأییدشده');
+      for (const edit of proposal.edits) {
+        const target = path.join(root, edit.path), stat = await fsp.stat(target);
+        const temp = target + '.ai-devops-' + crypto.randomBytes(6).toString('hex') + '.tmp';
+        await fsp.writeFile(temp, edit.after, { mode: stat.mode & 0o777, flag: 'wx' }); await fsp.rename(temp, target); written.push(edit);
+      }
+      await setPhase('post-deploy-tests', 65, 'اجرای تست‌های پس از انتشار');
+      await command(root, 'npm test (post-deploy)', 'npm', ['test'], 10 * 60 * 1000);
+      for (const edit of proposal.edits.filter(x => x.path.endsWith('.js'))) await command(root, 'node --check ' + edit.path, process.execPath, ['--check', edit.path], 30000);
+      proposal.status = 'deployed'; proposal.deployedAt = Date.now(); proposal.backupPath = path.relative(root, backupDir);
+      state.status = 'completed'; state.phase = 'completed'; state.progress = 100; state.current = 'اصلاحیه منتشر شد؛ نسخه پشتیبان حفظ شده است.'; state.finishedAt = Date.now();
+      log('success', 'اصلاحیه تأییدشده منتشر شد و تست‌های پس از انتشار موفق بودند.'); publish('deployed', snapshot()); return snapshot();
+    } catch (error) {
+      log('error', 'انتشار ناموفق بود؛ بازگردانی خودکار آغاز می‌شود.', error.message);
+      let rollbackFailed = false;
+      for (const edit of written.reverse()) {
+        try { const backup = path.join(backupDir, edit.path), target = path.join(root, edit.path); const temp = target + '.rollback-' + crypto.randomBytes(6).toString('hex') + '.tmp'; await fsp.copyFile(backup, temp); await fsp.rename(temp, target); }
+        catch (rollbackError) { rollbackFailed = true; log('critical', 'بازگردانی خودکار فایل ناموفق بود: ' + edit.path, rollbackError.message); }
+      }
+      proposal.status = rollbackFailed ? 'rollback-failed' : 'rolled-back'; proposal.rollbackAt = Date.now();
+      state.status = rollbackFailed ? 'rollback-failed' : 'rolled-back'; state.phase = state.status; state.error = redact(error.message);
+      state.current = rollbackFailed ? 'انتشار شکست خورد و بازگردانی کامل نشد؛ بررسی دستی فوری لازم است.' : 'انتشار شکست خورد؛ بازگردانی خودکار انجام شد.';
+      state.finishedAt = Date.now();
+      publish(state.status, snapshot()); throw error;
+    } finally { controller = null; await persist().catch(() => {}); running = false; }
+  }
   async function run() {
     if (running) return;
     running = true;
@@ -268,9 +460,15 @@ function createAiDevops(options) {
 
   return {
     getStatus: snapshot,
+    getSettings: publicSettings,
+    saveSettings,
+    testConnection,
+    generateRepair,
+    approveRepair,
+    discardRepair,
     isRunning: () => running,
     start() {
-      if (running || state.status === 'queued') return { accepted: false, status: snapshot() };
+      if (running || state.status === 'queued' || (state.proposal && state.proposal.status === 'awaiting-approval')) return { accepted: false, status: snapshot() };
       state.status = 'queued';
       state.phase = 'queued';
       state.progress = 0;

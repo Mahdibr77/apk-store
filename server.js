@@ -1058,7 +1058,37 @@ function addOpsEvent(type, title, detail, severity) {
   opsEventsDB.save().catch(e => console.error('ops event save failed', e));
 }
 
-const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR });
+const aiDevops = createAiDevops({ root: ROOT, dataDir: DATA_DIR, secret: SECRET });
+app.get('/api/admin/devops/settings', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json(aiDevops.getSettings());
+});
+app.put('/api/admin/devops/settings', auth, managerOnly, async (req, res) => {
+  try { res.setHeader('Cache-Control', 'no-store, private'); res.json(await aiDevops.saveSettings(req.body || {})); }
+  catch (error) { res.status(400).json({ error: error.message || 'ذخیره تنظیمات AI ناموفق بود.' }); }
+});
+app.post('/api/admin/devops/settings/test', auth, managerOnly, async (_req, res) => {
+  try { res.json(await aiDevops.testConnection()); }
+  catch (error) { res.status(400).json({ error: error.message || 'اتصال AI ناموفق بود.' }); }
+});
+app.post('/api/admin/devops/repair/generate', auth, managerOnly, async (req, res) => {
+  try {
+    const result = await aiDevops.generateRepair({ prompt: req.body && req.body.prompt });
+    res.status(202).json(result);
+  } catch (error) { res.status(400).json({ error: error.message || 'تولید اصلاحیه ناموفق بود.' }); }
+});
+app.post('/api/admin/devops/repair/discard', auth, managerOnly, async (req, res) => {
+  try { res.json(await aiDevops.discardRepair(req.body && req.body.proposalId)); }
+  catch (error) { res.status(409).json({ error: error.message || 'رد اصلاحیه ناموفق بود.' }); }
+});
+
+app.post('/api/admin/devops/repair/approve', auth, managerOnly, async (req, res) => {
+  try {
+    const result = await aiDevops.approveRepair(req.body && req.body.proposalId);
+    res.json(result);
+  } catch (error) { res.status(409).json({ error: error.message || 'انتشار اصلاحیه ناموفق بود.' }); }
+});
+
 app.get('/api/admin/devops/status', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json(aiDevops.getStatus());
