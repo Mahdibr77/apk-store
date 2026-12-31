@@ -860,11 +860,22 @@
     $('edName').value = a.name || ''; $('edVer').value = a.version || ''; $('edDesc').value = a.desc || '';
     $('edFile').value = ''; $('edIcon').value = ''; $('edWarn').hidden = true;
     $('edCur').textContent = 'فایل فعلی: ' + (a.ext || 'file').toUpperCase() + ' · ' + iso(fmt(a.size)) + ' · ' + nf.format(a.downloads || 0) + ' دانلود';
+    $('edGithubRepo').value = '';
+    $('edGithubPattern').value = '';
+    $('edGithubStatus').textContent = 'در حال دریافت تنظیمات منبع…';
+    $('edGithubCheck').disabled = !can('upload') || !can('edit');
+    $('edGithubSave').disabled = !can('edit');
     $('edReplace').hidden = !can('upload');
     edMsgSet('');
     var live = uploads.filter(function (u) { return u.replace && u.appId === a.id && !u.finished; })[0];
     syncEd();
     $('ed').showModal();
+    if (me && me.role === 'manager') api('GET', '/api/admin/apps/' + a.id + '/github/source').then(function (data) {
+      if (edApp !== a || !$('ed').open) return;
+      $('edGithubRepo').value = data.githubSource && data.githubSource.repo || '';
+      $('edGithubPattern').value = data.githubSource && data.githubSource.assetPattern || '';
+      $('edGithubStatus').textContent = '';
+    }).catch(function (error) { $('edGithubStatus').textContent = error.message; });
     if (live) watchReplace(live); else if (can('upload')) findPend(a);
   }
   // آیا برای این برنامه یک جایگزینی نیمه‌تمام (مثلاً بعد از رفرش صفحه) روی سرور مانده است؟
@@ -986,6 +997,76 @@
       if (e.status === 409) await findPend(app);   // همین الان نشان می‌دهیم کدام جایگزینی نیمه‌تمام جلوی کار را گرفته
     } finally { replacing = false; if ($('ed').open) syncEd(); }
   }
+
+  // GitHub source configuration and one-click release replacement
+  $('edGithubSave').onclick = async function () {
+    if (!edApp || !can('edit')) return;
+    var repo = $('edGithubRepo').value.trim(), pattern = $('edGithubPattern').value.trim();
+    $('edGithubSave').disabled = true;
+    try {
+      var updated = await api('PUT', '/api/admin/apps/' + edApp.id, {
+        name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
+        githubSource: repo ? { repo: repo, assetPattern: pattern } : null
+      });
+      edApp.githubSource = updated.githubSource || (repo ? { repo: repo, assetPattern: pattern } : null);
+      $('edGithubStatus').textContent = repo ? 'منبع GitHub ذخیره شد.' : 'منبع GitHub حذف شد.';
+      saveToast('منبع GitHub ذخیره شد.', true);
+      loadApps();
+    } catch (error) { $('edGithubStatus').textContent = error.message || 'ذخیره منبع ناموفق بود.'; }
+    finally { $('edGithubSave').disabled = false; }
+  };
+  $('edGithubCheck').onclick = async function () {
+    if (!edApp || !can('edit') || !can('upload') || replacing || edU) return;
+    var app = edApp;
+    $('edGithubCheck').disabled = true;
+    $('edGithubStatus').textContent = 'در حال بررسی آخرین انتشار GitHub…';
+    try {
+      var repo = $('edGithubRepo').value.trim(), pattern = $('edGithubPattern').value.trim();
+      if (!repo) throw new Error('ابتدا آدرس مخزن GitHub را وارد و ذخیره کنید.');
+      await api('PUT', '/api/admin/apps/' + app.id, {
+        name: $('edName').value.trim(), version: $('edVer').value.trim(), desc: $('edDesc').value,
+        githubSource: { repo: repo, assetPattern: pattern }
+      });
+      var check = await api('GET', '/api/admin/apps/' + app.id + '/github/check');
+      if (!check.updateAvailable) {
+        $('edGithubStatus').textContent = check.upToDate
+          ? 'این برنامه به‌روز است (' + check.currentVersion + ').'
+          : 'نسخه فعلی از آخرین انتشار جدیدتر است.';
+        return;
+      }
+      $('edGithubStatus').textContent = 'نسخه ' + check.latestVersion + ' موجود است: ' + check.assetName + ' (' + fmt(check.assetSize) + ').';
+      if (!confirm('نسخه ' + check.latestVersion + ' برای «' + app.name + '» دریافت و جایگزین شود؟ فایل فعلی تا تکمیل و اعتبارسنجی فایل جدید در دسترس می‌ماند.')) return;
+      $('edGithubStatus').textContent = 'در حال دریافت فایل از GitHub…';
+      var response = await fetch('/api/admin/apps/' + app.id + '/github/download', { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) {
+        var err = await response.json().catch(function () { return {}; });
+        throw new Error(err.error || 'دریافت فایل از GitHub ناموفق بود.');
+      }
+      var blob = await response.blob();
+      if (blob.size !== check.assetSize) throw new Error('اندازه فایل دریافت‌شده با اطلاعات انتشار GitHub مطابقت ندارد.');
+      var expectedDigest = String(response.headers.get('X-Asset-SHA256') || check.assetDigest || '').toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !window.crypto || !window.crypto.subtle) throw new Error('تأیید SHA-256 فایل در این مرورگر ممکن نیست؛ فایل جایگزین نشد.');
+      var digestBytes = await window.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      var actualDigest = Array.from(new Uint8Array(digestBytes)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود؛ فایل جایگزین نشد.');
+      var file = new File([blob], check.assetName, { type: 'application/octet-stream', lastModified: Date.now() });
+      $('edVer').value = check.latestVersion;
+      edPicked = file;
+      $('edNewName').textContent = file.name;
+      $('edNewMeta').textContent = iso(fmt(file.size));
+      $('edNew').hidden = false;
+      $('edDrop').hidden = true;
+      $('edGithubStatus').textContent = 'دانلود کامل شد؛ فایل وارد صف جایگزینی امن می‌شود…';
+      await startReplace();
+      if (edU || (uploads.some(function (u) { return u.replace && u.appId === app.id && !u.finished; }))) {
+        $('edGithubStatus').textContent = 'فایل جدید در حال آپلود و اعتبارسنجی است. فایل قبلی تا پایان کار فعال می‌ماند.';
+      } else {
+        $('edGithubStatus').textContent = 'فرآیند جایگزینی شروع شد.';
+      }
+    } catch (error) {
+      $('edGithubStatus').textContent = error.message || 'به‌روزرسانی برنامه ناموفق بود.';
+    } finally { $('edGithubCheck').disabled = false; }
+  };
 
   function loadApps() {
     fetch('/api/apps').then(function (r) { if (!r.ok) throw new Error('خطا در دریافت لیست فایل‌ها'); return r.json(); }).then(function (list) {
