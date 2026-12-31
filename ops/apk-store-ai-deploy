@@ -127,13 +127,13 @@ PY
     return "$failed"
   }
   PHASE=restarting; write_status running "در حال راه‌اندازی مجدد سرویس."
-  if ! systemctl restart "$SERVICE"; then rollback || true; fail "راه‌اندازی مجدد سرویس ناموفق بود."; fi
+  if ! systemctl restart "$SERVICE"; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=healthcheck
   PORT="$(sed -n 's/^PORT=//p' "$DIR/.env" | tail -n1 | tr -cd '0-9')"; PORT="${PORT:-3000}"
   OK=0
   for _ in $(seq 1 30); do if curl --fail --silent --max-time 3 "http://127.0.0.1:$PORT/api/apps" >/dev/null; then OK=1; break; fi; sleep 2; done
-  if [ "$OK" -ne 1 ]; then rollback || true; fail "بررسی سلامت پس از راه‌اندازی مجدد ناموفق بود."; fi
-  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test -- --test-reporter=dot; then rollback || true; fail "تست‌های پس از انتشار ناموفق بودند."; fi
+  if [ "$OK" -ne 1 ]; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
+  if ! runuser -u apkstore -- env PATH="$PATH" npm --prefix "$DIR" test; then rollback || true; rm -rf -- "$JOB"; exit 1; fi
   PHASE=complete; write_status success "اصلاحیه پس از بکاپ، راه‌اندازی مجدد و تست سلامت با موفقیت منتشر شد."
   rm -rf -- "$JOB"
 }
