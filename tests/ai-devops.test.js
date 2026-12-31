@@ -190,7 +190,7 @@ test('default process runner publishes command output events while the process i
   const { PassThrough } = require('node:stream');
   const { EventEmitter } = require('node:events');
   const f = await fixture();
-  t.after(() => fsp.rm(f.base, { recursive: true, force: true }));
+  t.after(() => fsp.rm(f.base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
   const events = [];
   const engine = createAiDevops({
     root: f.root,
