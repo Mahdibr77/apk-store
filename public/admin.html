@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/style.css?v=312">
 <link rel="stylesheet" href="/templates.css?v=21">
 <link rel="stylesheet" href="/dl-styles.css?v=304">
-<link rel="stylesheet" href="/admin.css?v=1">
+<link rel="stylesheet" href="/admin.css?v=2">
 </head>
 <body>
 <div id="loginBox" class="panel login" hidden>
@@ -98,15 +98,14 @@
         <div><label for="v">نسخه *</label><input id="v" type="text" maxlength="30" dir="ltr" placeholder="1.0.0" required></div>
         <div class="w"><label for="d">توضیحات</label><textarea id="d" rows="3" maxlength="1000"></textarea></div>
         <div class="upload-method-grid w">
-<section class="upload-method upload-method-file"><div class="upload-method-head"><span class="upload-method-icon">⬆</span><div><h3>۱. آپلود از دستگاه</h3><p>فایل را از گوشی یا رایانه انتخاب و ارسال کن.</p></div></div><div class="upload-method-note">مناسب وقتی فایل روی دستگاهت ذخیره شده است. آپلود تکه‌ای، توقف و ادامه و بازیابی پس از قطع اتصال فعال است.</div></section>
+<section class="upload-method upload-method-file"><div class="upload-method-head"><span class="upload-method-icon">⬆</span><div><h3>۱. آپلود فایل از دستگاه</h3><p>فایل را از گوشی یا رایانه انتخاب و ارسال کن.</p></div></div><label for="apk">انتخاب فایل *</label><input id="apk" type="file"><div id="pickInfo" class="meta pick-info"></div><label for="icon">آیکون (اختیاری)</label><input id="icon" type="file" accept="image/png,image/jpeg,image/webp"><div class="upload-method-note">آپلود تکه‌ای، توقف و ادامه و بازیابی پس از قطع اتصال فعال است.</div></section>
 <section class="upload-method upload-method-link" id="newDirectSection"><div class="upload-method-head"><span class="upload-method-icon">↗</span><div><h3>۲. دریافت از لینک</h3><p>آدرس فایل را بده تا سرور خودش دریافت کند.</p></div></div>
 <label for="newDirectUrl">آدرس دانلود فایل (HTTPS) *</label><input id="newDirectUrl" type="url" dir="ltr" maxlength="2048" placeholder="https://example.com/download/app" autocomplete="url">
 <div class="upload-method-fields"><div><label for="newDirectExt">پسوند فایل *</label><input id="newDirectExt" type="text" dir="ltr" maxlength="15" placeholder="apk"></div><div><label for="newDirectSha256">SHA-256 (اختیاری)</label><input id="newDirectSha256" type="text" dir="ltr" maxlength="80" placeholder="64 رقم هگزادسیمال"></div></div>
 <small>فایل مستقیماً روی سرور دریافت می‌شود؛ مرورگر لازم نیست آن را دانلود و دوباره آپلود کند. لینک صفحه ورود یا صفحه وب به‌جای فایل پذیرفته نمی‌شود.</small><button class="btn sec sm mt" id="newDirectPublish" type="button">دریافت، بررسی و انتشار فایل</button><div id="newDirectStatus" class="msg" role="status" aria-live="polite"></div></section></div>
 <div id="newGithubSettings" class="w github-app-update"><h3>۳. اتصال به GitHub</h3><label for="newGithubRepo">آدرس مخزن GitHub (اختیاری)</label><input id="newGithubRepo" type="url" dir="ltr" maxlength="300" placeholder="https://github.com/owner/repository"><label for="newGithubExt">پسوند فایل انتشار (مثلاً apk یا exe)</label><input id="newGithubExt" type="text" dir="ltr" maxlength="15" placeholder="apk"><small>اگر انتشار چند فایل با پسوند یکسان دارد، الگوی نام فایل را هم وارد کن.</small><label for="newGithubPattern">الگوی نام فایل (اختیاری)</label><input id="newGithubPattern" type="text" dir="ltr" maxlength="100" placeholder="مثلاً arm64-v8a"><label for="newGithubChannel">نوع انتشار</label><select id="newGithubChannel"><option value="stable" selected>پایدار (پیشنهادی)</option><option value="beta">آزمایشی (Beta / Pre-release)</option></select><label class="check-row"><input id="newGithubAuto" type="checkbox" checked> بررسی و نصب خودکار نسخه‌های پایدار جدید</label><small>با ثبت مخزن، سامانه هر ۶ ساعت انتشار پایدار را بررسی می‌کند.</small></div>
         <div class="w" id="pwBox" hidden><label for="pw">رمز دانلود (اختیاری — خالی = بدون رمز)</label><input id="pw" type="text" dir="ltr" autocomplete="off" maxlength="100"><div class="pw-tools"><button id="pwGen" class="btn sec sm" type="button">🎲 تولید رمز</button><button id="pwCopy" class="btn sec sm" type="button">📋 کپی</button></div><div id="pwNote" class="msg" role="status"></div></div>
-        <div><label for="apk">فایل * <span id="extHint" class="meta"></span></label><input id="apk" type="file"><div id="pickInfo" class="meta pick-info"></div></div>
-        <div><label for="icon">آیکون (اختیاری — برای APK و EXE خودکار گرفته می‌شود)</label><input id="icon" type="file" accept="image/png,image/jpeg,image/webp"></div>
+
       </div>
       <div class="acts wrap2 mt"><button class="btn" id="start">آپلود دستی از دستگاه</button><button class="btn sec" id="newGithubPublish" type="button">دریافت و انتشار مستقیم از GitHub</button></div><div id="newGithubPublishStatus" class="msg" role="status" aria-live="polite"></div>
       <p class="meta mt">می‌توانی چند فایل را همزمان آپلود کنی (حداکثر ۳ فایل هم‌زمان، بقیه در صف می‌مانند). اگر اینترنت قطع شود، آپلود خودکار از همان‌جا ادامه پیدا می‌کند.</p>
@@ -444,7 +443,7 @@
 <script src="/banner.js?v=2"></script>
 <script src="/templates.js?v=8" defer></script>
 <script src="/live-upload.js?v=130"></script>
-<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=168"></script>
+<script src="/panel-look.js?v=131" defer></script><script src="/admin.js?v=169"></script>
 <script src="/admin-tabs.js?v=162" defer></script>
 <script src="/texts.js?v=40" defer></script><script src="/logos.js?v=50" defer></script><script src="/colors.js?v=100" defer></script><script src="/panel-layout.js?v=100" defer></script><script src="/dl-click.js?v=306" defer></script><script src="/dl-click-panel.js?v=306" defer></script><script src="/dl-panel.js?v=306" defer></script><script src="/txt.js?v=40" defer></script>
 <script src="/i18n.js?v=4" defer></script>
