@@ -55,6 +55,9 @@ test('AI DevOps runs fixed diagnostics in an isolated workspace and streams stat
   assert.equal(engine.start().accepted, true);
   assert.equal(engine.start().accepted, false, 'concurrent start must be rejected');
   const status = await waitFor(engine.getStatus, 'completed');
+  const end = Date.now() + 2000;
+  while (engine.isRunning() && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(engine.isRunning(), false, 'runner persistence and cleanup must finish');
   assert.equal(status.progress, 100);
   assert.ok(status.checks.length >= 4);
   assert.ok(status.checks.every(x => x.status === 'passed'));
