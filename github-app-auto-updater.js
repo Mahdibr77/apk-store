@@ -31,6 +31,9 @@ function normalizeConfig(input, fallbackInterval) {
     maxConcurrent: Math.max(1, Math.min(3, Number(value.maxConcurrent) || 1)),
     retryLimit: Math.max(0, Math.min(5, Number(value.retryLimit) || 2)),
     startupScan: value.startupScan !== false,
+    cleanupEnabled: value.cleanupEnabled !== false,
+    cleanupIntervalHours: [1, 3, 6, 12, 24].includes(Number(value.cleanupIntervalHours)) ? Number(value.cleanupIntervalHours) : 6,
+    tempRetentionHours: [1, 6, 24, 168].includes(Number(value.tempRetentionHours)) ? Number(value.tempRetentionHours) : 6,
   };
 }
 
@@ -47,6 +50,8 @@ function createAutomaticGithubUpdates(options) {
   const locks = new Set();
   let running = false;
   let timer = null;
+  let cleanupTimer = null;
+  const activeTempDirs = new Set();
   const state = {
     enabled: config.enabled,
     mode: config.mode,
@@ -59,12 +64,62 @@ function createAutomaticGithubUpdates(options) {
     updated: 0,
     failed: 0,
     skipped: 0,
-    apps: []
+    apps: [],
+    cleanup: { enabled: config.cleanupEnabled, intervalHours: config.cleanupIntervalHours, retentionHours: config.tempRetentionHours, lastRunAt: null, removed: 0, freedBytes: 0, errors: 0, running: false }
   };
 
   function publish(patch) {
     Object.assign(state, patch);
     onStatus(JSON.parse(JSON.stringify(state)));
+  }
+
+
+  async function directoryBytes(dir) {
+    let total = 0;
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      const stat = await fsp.lstat(full);
+      if (stat.isSymbolicLink()) continue;
+      if (stat.isDirectory()) total += await directoryBytes(full);
+      else if (stat.isFile()) total += stat.size;
+    }
+    return total;
+  }
+
+  async function cleanupTempFiles(force = false) {
+    if (state.cleanup.running) return getStatus().cleanup;
+    state.cleanup.running = true;
+    let removed = 0, freedBytes = 0, errors = 0;
+    const cutoff = Date.now() - config.tempRetentionHours * 60 * 60 * 1000;
+    try {
+      const entries = await fsp.readdir(os.tmpdir(), { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.name.startsWith('apk-store-github-update-') || !entry.isDirectory()) continue;
+        const full = path.join(os.tmpdir(), entry.name);
+        if (activeTempDirs.has(full)) continue;
+        try {
+          const stat = await fsp.lstat(full);
+          if (!stat.isDirectory() || stat.isSymbolicLink() || (!force && stat.mtimeMs > cutoff)) continue;
+          const size = await directoryBytes(full);
+          await fsp.rm(full, { recursive: true, force: false });
+          removed++;
+          freedBytes += size;
+        } catch (error) { errors++; console.error('GitHub update temp cleanup:', error); }
+      }
+    } catch (error) { errors++; console.error('GitHub update temp cleanup scan:', error); }
+    state.cleanup = Object.assign({}, state.cleanup, { enabled: config.cleanupEnabled, intervalHours: config.cleanupIntervalHours, retentionHours: config.tempRetentionHours, lastRunAt: new Date().toISOString(), removed, freedBytes, errors, running: false });
+    publish({ cleanup: state.cleanup });
+    return getStatus().cleanup;
+  }
+
+  function scheduleCleanup() {
+    if (cleanupTimer) clearInterval(cleanupTimer);
+    cleanupTimer = null;
+    if (!config.cleanupEnabled) { state.cleanup.enabled = false; publish({ cleanup: state.cleanup }); return; }
+    state.cleanup.enabled = true;
+    cleanupTimer = setInterval(() => cleanupTempFiles(false).catch(error => console.error('GitHub update cleanup:', error)), config.cleanupIntervalHours * 60 * 60 * 1000);
+    cleanupTimer.unref();
   }
 
   async function checkOne(app) {
@@ -115,6 +170,7 @@ function createAutomaticGithubUpdates(options) {
       if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('انتشار GitHub برای فایل انتخاب‌شده SHA-256 معتبر ندارد.');
       if (Number(asset.size) > maxBytes) throw new Error('حجم فایل از سقف مجاز فروشگاه بیشتر است.');
       tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-update-'));
+      activeTempDirs.add(tempDir);
       const downloaded = path.join(tempDir, asset.name);
       await github.downloadReleaseAsset(asset, downloaded, maxBytes);
       const actualDigest = await digestFile(downloaded);
@@ -137,7 +193,11 @@ function createAutomaticGithubUpdates(options) {
       return { appId: app.id, name: app.name, state: 'failed', message: app.githubLastError };
     } finally {
       locks.delete(app.id);
-      if (tempDir) await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      if (tempDir) {
+        try { await fsp.rm(tempDir, { recursive: true, force: true }); }
+        catch (error) { console.error('Immediate GitHub update temp cleanup failed:', error); }
+        finally { activeTempDirs.delete(tempDir); }
+      }
     }
   }
 
@@ -178,6 +238,7 @@ function createAutomaticGithubUpdates(options) {
   function start() {
     if (timer) clearInterval(timer);
     timer = null;
+    scheduleCleanup();
     if (!config.enabled || config.mode === 'manual') {
       publish({ enabled: config.enabled, mode: config.mode, intervalMs: config.intervalMs, nextRunAt: null });
       return;
@@ -199,6 +260,7 @@ function createAutomaticGithubUpdates(options) {
     config = normalizeConfig(input, intervalMsDefault);
     publish({ enabled: config.enabled, mode: config.mode, intervalMs: config.intervalMs, nextRunAt: null });
     if (timer) { clearInterval(timer); timer = null; }
+    scheduleCleanup();
     if (config.enabled && config.mode !== 'manual') {
       timer = setInterval(() => { runNow().catch(error => console.error('GitHub automatic update scan:', error)); }, config.intervalMs);
       timer.unref();
@@ -209,7 +271,8 @@ function createAutomaticGithubUpdates(options) {
 
   function getConfig() { return Object.assign({}, config); }
 
-  return { start, runNow, getStatus, getConfig, configure, isRunning: () => running };
+  scheduleCleanup();
+  return { start, runNow, getStatus, getConfig, configure, cleanupNow: () => cleanupTempFiles(true), isRunning: () => running };
 }
 
 module.exports = { createAutomaticGithubUpdates, digestFile };
