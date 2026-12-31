@@ -800,6 +800,7 @@ function createAiDevops(options) {
       state.updatedAt = Date.now();
       await persist();
       publish('snapshot', snapshot());
+      await persistQueue;
       return snapshot();
     },
     generateRepair,
