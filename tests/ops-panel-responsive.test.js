@@ -15,7 +15,7 @@ test('operations center uses a dedicated RTL Persian layout', () => {
 });
 
 test('responsive styles constrain cards and long bidirectional content', () => {
-  assert.match(html, /\.ops-panel \*\\{box-sizing:border-box;min-width:0\\}/);
+  assert.ok(html.includes('.ops-panel *{box-sizing:border-box;min-width:0}'));
   assert.match(html, /overflow-wrap:anywhere/);
   assert.match(html, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(html, /@media\(max-width:480px\)/);
