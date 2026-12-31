@@ -471,7 +471,7 @@ function checkDl(a, t) {
 const validFilePw = p => typeof p === 'string' && p.length >= 4 && Buffer.byteLength(p, 'utf8') <= 72;
 const PREVIEW_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 const previewable = a => !a.pw && !!PREVIEW_MIME[a.ext] && a.size > 0 && a.size <= 8 * 1024 * 1024;
-const pub = a => ({ locked: !!a.pw, id: a.id, ext: a.ext || 'apk', name: a.name, version: a.version || '', desc: a.desc, size: a.size, sha256: a.sha256, downloads: a.downloads, createdAt: a.createdAt, updatedAt: a.updatedAt || null, preview: previewable(a) ? '/preview/' + a.id + '?v=' + (a.updatedAt || a.createdAt) : null, icon: a.icon ? '/icon/' + a.id + (a.updatedAt ? '?v=' + a.updatedAt : '') : null, iconBg: a.iconBg || null, githubSource: a.githubSource ? { repo: a.githubSource.repo, assetPattern: a.githubSource.assetPattern || '' } : null });
+const pub = a => ({ locked: !!a.pw, id: a.id, ext: a.ext || 'apk', name: a.name, version: a.version || '', desc: a.desc, size: a.size, sha256: a.sha256, downloads: a.downloads, createdAt: a.createdAt, updatedAt: a.updatedAt || null, preview: previewable(a) ? '/preview/' + a.id + '?v=' + (a.updatedAt || a.createdAt) : null, icon: a.icon ? '/icon/' + a.id + (a.updatedAt ? '?v=' + a.updatedAt : '') : null, iconBg: a.iconBg || null });
 const SET_PERMS = ['template', 'look', 'ads', 'support', 'panel', 'dlbtn'];
 const needAny = (...keys) => (req, res, next) => keys.some(k => can(req.user, k)) ? next() : res.status(403).json({ error: 'مدیر این دسترسی را به شما نداده است.' });
 const PRESET_KEYS = ['template', 'theme', 'primary', 'secondary', 'background', 'surface', 'text', 'muted', 'radius', 'blur', 'glass', 'cardStyle', 'shadow', 'density', 'motion'];
@@ -1406,6 +1406,12 @@ app.delete('/api/admin/uploads/:id', auth, need('upload'), async (req, res) => {
   await dropSession(s); res.json({ ok: true });
 });
 
+app.get('/api/admin/apps/:id/github/source', auth, managerOnly, (req, res) => {
+  const appRecord = apps.find(x => x.id === req.params.id);
+  if (!appRecord) return res.sendStatus(404);
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({ githubSource: appRecord.githubSource ? { repo: appRecord.githubSource.repo, assetPattern: appRecord.githubSource.assetPattern || '' } : null });
+});
 // --- Smart App Update Engine: بررسی انتشار و جایگزینی امن فایل هر برنامه ---
 app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
