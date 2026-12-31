@@ -508,6 +508,15 @@
     }).catch(function (e) { $('devopsRepairMessage').textContent = 'فرایند ناموفق: ' + e.message; loadDevopsStatus(); })
       .finally(function () { $('devopsGenerateRepair').disabled = false; });
   };
+  $('devopsDiscardRepair').onclick = function () {
+    var proposal = window.__devopsCurrentProposal;
+    if (!proposal || !proposal.id || !window.confirm('این اصلاحیه رد شود؟ هیچ فایلی در پروژه تغییر نخواهد کرد.')) return;
+    $('devopsDiscardRepair').disabled = true;
+    api('POST', '/api/admin/devops/repair/discard', { proposalId: proposal.id }).then(function (data) {
+      renderDevops(data); $('devopsApprovalMessage').textContent = 'اصلاحیه رد شد و فایل‌های اصلی دست‌نخورده ماندند.';
+    }).catch(function (e) { $('devopsApprovalMessage').textContent = e.message; })
+      .finally(function () { $('devopsDiscardRepair').disabled = false; loadDevopsStatus(); });
+  };
   $('devopsApproveRepair').onclick = function () {
     if (!window.confirm('آیا Diff را بررسی کرده‌ای و انتشار این اصلاحیه را تأیید می‌کنی؟ قبل از انتشار بکاپ گرفته می‌شود.')) return;
     var proposal = window.__devopsCurrentProposal;
