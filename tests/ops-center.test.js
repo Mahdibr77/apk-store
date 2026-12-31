@@ -29,13 +29,14 @@ test('operations center dashboard is wired to server metrics and scan', () => {
   assert.match(admin, /\/api\/admin\/ops\/notifications/);
 });
 
+
 test('AI DevOps endpoints require manager authentication and expose live events', () => {
-  assert.match(server, /app\\.get\\('\/api\/admin\/devops\/status', auth, managerOnly/);
-  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/run', auth, managerOnly/);
-  assert.match(server, /app\\.post\\('\/api\/admin\/devops\/stop', auth, managerOnly/);
-  assert.match(server, /app\\.get\\('\/api\/admin\/devops\/events', auth, managerOnly/);
+  assert.match(server, /app\.get\('\/api\/admin\/devops\/status', auth, managerOnly/);
+  assert.match(server, /app\.post\('\/api\/admin\/devops\/run', auth, managerOnly/);
+  assert.match(server, /app\.post\('\/api\/admin\/devops\/stop', auth, managerOnly/);
+  assert.match(server, /app\.get\('\/api\/admin\/devops\/events', auth, managerOnly/);
   assert.match(server, /text\/event-stream/);
-  assert.match(server, /aiDevops\\.subscribe/);
+  assert.match(server, /aiDevops\.subscribe/);
 });
 
 test('AI DevOps control center is registered as a manager-only live admin tab', () => {
