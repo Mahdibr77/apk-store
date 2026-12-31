@@ -17,3 +17,10 @@ test('sanitizes downloaded filenames and validates optional SHA-256', () => {
   assert.equal(normalizeExpectedSha256(''), null);
   assert.throws(() => normalizeExpectedSha256('bad'));
 });
+
+test('uses selected extension when remote host returns an opaque download URL', () => {
+  const { filenameFromResponse } = require('../external-file-downloader');
+  assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment' } }, new URL('https://cdn.example.com/dl?id=123'), 'apk'), 'download.apk');
+  assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment; filename="latest"' } }, new URL('https://cdn.example.com/releases/latest'), 'exe'), 'latest.exe');
+  assert.equal(filenameFromResponse({ headers: { 'content-disposition': 'attachment; filename="latest.zip"' } }, new URL('https://cdn.example.com/releases/latest'), 'apk'), 'latest.zip');
+});
