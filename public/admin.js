@@ -830,7 +830,7 @@
   };
 
   // ---------- مرکز تنظیمات مستقل به‌روزرسانی هوشمند ----------
-  var smartUpdatePollTimer = null;
+  var smartUpdatePollTimer = null, smartUpdatePollDeadline = 0;
   function smartUpdateActive() {
     return !!me && me.role === 'manager' && !$('dash').hidden && $('dash').dataset.activeTab === 'smart';
   }
@@ -900,9 +900,10 @@
     if (button.disabled) return;
     button.disabled = true;
     $('smartUpdateMessage').textContent = 'درخواست بررسی نسخه‌ها ارسال شد…';
+    smartUpdatePollDeadline = Date.now() + 300000;
     api('POST', '/api/admin/github-auto-updates/run', {}).then(function (data) {
       $('smartUpdateMessage').textContent = data.message || 'بررسی در صف اجرا قرار گرفت.';
-      pollSmartUpdateStatus();
+      smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 700);
     }).catch(function (error) {
       $('smartUpdateMessage').textContent = 'شروع بررسی ناموفق بود: ' + error.message;
       button.disabled = false;
@@ -913,7 +914,7 @@
     api('GET', '/api/admin/github-auto-updates/status').then(function (status) {
       if (!smartUpdateActive()) return;
       renderSmartUpdateStatus(status);
-      if (status.running) smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 1200);
+      if (status.running || Date.now() < smartUpdatePollDeadline) smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 1200);
     }).catch(function () {
       if (smartUpdateActive()) smartUpdatePollTimer = setTimeout(pollSmartUpdateStatus, 4000);
     });
@@ -926,6 +927,7 @@
   window.addEventListener('smart-update-tab-close', function () {
     clearTimeout(smartUpdatePollTimer);
     smartUpdatePollTimer = null;
+    smartUpdatePollDeadline = 0;
   });
 
   // ---------- ورود ----------
