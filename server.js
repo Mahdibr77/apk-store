@@ -1093,6 +1093,10 @@ app.get('/api/admin/devops/status', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json(aiDevops.getStatus());
 });
+app.get('/api/admin/devops/report', auth, managerOnly, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({ report: aiDevops.getDiagnosticReport() });
+});
 app.post('/api/admin/devops/run', auth, managerOnly, (_req, res) => {
   const result = aiDevops.start();
   if (!result.accepted) return res.status(409).json({ error: 'یک بررسی AI DevOps در حال اجراست.', status: result.status });
