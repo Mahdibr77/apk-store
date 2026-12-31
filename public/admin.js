@@ -860,9 +860,9 @@
     $('edName').value = a.name || ''; $('edVer').value = a.version || ''; $('edDesc').value = a.desc || '';
     $('edFile').value = ''; $('edIcon').value = ''; $('edWarn').hidden = true;
     $('edCur').textContent = 'فایل فعلی: ' + (a.ext || 'file').toUpperCase() + ' · ' + iso(fmt(a.size)) + ' · ' + nf.format(a.downloads || 0) + ' دانلود';
-    $('edGithubRepo').value = a.githubSource && a.githubSource.repo || '';
-    $('edGithubPattern').value = a.githubSource && a.githubSource.assetPattern || '';
-    $('edGithubStatus').textContent = '';
+    $('edGithubRepo').value = '';
+    $('edGithubPattern').value = '';
+    $('edGithubStatus').textContent = 'در حال دریافت تنظیمات منبع…';
     $('edGithubCheck').disabled = !can('upload') || !can('edit');
     $('edGithubSave').disabled = !can('edit');
     $('edReplace').hidden = !can('upload');
@@ -870,6 +870,12 @@
     var live = uploads.filter(function (u) { return u.replace && u.appId === a.id && !u.finished; })[0];
     syncEd();
     $('ed').showModal();
+    if (me && me.role === 'manager') api('GET', '/api/admin/apps/' + a.id + '/github/source').then(function (data) {
+      if (edApp !== a || !$('ed').open) return;
+      $('edGithubRepo').value = data.githubSource && data.githubSource.repo || '';
+      $('edGithubPattern').value = data.githubSource && data.githubSource.assetPattern || '';
+      $('edGithubStatus').textContent = '';
+    }).catch(function (error) { $('edGithubStatus').textContent = error.message; });
     if (live) watchReplace(live); else if (can('upload')) findPend(a);
   }
   // آیا برای این برنامه یک جایگزینی نیمه‌تمام (مثلاً بعد از رفرش صفحه) روی سرور مانده است؟
