@@ -8,7 +8,7 @@ const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const admin = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
 
-test('operations center endpoints are manager authenticated', () => {
+test('operations center endpoints use the granular ops permission gate', () => {
   assert.match(server, /app\.get\('\/api\/admin\/ops\/summary', auth, managerOnly/);
   assert.match(server, /app\.post\('\/api\/admin\/ops\/scan', auth, managerOnly/);
   assert.match(server, /app\.get\('\/api\/admin\/ops\/notifications', auth, managerOnly/);
@@ -30,7 +30,7 @@ test('operations center dashboard is wired to server metrics and scan', () => {
 });
 
 
-test('AI DevOps endpoints require manager authentication and expose live events', () => {
+test('AI DevOps endpoints use the granular DevOps permission gate and expose live events', () => {
   assert.match(server, /app\.get\('\/api\/admin\/devops\/status', auth, managerOnly/);
   assert.match(server, /app\.post\('\/api\/admin\/devops\/run', auth, managerOnly/);
   assert.match(server, /app\.post\('\/api\/admin\/devops\/stop', auth, managerOnly/);
@@ -39,7 +39,7 @@ test('AI DevOps endpoints require manager authentication and expose live events'
   assert.match(server, /aiDevops\.subscribe/);
 });
 
-test('AI DevOps control center is registered as a manager-only live admin tab', () => {
+test('AI DevOps control center is registered as a permission-controlled live admin tab', () => {
   const tabs = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin-tabs.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.css'), 'utf8');
   assert.match(html, /id="devopsPanel"/);
