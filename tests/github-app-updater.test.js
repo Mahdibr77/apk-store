@@ -180,3 +180,18 @@ test('GitHub asset downloader reports monotonic byte progress while streaming', 
   assert.equal(progress.at(-1).total, expected.length);
   for (let i = 1; i < progress.length; i++) assert.ok(progress[i].done >= progress[i - 1].done);
 });
+
+test('sends an optional GitHub token only to the GitHub API release endpoint',async()=>{
+ let captured;const release={tag_name:'v4.2.0',prerelease:false,draft:false,assets:[]};
+ const fakeFetch=async(url,options)=>{captured={url,headers:options.headers};return{ok:true,json:async()=>release};};
+ const result=await getLatestRelease('https://github.com/Example/My-App',fakeFetch,'stable',{token:'github_pat_test_token'});
+ assert.equal(result.version,'4.2.0');assert.equal(captured.headers.Authorization,'Bearer github_pat_test_token');assert.match(captured.url,/\/releases\/latest$/);
+});
+test('explains GitHub API rate-limit 403 responses',async()=>{
+ const fakeFetch=async()=>({ok:false,status:403,headers:{get:name=>name.toLowerCase()==='x-ratelimit-remaining'?'0':name.toLowerCase()==='x-ratelimit-reset'?String(Math.floor(Date.now()/1000)+120):null},clone:()=>({json:async()=>({message:'API rate limit exceeded'})})});
+ await assert.rejects(getLatestRelease('https://github.com/Example/My-App',fakeFetch,'beta'),/محدودیت درخواست GitHub فعال شده است/);
+});
+test('distinguishes permission-denied 403 from API rate limiting',async()=>{
+ const fakeFetch=async()=>({ok:false,status:403,headers:{get:()=> '42'},clone:()=>({json:async()=>({message:'Resource not accessible by integration'})})});
+ await assert.rejects(getLatestRelease('https://github.com/Example/My-App',fakeFetch,'beta'),/دسترسی API را رد کرد/);
+});
