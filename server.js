@@ -2380,15 +2380,19 @@ app.get('/api/admin/update/check', auth, managerOnly, async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   const currentVersion = await getInstalledAppVersion();
   try {
-    const response = await fetch('https://api.github.com/repos/Mahdibr77/apk-store/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'APK-Store-Updater' },
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!response.ok) throw new Error('GitHub پاسخ معتبر نداد (HTTP ' + response.status + ').');
-    const release = await response.json();
+    // Reuse the shared authenticated/anonymous GitHub client: it applies the
+    // optional server-side token, short-lived cache, request queue and rate-limit
+    // cooldown. This endpoint must not bypass the common GitHub API controls.
+    const latest = await githubAppUpdater.getLatestRelease(
+      'https://github.com/Mahdibr77/apk-store',
+      undefined,
+      'stable',
+      { token: readSmartUpdateGithubToken() }
+    );
+    const release = latest.release;
+    const latestVersion = latest.version;
     const tag = String(release.tag_name || '');
     if (!/^v\d+\.\d+\.\d+$/.test(tag) || release.draft || release.prerelease) throw new Error('آخرین انتشار رسمی پایدار معتبر نیست.');
-    const latestVersion = tag.slice(1);
     const assets = Array.isArray(release.assets) ? release.assets.map(asset => asset.name) : [];
     const archiveName = 'APK-Store-' + latestVersion + '.zip';
     const checksumName = archiveName.replace(/\.zip$/, '.sha256');
