@@ -619,9 +619,9 @@
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
     $('backupPanel').hidden = !can('backup');
-    if ($('newGithubSettings')) $('newGithubSettings').hidden = me.role !== 'manager';
-    if ($('newDirectSection')) $('newDirectSection').hidden = me.role !== 'manager';
-    if ($('edGithubSettings')) $('edGithubSettings').hidden = me.role !== 'manager';
+    if ($('newGithubSettings')) $('newGithubSettings').hidden = !can('github');
+    if ($('newDirectSection')) $('newDirectSection').hidden = !can('github');
+    if ($('edGithubSettings')) $('edGithubSettings').hidden = !can('github');
     $('updaterPanel').hidden = !can('updater');
     $('smartUpdatePanel').hidden = !can('smartUpdate');
     if (can('updater')) loadUpdaterStatus();
