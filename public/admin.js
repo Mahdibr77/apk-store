@@ -708,6 +708,10 @@
     $('updateProgress').style.width = Math.max(0, Math.min(100, Number(st.progress) || 0)) + '%';
     var updateRunning = st.state === 'running' || st.state === 'busy';
     var statusIsFresh = st.updatedAt && Date.parse(st.updatedAt) >= updateRequestStartedAt - 1000;
+    // Ignore terminal responses fetched before the latest user-triggered run.
+    // This prevents a delayed poll containing an older "success" record from
+    // overwriting the queued/running status of the current update.
+    if (updateRequestStartedAt && !statusIsFresh && ['success', 'failed', 'up-to-date'].indexOf(st.state) !== -1) return;
     if (updateRequestPending && (updateRunning || (statusIsFresh && ['success', 'failed', 'up-to-date'].indexOf(st.state) !== -1))) updateRequestPending = false;
     $('updateCheck').disabled = updateRunning || updateRequestPending;
     $('updateRefresh').disabled = updateRunning || updateRequestPending;
@@ -718,10 +722,16 @@
     if (st.state === 'success') {
       var targetVersion = st.toVersion || st.version || '';
       var actualVersion = st.currentVersion || '';
-      // Older updater status files may have a success state but no target version.
-      // Compare against the freshly checked stable release, but never claim that
-      // this historical operation installed it.
-      if (!targetVersion && checkedLatestVersion && actualVersion === checkedLatestVersion) {
+      // A success record without a target version is legacy/stale data, not proof of installation.
+      // Never compare an incomplete historical status to the latest release and call it successful.
+      if (!targetVersion) {
+        $('updateStatus').textContent = 'نتیجه قبلی اطلاعات نسخه مقصد را ندارد و قابل تأیید نیست. برای نصب، یک بررسی و اجرای تازه انجام دهید.';
+        $('updateLatestBadge').textContent = 'نتیجه قدیمی یا ناقص';
+        $('updateLatestMessage').textContent = 'نسخه فعلی سرور ' + (actualVersion || 'نامشخص') + ' است؛ نصب نسخه جدید هنوز تأیید نشده است.';
+        $('updateLatestCard').dataset.state = 'warning';
+        $('updateLatestCard').hidden = false;
+        updateAvailable = !!checkedLatestVersion && !!actualVersion && actualVersion !== checkedLatestVersion;
+      } else if (checkedLatestVersion && actualVersion === checkedLatestVersion && targetVersion === checkedLatestVersion) {
         setCurrentAppVersion(actualVersion);
         $('updateCompareLatest').textContent = checkedLatestVersion;
         $('updateLatestVersion').textContent = checkedLatestVersion;

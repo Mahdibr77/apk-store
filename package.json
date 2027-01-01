@@ -1,6 +1,6 @@
 {
   "name": "apk-store",
-  "version": "2.2.13",
+  "version": "2.2.14",
   "private": true,
   "main": "server.js",
   "scripts": {
@@ -17,4 +17,4 @@
     "express-rate-limit": "^7.4.0",
     "helmet": "^7.1.0"
   }
-}
+}\n
