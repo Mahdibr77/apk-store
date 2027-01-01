@@ -46,7 +46,7 @@ test('AI DevOps control center is registered as a permission-controlled live adm
   assert.match(html, /id="devopsLogs"/);
   assert.match(admin, /\/api\/admin\/devops\/run/);
   assert.match(admin, /new EventSource\('\/api\/admin\/devops\/events'\)/);
-  assert.match(admin, /devopsPanel'\)\.hidden = me\.role !== 'manager'/);
+  assert.match(admin, /devopsPanel'\\)\\.hidden = !can\\('devops'\\)/);
   assert.match(tabs, /\['devops'.*'devopsPanel'\]/);
   assert.match(css, /AI DevOps Control Center/);
 });
