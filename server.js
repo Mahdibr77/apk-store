@@ -362,7 +362,7 @@ const rid = () => crypto.randomBytes(6).toString('hex');
 
 // حساب مدیر فقط از فرم راه‌اندازی اولیه‌ی داخل پنل ساخته می‌شود.
 // دسترسی‌های قابل تنظیم برای معاون‌ها (مدیر همیشه همه را دارد)
-const DEF_PERMS = { upload: true, edit: true, delete: false, password: false, template: false, look: false, ads: false, support: false, users: false, texts: false, panel: false, dlbtn: false };
+const DEF_PERMS = { upload: true, edit: true, delete: false, password: false, template: false, look: false, ads: false, support: false, users: false, texts: false, panel: false, dlbtn: false, backup: false, updater: false, smartUpdate: false, github: false, ops: false, devops: false };
 const PERM_KEYS = Object.keys(DEF_PERMS);
 const cleanPerms = p => { const o = {}; PERM_KEYS.forEach(k => { o[k] = !!(p && p[k]); }); return o; };
 const can = (u, k) => u.role === 'manager' || !!(u.perms && u.perms[k]);
@@ -398,8 +398,19 @@ function auth(req, res, next) {
   req.user = u; next();
 }
 function managerOnly(req, res, next) {
-  if (req.user.role !== 'manager') return res.status(403).json({ error: 'فقط مدیر به این بخش دسترسی دارد.' });
-  next();
+  if (req.user.role === 'manager') return next();
+  const p = req.path || '';
+  let permission = null;
+  if (p.startsWith('/api/admin/backup')) permission = 'backup';
+  else if (p.startsWith('/api/admin/devops')) permission = 'devops';
+  else if (p.startsWith('/api/admin/ops')) permission = 'ops';
+  else if (p.startsWith('/api/admin/smart-update') || p.startsWith('/api/admin/github-auto-updates') ||
+      p.startsWith('/api/admin/apps/from-github') || p.startsWith('/api/admin/apps/from-url') ||
+      /^\/api\/admin\/apps\/[^/]+\/(?:url\/update|github(?:\/|$))/.test(p) ||
+      p.startsWith('/api/admin/github/import-jobs') || p.startsWith('/api/admin/github/update-jobs')) permission = 'github';
+  else if (p.startsWith('/api/admin/update/')) permission = 'updater';
+  if (permission && can(req.user, permission)) return next();
+  return res.status(403).json({ error: 'فقط مدیر یا معاون دارای دسترسی مربوطه می‌تواند این بخش را اجرا کند.' });
 }
 const need = k => (req, res, next) =>
   can(req.user, k) ? next() : res.status(403).json({ error: 'مدیر این دسترسی را به شما نداده است.' });
