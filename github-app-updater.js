@@ -140,56 +140,47 @@ function selectReleaseAsset(assets, extension, pattern) {
   return asset;
 }
 
+let githubApiBlockedUntil = 0;
+let githubApiQueue = Promise.resolve();
+const githubReleaseCache = new Map();
 function githubApiError(response, body, channel) {
-  const status = Number(response.status) || 0, message = String(body && body.message || ''), h = response.headers;
-  const remaining = h && h.get ? h.get('x-ratelimit-remaining') : null;
-  const reset = h && h.get ? Number(h.get('x-ratelimit-reset')) : 0;
-  const retryAfter = h && h.get ? Number(h.get('retry-after')) : 0;
-  if ((status === 403 || status === 429) && (remaining === '0' || /rate limit|abuse detection|secondary rate/i.test(message) || status === 429)) {
-    const wait = retryAfter > 0 ? retryAfter : reset > 0 ? Math.max(1, reset - Math.floor(Date.now()/1000)) : 60;
-    return new Error('محدودیت درخواست GitHub فعال شده است. ' + (remaining === '0' ? 'سهمیه API تمام شده؛ ' : '') + 'حدود ' + Math.min(wait,3600) + ' ثانیه دیگر تلاش کنید. برای افزایش سهمیه، GitHub Token معتبر ثبت کنید.');
-  }
-  if(status===403) return new Error('GitHub دسترسی API را رد کرد (403). دسترسی مخزن، محدودیت سازمان یا مجوز توکن را بررسی کنید. پاسخ: '+(message||'بدون توضیح'));
-  if(status===404) return new Error('مخزن یا انتشار GitHub پیدا نشد (404). برای مخزن خصوصی، توکن با دسترسی خواندن Contents و Metadata ثبت کنید.');
-  if(status===401) return new Error('GitHub Token نامعتبر یا منقضی شده است (401). توکن را در تنظیمات بررسی کنید.');
-  return new Error('دریافت '+(channel==='beta'?'انتشارهای آزمایشی':'آخرین انتشار پایدار')+' GitHub ناموفق بود (HTTP '+status+'). '+message);
+ const status=Number(response.status)||0,message=String(body&&body.message||''),h=response.headers;
+ const remaining=h&&h.get?h.get('x-ratelimit-remaining'):null,reset=h&&h.get?Number(h.get('x-ratelimit-reset')):0,retry=h&&h.get?Number(h.get('retry-after')):0;
+ const rateLimited=(status===403||status===429)&&(remaining==='0'||/rate limit|abuse detection|secondary rate/i.test(message)||status===429);
+ const error=new Error(rateLimited?'محدودیت درخواست GitHub فعال شده است. بررسی نسخه‌ها تا پایان زمان محدودیت متوقف شد.':status===403?'GitHub دسترسی API را رد کرد (403). مجوز مخزن یا توکن را بررسی کنید. پاسخ: '+(message||'بدون توضیح'):status===404?'مخزن یا انتشار GitHub پیدا نشد (404). برای مخزن خصوصی، توکن با دسترسی خواندن Contents و Metadata ثبت کنید.':status===401?'GitHub Token نامعتبر یا منقضی شده است (401). توکن را در تنظیمات بررسی کنید.':'دریافت '+(channel==='beta'?'انتشارهای آزمایشی':'آخرین انتشار پایدار')+' GitHub ناموفق بود (HTTP '+status+'). '+message);
+ error.status=status;error.rateLimited=rateLimited;error.retryAfterMs=rateLimited?(retry>0?retry*1000:remaining==='0'&&reset>0?Math.max(1000,(reset-Math.floor(Date.now()/1000))*1000):60000):0;return error;
 }
-async function getLatestRelease(repo, fetchImpl, channel, options = {}) {
-  const parsed = typeof repo === 'string' ? parseGitHubRepo(repo) : repo;
-  const request = fetchImpl || fetch, selectedChannel = channel === 'beta' ? 'beta' : 'stable';
-  const baseUrl = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.name);
-  const headers = { Accept:'application/vnd.github+json', 'User-Agent':'APK-Store-Smart-App-Updater', 'X-GitHub-Api-Version':'2022-11-28' };
-  const token = typeof options.token === 'string' ? options.token.trim() : '';
-  if(token) headers.Authorization = 'Bearer '+token;
-  const endpoint = selectedChannel === 'stable' ? '/releases/latest' : '/releases?per_page=30';
-  let response = await request(baseUrl+endpoint,{headers,signal:AbortSignal.timeout(20000)});
-  if(!response.ok){
-    let body={}; try{body=await (response.clone?response.clone():response).json();}catch(_){}
-    const h=response.headers, remaining=h&&h.get?h.get('x-ratelimit-remaining'):null;
-    const limited=(response.status===403||response.status===429)&&(remaining==='0'||/rate limit|abuse detection|secondary rate/i.test(String(body.message||''))||response.status===429);
-    const retry=h&&h.get?Number(h.get('retry-after')):0, reset=h&&h.get?Number(h.get('x-ratelimit-reset')):0;
-    if(limited){const delay=retry>0?retry*1000:reset>0?Math.max(1000,(reset-Math.floor(Date.now()/1000))*1000):1500;if(delay<=10000){await new Promise(resolve=>setTimeout(resolve,delay));response=await request(baseUrl+endpoint,{headers,signal:AbortSignal.timeout(20000)});}}
-    if(!response.ok){let finalBody=body;try{finalBody=await (response.clone?response.clone():response).json();}catch(_){}throw githubApiError(response,finalBody,selectedChannel);}
-  }
-  let releases=await response.json();
-  if(selectedChannel==='stable') releases=[releases];
-  else {if(!Array.isArray(releases))throw new Error('پاسخ انتشارهای GitHub معتبر نیست.');releases=releases.filter(release=>release&&!release.draft);}
-
-  const eligible = releases.filter(release => {
-    if (!release || release.draft || (selectedChannel === 'stable' ? release.prerelease : !release.prerelease)) return false;
-    return /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(release.tag_name || ''));
-  });
-  if (!eligible.length) throw new Error(selectedChannel === 'beta' ? 'نسخه آزمایشی معتبر در GitHub پیدا نشد.' : 'انتشار پایدار معتبر در GitHub پیدا نشد.');
-  eligible.sort((a, b) => compareVersions(String(b.tag_name).replace(/^v/, ''), String(a.tag_name).replace(/^v/, '')) || new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
-  const release = eligible[0];
-  return { release, version: String(release.tag_name).replace(/^v/, '') };
+function isGithubRateLimited(){return Date.now()<githubApiBlockedUntil;}
+function queueGithubApiRequest(task){const next=githubApiQueue.then(task,task);githubApiQueue=next.catch(()=>{});return next;}
+async function getLatestRelease(repo,fetchImpl,channel,options={}){
+ const parsed=typeof repo==='string'?parseGitHubRepo(repo):repo,request=fetchImpl||fetch,selectedChannel=channel==='beta'?'beta':'stable',token=typeof options.token==='string'?options.token.trim():'';
+ const crypto=require('crypto'),tokenKey=token?crypto.createHash('sha256').update(token).digest('hex'):'anonymous';
+ const cacheKey=String(parsed.fullName||(parsed.owner+'/'+parsed.name)).toLowerCase()+':'+selectedChannel+':'+tokenKey;
+ const cached=githubReleaseCache.get(cacheKey);if(cached&&cached.expiresAt>Date.now())return cached.value;
+ return queueGithubApiRequest(async()=>{
+  const fresh=githubReleaseCache.get(cacheKey);if(fresh&&fresh.expiresAt>Date.now())return fresh.value;
+  if(isGithubRateLimited()){const error=new Error('درخواست‌های GitHub موقتاً متوقف شده‌اند؛ پس از پایان محدودیت دوباره بررسی کنید.');error.status=429;error.rateLimited=true;error.retryAfterMs=githubApiBlockedUntil-Date.now();throw error;}
+  const baseUrl='https://api.github.com/repos/'+encodeURIComponent(parsed.owner)+'/'+encodeURIComponent(parsed.name),headers={Accept:'application/vnd.github+json','User-Agent':'APK-Store-Smart-App-Updater','X-GitHub-Api-Version':'2022-11-28'};
+  if(token)headers.Authorization='Bearer '+token;
+  const endpoint=selectedChannel==='stable'?'/releases/latest':'/releases?per_page=30';
+  const response=await request(baseUrl+endpoint,{headers,signal:AbortSignal.timeout(20000)});
+  if(!response.ok){let body={};try{body=await(response.clone?response.clone():response).json();}catch(_){}const error=githubApiError(response,body,selectedChannel);if(error.rateLimited)githubApiBlockedUntil=Math.max(githubApiBlockedUntil,Date.now()+error.retryAfterMs);throw error;}
+  let releases=await response.json();if(selectedChannel==='stable')releases=[releases];else{if(!Array.isArray(releases))throw new Error('پاسخ انتشارهای GitHub معتبر نیست.');releases=releases.filter(release=>release&&!release.draft);}
+  const eligible=releases.filter(release=>release&&!release.draft&&(selectedChannel==='stable'?!release.prerelease:release.prerelease)&&/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(release.tag_name||'')));
+  if(!eligible.length)throw new Error(selectedChannel==='beta'?'نسخه آزمایشی معتبر در GitHub پیدا نشد.':'انتشار پایدار معتبر در GitHub پیدا نشد.');
+  eligible.sort((a,b)=>compareVersions(String(b.tag_name).replace(/^v/,''),String(a.tag_name).replace(/^v/,''))||new Date(b.published_at||b.created_at||0)-new Date(a.published_at||a.created_at||0));
+  const release=eligible[0],value={release,version:String(release.tag_name).replace(/^v/,'')};githubReleaseCache.set(cacheKey,{value,expiresAt:Date.now()+60000});return value;
+});
 }
 
-async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl, onProgress) {
+async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl, onProgress, options = {}) {
   const request = fetchImpl || fetch;
   if (Number(asset.size) > maxBytes) throw new Error('حجم فایل انتشار از سقف مجاز سرور بیشتر است.');
+  const assetUrl = new URL(asset.browser_download_url);
+  const downloadHeaders = { Accept: 'application/octet-stream', 'User-Agent': 'APK-Store-Smart-App-Updater' };
+  if (options.token && assetUrl.hostname === 'github.com') downloadHeaders.Authorization = 'Bearer ' + options.token;
   const response = await request(asset.browser_download_url, {
-    headers: { Accept: 'application/octet-stream', 'User-Agent': 'APK-Store-Smart-App-Updater' },
+    headers: downloadHeaders,
     redirect: 'follow',
     signal: AbortSignal.timeout(120000)
   });
@@ -219,4 +210,4 @@ async function downloadReleaseAsset(asset, destination, maxBytes, fetchImpl, onP
   }
 }
 
-module.exports = { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease, downloadReleaseAsset, githubApiError };
+module.exports = { parseGitHubRepo, compareVersions, selectReleaseAsset, inspectApkAbis, selectApkAssetForAbis, sameAbiSet, getLatestRelease, downloadReleaseAsset, githubApiError, isGithubRateLimited };

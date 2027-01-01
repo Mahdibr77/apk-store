@@ -121,3 +121,10 @@ test('APK scanner refuses a downloaded asset with a different ABI', async () => 
     await fs.rm(temp, { recursive: true, force: true });
   }
 });
+
+test('does not retry rate-limit errors and forwards the GitHub token',async()=>{
+ const apps=[{id:'limited',name:'Limited App',version:'1.0.0',ext:'exe',githubSource:{repo:'https://github.com/example/limited'}}];
+ let calls=0,tokenSeen='';const rateError=new Error('GitHub API rate limited');rateError.rateLimited=true;rateError.status=403;
+ const scanner=createAutomaticGithubUpdates({apps,maxBytes:1000,intervalMs:3600000,smartSettings:{enabled:true,mode:'hybrid',retryLimit:4,maxConcurrent:1},getGitHubToken:()=> 'test-github-token',updater:{parseGitHubRepo:value=>value,getLatestRelease:async(_repo,_fetch,_channel,opts)=>{calls++;tokenSeen=opts.token;throw rateError;}},replaceApp:async()=>{throw new Error('must not replace');}});
+ const result=await scanner.runNow();assert.equal(calls,1);assert.equal(tokenSeen,'test-github-token');assert.equal(result.failed,1);assert.match(result.apps[0].message,/rate limited/);
+});

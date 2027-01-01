@@ -1822,7 +1822,7 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
     if (!ft) throw new Error('نوع فایل دیگر در فروشگاه مجاز نیست.');
     tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-github-import-'));
     const downloaded = path.join(tempDir, 'incoming.' + extension);
-    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK);
+    await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK, undefined, undefined, { token: readSmartUpdateGithubToken() });
     const stat = await fsp.stat(downloaded);
     if (!stat.isFile() || stat.size !== Number(asset.size) || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
     const hash = await sha256(downloaded);
@@ -1908,7 +1908,7 @@ async function runGithubImportJob(job) {
     if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('تا پایان عملیات بکاپ یا بازیابی صبر کنید.');
     if (busy.size) throw new Error('ابتدا عملیات فایل‌های فعال را تمام کنید.');
     const repoInfo = githubAppUpdater.parseGitHubRepo(job.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, job.channel);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, job.channel, { token: readSmartUpdateGithubToken() });
     const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, job.extension, job.assetPattern);
     if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای فایل انتخاب‌شده checksum معتبر SHA-256 ارائه نکرده است.');
     if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1 || Number(asset.size) > MAX_APK) throw new Error('حجم فایل انتشار از سقف مجاز فروشگاه بیشتر است.');
@@ -1922,7 +1922,7 @@ async function runGithubImportJob(job) {
     await githubAppUpdater.downloadReleaseAsset(asset, downloaded, MAX_APK, undefined, (received, total) => {
       const ratio = total > 0 ? Math.min(1, received / total) : 0;
       update('downloading', 18 + Math.floor(ratio * 54), 'در حال دانلود فایل از GitHub…', { downloaded: received, total: total || job.total });
-    });
+    }, { token: readSmartUpdateGithubToken() });
     const stat = await fsp.stat(downloaded);
     if (!stat.isFile() || stat.size !== Number(asset.size) || stat.size < 1 || stat.size > MAX_APK) throw new Error('اندازه فایل دریافتی معتبر نیست.');
     update('verifying', 76, 'دانلود کامل شد؛ در حال بررسی SHA-256 و سلامت فایل…', { downloaded: stat.size, total: stat.size });
@@ -2119,7 +2119,7 @@ app.get('/api/admin/apps/:id/github/check', auth, managerOnly, async (req, res) 
   try {
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'ابتدا مخزن GitHub این برنامه را ثبت کنید.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel, { token: readSmartUpdateGithubToken() });
     const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
     const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
@@ -2170,7 +2170,7 @@ async function runGithubUpdateJob(job) {
     if (manualBackupInProgress || backupRestoreInProgress || backupAutomation.isRunning()) throw new Error('به دلیل اجرای بکاپ یا بازیابی، عملیات متوقف شد.');
     if (sessions.some(session => session.replaceId === appRecord.id)) throw new Error('برای این برنامه آپلود جایگزینی دستی نیمه‌تمام وجود دارد.');
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel, { token: readSmartUpdateGithubToken() });
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
     if (comparison === null) throw new Error('نسخه فعلی برنامه معتبر نیست.');
     if (comparison >= 0) {
@@ -2196,7 +2196,7 @@ async function runGithubUpdateJob(job) {
         lastProgressSave = Date.now();
         progressSave = progressSave.then(() => saveGithubJobs()).catch(error => console.error('GitHub update progress save failed:', error));
       }
-    });
+    }, { token: readSmartUpdateGithubToken() });
     await progressSave;
     job.phase = 'verifying'; job.progress = 75; job.message = 'بررسی SHA-256، نوع فایل و معماری روی سرور…'; job.updatedAt = Date.now(); await saveGithubJobs();
     const actualDigest = await sha256(downloaded);
@@ -2244,7 +2244,7 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
   try {
     if (!appRecord.githubSource || !appRecord.githubSource.repo) return res.status(400).json({ error: 'منبع GitHub ثبت نشده است.' });
     const repoInfo = githubAppUpdater.parseGitHubRepo(appRecord.githubSource.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, appRecord.githubSource.channel, { token: readSmartUpdateGithubToken() });
     const targetAbis = String(appRecord.ext || '').toLowerCase() === 'apk' ? await githubAppUpdater.inspectApkAbis(path.join(APK_DIR, appRecord.file)) : null;
     const asset = targetAbis ? githubAppUpdater.selectApkAssetForAbis(latest.release.assets, targetAbis, appRecord.githubSource.assetPattern) : githubAppUpdater.selectReleaseAsset(latest.release.assets, appRecord.ext, appRecord.githubSource.assetPattern);
     const comparison = githubAppUpdater.compareVersions(appRecord.version, latest.version);
@@ -2255,7 +2255,7 @@ app.get('/api/admin/apps/:id/github/download', auth, managerOnly, async (req, re
     const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'apk-store-manual-github-'));
     const tempFile = path.join(tempDir, asset.name);
     try {
-      await githubAppUpdater.downloadReleaseAsset(asset, tempFile, maxBytes);
+      await githubAppUpdater.downloadReleaseAsset(asset, tempFile, maxBytes, undefined, undefined, { token: readSmartUpdateGithubToken() });
       const actualDigest = await sha256(tempFile);
       if (actualDigest !== String(asset.digest).slice(7).toLowerCase()) throw new Error('تأیید SHA-256 فایل دانلودشده ناموفق بود.');
       if (targetAbis) {

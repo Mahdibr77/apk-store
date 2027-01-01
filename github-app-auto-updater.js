@@ -143,6 +143,7 @@ function createAutomaticGithubUpdates(options) {
           break;
         } catch (error) {
           releaseError = error;
+          if (error && error.rateLimited) break;
           if (attempt < config.retryLimit) await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1000 * (2 ** attempt))));
         }
       }
@@ -176,7 +177,7 @@ function createAutomaticGithubUpdates(options) {
       tempDir = await fsp.mkdtemp(path.join(tempRoot, 'apk-store-github-update-'));
       activeTempDirs.add(tempDir);
       const downloaded = path.join(tempDir, asset.name);
-      await github.downloadReleaseAsset(asset, downloaded, maxBytes);
+      await github.downloadReleaseAsset(asset, downloaded, maxBytes, undefined, undefined, { token: getGitHubToken() });
       const actualDigest = await digestFile(downloaded);
       const expectedDigest = String(asset.digest).slice(7).toLowerCase();
       if (actualDigest !== expectedDigest) throw new Error('تأیید SHA-256 فایل ناموفق بود.');
