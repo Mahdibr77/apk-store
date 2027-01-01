@@ -5,7 +5,7 @@
   var nf = new Intl.NumberFormat('fa-IR');
   var fmt = function (b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var PERMS = [['upload', 'آپلود فایل'], ['edit', 'ویرایش فایل'], ['delete', 'حذف فایل'], ['password', 'رمز دانلود'], ['template', 'قالب سایت'], ['look', 'ظاهر، لوگو و فونت'], ['ads', 'تبلیغات و بنر'], ['support', 'پشتیبانی'], ['users', 'مدیریت معاون‌ها'], ['texts', 'ویرایش متن‌ها'], ['panel', 'قالب و لوگوی پنل'], ['dlbtn', 'دکمه‌ی دانلود']];
+  var PERMS = [['upload', 'آپلود فایل'], ['edit', 'ویرایش فایل'], ['delete', 'حذف فایل'], ['password', 'رمز دانلود'], ['template', 'قالب سایت'], ['look', 'ظاهر، لوگو و فونت'], ['ads', 'تبلیغات و بنر'], ['support', 'پشتیبانی'], ['users', 'مدیریت معاون‌ها'], ['texts', 'ویرایش متن‌ها'], ['panel', 'قالب و لوگوی پنل'], ['dlbtn', 'دکمه‌ی دانلود'], ['backup', 'مدیریت بکاپ و بازیابی'], ['updater', 'به‌روزرسانی خود APK-Store'], ['smartUpdate', 'به‌روزرسانی هوشمند تنظیمات و زمان‌بندی'], ['github', 'بررسی و انتشار برنامه‌ها از GitHub'], ['ops', 'سلامت سرور، اسکن و اعلان‌ها'], ['devops', 'AI DevOps، تست و اصلاحیه‌ها']];
   var permBox = function (k) { return document.getElementById('p' + k.charAt(0).toUpperCase() + k.slice(1)); };
   var can = function (k) { return !!me && (me.role === 'manager' || !!(me.perms && me.perms[k])); };
   var me = null, resumeTarget = null, udMode = null, edApp = null, pdApp = null, githubAutoTimer = null;
@@ -618,15 +618,15 @@
     $('who').replaceChildren(isolatedText(me.username), ' — ', el('span', '', me.role === 'manager' ? 'مدیر' : 'معاون'));
     var sp = ['template', 'look', 'ads', 'support'].filter(can);
     $('usersPanel').hidden = !can('users');
-    $('backupPanel').hidden = me.role !== 'manager';
-    if ($('newGithubSettings')) $('newGithubSettings').hidden = me.role !== 'manager';
-    if ($('newDirectSection')) $('newDirectSection').hidden = me.role !== 'manager';
-    if ($('edGithubSettings')) $('edGithubSettings').hidden = me.role !== 'manager';
-    $('updaterPanel').hidden = me.role !== 'manager';
-    $('smartUpdatePanel').hidden = me.role !== 'manager';
-    if (me.role === 'manager') loadUpdaterStatus();
-    if (me.role === 'manager') loadBackupAutomation();
-    if (me.role === 'manager') loadGithubAutoStatus();
+    $('backupPanel').hidden = !can('backup');
+    if ($('newGithubSettings')) $('newGithubSettings').hidden = !can('github');
+    if ($('newDirectSection')) $('newDirectSection').hidden = !can('github');
+    if ($('edGithubSettings')) $('edGithubSettings').hidden = !can('github');
+    $('updaterPanel').hidden = !can('updater');
+    $('smartUpdatePanel').hidden = !can('smartUpdate');
+    if (can('updater')) loadUpdaterStatus();
+    if (can('backup')) loadBackupAutomation();
+    if (can('smartUpdate') || can('github')) loadGithubAutoStatus();
     $('settingsPanel').dataset.perms = sp.join(' ');
     $('settingsPanel').hidden = !sp.length;
     $('bannersPanel').hidden = !can('ads');
@@ -637,8 +637,8 @@
     $('pwBox').hidden = !can('password');
     if (!can('upload')) $('pendPanel').hidden = true;
     api('GET', '/api/admin/config').then(function (c) { allowed = c.all ? null : c.exts; maxBytes = Number(c.maxBytes) || 0; $('extHint').textContent = c.all ? '(همه‌ی فرمت‌ها)' : '(' + c.exts.join(' · ') + ')'; }).catch(function () {});
-    $('opsPanel').hidden = me.role !== 'manager';
-    $('devopsPanel').hidden = me.role !== 'manager';
+    $('opsPanel').hidden = !can('ops');
+    $('devopsPanel').hidden = !can('devops');
 
     loadApps(); if (can('upload')) loadPending(); if (can('users')) loadUsers();
   }
