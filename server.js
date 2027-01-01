@@ -404,11 +404,11 @@ function managerOnly(req, res, next) {
   if (p.startsWith('/api/admin/backup')) permission = 'backup';
   else if (p.startsWith('/api/admin/devops')) permission = 'devops';
   else if (p.startsWith('/api/admin/ops')) permission = 'ops';
-  else if (p.startsWith('/api/admin/smart-update') || p.startsWith('/api/admin/github-auto-updates') ||
-      p.startsWith('/api/admin/apps/from-github') || p.startsWith('/api/admin/apps/from-url') ||
+  else if (p.startsWith('/api/admin/smart-update') || p.startsWith('/api/admin/github-auto-updates')) permission = 'smartUpdate';
+  else if (p.startsWith('/api/admin/apps/from-github') || p.startsWith('/api/admin/apps/from-url') ||
       /^\/api\/admin\/apps\/[^/]+\/(?:url\/update|github(?:\/|$))/.test(p) ||
       p.startsWith('/api/admin/github/import-jobs') || p.startsWith('/api/admin/github/update-jobs')) permission = 'github';
-  else if (p.startsWith('/api/admin/update/')) permission = 'updater';
+  else if (p === '/api/admin/update' || p.startsWith('/api/admin/update/')) permission = 'updater';
   if (permission && can(req.user, permission)) return next();
   return res.status(403).json({ error: 'فقط مدیر یا معاون دارای دسترسی مربوطه می‌تواند این بخش را اجرا کند.' });
 }
