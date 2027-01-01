@@ -371,3 +371,8 @@ The default model identifiers are editable suggestions, not guarantees of accoun
 ## Latest release: v2.2.9
 
 This release adds live server-side progress for GitHub imports and replacements, including byte-level download progress, integrity verification, and publication stages in both the Upload and Edit sections.
+
+
+## Version 2.2.16 — Granular Deputy Permissions
+
+The manager can independently grant or withhold deputy access to backup and recovery, the APK-Store updater, Smart Update settings, GitHub app operations, server health and scanning, and AI DevOps. Existing deputy permissions are preserved; newly introduced capabilities are disabled by default. Access is enforced by the server as well as hidden from the deputy panel when not granted.
