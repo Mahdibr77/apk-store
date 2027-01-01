@@ -893,8 +893,30 @@
   function smartUpdateSettingsPayload() {
     return { enabled: $('smartUpdateEnabled').checked, mode: $('smartUpdateMode').value, intervalMinutes: Number($('smartUpdateInterval').value), channel: $('smartUpdateChannel').value, maxConcurrent: Number($('smartUpdateConcurrency').value), retryLimit: Number($('smartUpdateRetries').value), startupScan: $('smartUpdateStartupScan').checked, cleanupEnabled: $('smartCleanupEnabled').checked, cleanupIntervalSeconds: readSmartDuration('smartCleanupIntervalValue', 'smartCleanupIntervalUnit'), tempRetentionSeconds: readSmartDuration('smartTempRetentionValue', 'smartTempRetentionUnit') };
   }
+  function loadSmartGithubTokenStatus() {
+    api('GET','/api/admin/smart-update/github-token').then(function(data){
+      var configured=!!data.configured;
+      $('smartGithubTokenState').textContent=configured?'توکن فعال است':'بدون توکن';
+      $('smartGithubTokenState').classList.toggle('is-active',configured);
+      $('smartGithubTokenRemove').disabled=!configured;
+    }).catch(function(error){$('smartGithubTokenState').textContent='وضعیت نامشخص';$('smartGithubTokenMessage').textContent=error.message;});
+  }
+  $('smartGithubTokenToggle').onclick=function(){var field=$('smartGithubToken');field.type=field.type==='password'?'text':'password';this.textContent=field.type==='password'?'نمایش':'پنهان';};
+  $('smartGithubTokenSave').onclick=function(){
+    var button=this,token=$('smartGithubToken').value.trim();if(!token){$('smartGithubTokenMessage').textContent='ابتدا توکن را وارد کنید.';return;}
+    button.disabled=true;$('smartGithubTokenMessage').textContent='در حال ذخیره امن توکن…';
+    api('PUT','/api/admin/smart-update/github-token',{token:token}).then(function(){
+      $('smartGithubToken').value='';$('smartGithubToken').type='password';$('smartGithubTokenToggle').textContent='نمایش';
+      $('smartGithubTokenMessage').textContent='توکن به‌صورت امن روی سرور ذخیره شد.';loadSmartGithubTokenStatus();saveToast('اتصال امن GitHub ذخیره شد.',true);
+    }).catch(function(error){$('smartGithubTokenMessage').textContent='ذخیره توکن ناموفق بود: '+error.message;}).finally(function(){button.disabled=false;});
+  };
+  $('smartGithubTokenRemove').onclick=function(){
+    var button=this;if(button.disabled||!window.confirm('توکن GitHub از سرور حذف شود؟'))return;button.disabled=true;
+    api('DELETE','/api/admin/smart-update/github-token').then(function(){$('smartGithubTokenMessage').textContent='توکن حذف شد؛ درخواست‌ها با سهمیه عمومی GitHub انجام می‌شوند.';loadSmartGithubTokenStatus();saveToast('توکن GitHub حذف شد.',true);}).catch(function(error){$('smartGithubTokenMessage').textContent='حذف توکن ناموفق بود: '+error.message;}).finally(function(){button.disabled=false;});
+  };
   function loadSmartUpdateSettings() {
     if (!smartUpdateActive()) return;
+    loadSmartGithubTokenStatus();
     api('GET', '/api/admin/smart-update/settings').then(function (data) {
       if (!smartUpdateActive()) return;
       var s = data.settings || {};
