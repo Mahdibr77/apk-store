@@ -896,7 +896,7 @@
   function loadSmartGithubTokenStatus() {
     api('GET','/api/admin/smart-update/github-token').then(function(data){
       var configured=!!data.configured;
-      $('smartGithubTokenState').textContent=configured?'توکن فعال است':'بدون توکن';
+      $('smartGithubTokenState').textContent=configured?'توکن فعال است':'بدون توکن · حالت پیش‌فرض';
       $('smartGithubTokenState').classList.toggle('is-active',configured);
       $('smartGithubTokenRemove').disabled=!configured;
     }).catch(function(error){$('smartGithubTokenState').textContent='وضعیت نامشخص';$('smartGithubTokenMessage').textContent=error.message;});
@@ -912,7 +912,7 @@
   };
   $('smartGithubTokenRemove').onclick=function(){
     var button=this;if(button.disabled||!window.confirm('توکن GitHub از سرور حذف شود؟'))return;button.disabled=true;
-    api('DELETE','/api/admin/smart-update/github-token').then(function(){$('smartGithubTokenMessage').textContent='توکن حذف شد؛ درخواست‌ها با سهمیه عمومی GitHub انجام می‌شوند.';loadSmartGithubTokenStatus();saveToast('توکن GitHub حذف شد.',true);}).catch(function(error){$('smartGithubTokenMessage').textContent='حذف توکن ناموفق بود: '+error.message;}).finally(function(){button.disabled=false;});
+    api('DELETE','/api/admin/smart-update/github-token').then(function(){$('smartGithubTokenMessage').textContent='توکن حذف شد؛ سیستم بدون توکن و با سهمیه عمومی GitHub ادامه می‌دهد.';loadSmartGithubTokenStatus();saveToast('توکن GitHub حذف شد.',true);}).catch(function(error){$('smartGithubTokenMessage').textContent='حذف توکن ناموفق بود: '+error.message;}).finally(function(){button.disabled=false;});
   };
   function loadSmartUpdateSettings() {
     if (!smartUpdateActive()) return;
