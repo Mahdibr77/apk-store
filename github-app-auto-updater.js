@@ -46,6 +46,7 @@ function createAutomaticGithubUpdates(options) {
   const maxBytes = options.maxBytes;
   const replaceApp = options.replaceApp;
   const getAppFile = options.getAppFile;
+  const getGitHubToken = typeof options.getGitHubToken === 'function' ? options.getGitHubToken : () => '';
   const persistApp = options.persistApp || (async () => {});
   const intervalMsDefault = Math.max(15 * 60 * 1000, Math.min(7 * 24 * 60 * 60 * 1000, Number(options.intervalMs) || 6 * 60 * 60 * 1000));
   let config = normalizeConfig(options.smartSettings, intervalMsDefault);
@@ -137,7 +138,7 @@ function createAutomaticGithubUpdates(options) {
       let latest, releaseError;
       for (let attempt = 0; attempt <= config.retryLimit; attempt++) {
         try {
-          latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel || config.channel);
+          latest = await github.getLatestRelease(repo, undefined, app.githubSource.channel || config.channel, { token: getGitHubToken() });
           releaseError = null;
           break;
         } catch (error) {

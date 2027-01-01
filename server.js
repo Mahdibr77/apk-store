@@ -1714,6 +1714,9 @@ async function replaceAppFromGithub(appRecord, downloadedPath, version, asset, m
 }
 
 const SMART_UPDATE_SETTINGS_FILE = path.join(DATA_DIR, 'smart-update-settings.json');
+const SMART_UPDATE_GITHUB_TOKEN_FILE = path.join(DATA_DIR, 'smart-update-github-token.json');
+function readSmartUpdateGithubToken(){try{const d=JSON.parse(fs.readFileSync(SMART_UPDATE_GITHUB_TOKEN_FILE,'utf8'));return typeof d.token==='string'?d.token:'';}catch(_){return '';}}
+async function writeSmartUpdateGithubToken(token){const temp=SMART_UPDATE_GITHUB_TOKEN_FILE+'.tmp-'+process.pid;await fsp.writeFile(temp,JSON.stringify({token,updatedAt:new Date().toISOString()}),{mode:0o600,flag:'wx'});await fsp.rename(temp,SMART_UPDATE_GITHUB_TOKEN_FILE);await fsp.chmod(SMART_UPDATE_GITHUB_TOKEN_FILE,0o600).catch(()=>{});}
 const SMART_UPDATE_DEFAULTS = { enabled: true, mode: 'hybrid', intervalMinutes: 60, channel: 'stable', maxConcurrent: 1, retryLimit: 2, startupScan: true, cleanupEnabled: true, cleanupIntervalSeconds: 21600, tempRetentionSeconds: 21600 };
 const smartUpdateSettingsDB = store(SMART_UPDATE_SETTINGS_FILE);
 function normalizeSmartUpdateSettings(input) {
@@ -1736,11 +1739,15 @@ function normalizeSmartUpdateSettings(input) {
 let smartUpdateSettings = normalizeSmartUpdateSettings(smartUpdateSettingsDB.arr[0] || SMART_UPDATE_DEFAULTS);
 const githubAutoUpdater = createAutomaticGithubUpdates({
   apps, maxBytes: MAX_APK, replaceApp: replaceAppFromGithub, smartSettings: smartUpdateSettings,
+  getGitHubToken: readSmartUpdateGithubToken,
   getAppFile: appRecord => path.join(APK_DIR, appRecord.file),
   persistApp: () => appsDB.save(),
   intervalMs: Math.max(1, Math.min(168, Number(process.env.GITHUB_APP_UPDATE_INTERVAL_HOURS) || 6)) * 60 * 60 * 1000,
   onStatus: status => { try { fs.writeFileSync(path.join(DATA_DIR, 'github-auto-update-status.json'), JSON.stringify(status, null, 2), { mode: 0o600 }); } catch (error) { console.error('GitHub update status write:', error); } }
 });
+app.get('/api/admin/smart-update/github-token',auth,managerOnly,(_req,res)=>{res.setHeader('Cache-Control','no-store, private');res.json({configured:Boolean(readSmartUpdateGithubToken())});});
+app.put('/api/admin/smart-update/github-token',auth,managerOnly,async(req,res)=>{const token=typeof(req.body||{}).token==='string'?req.body.token.trim():'';if(!token||token.length>512||!/^(github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]{20,}|[A-Fa-f0-9]{40})$/.test(token))return res.status(400).json({error:'قالب GitHub Token معتبر نیست.'});try{await writeSmartUpdateGithubToken(token);res.setHeader('Cache-Control','no-store, private');res.json({ok:true,configured:true});}catch(_){res.status(500).json({error:'ذخیره امن GitHub Token ناموفق بود.'});}});
+app.delete('/api/admin/smart-update/github-token',auth,managerOnly,async(_req,res)=>{try{await fsp.unlink(SMART_UPDATE_GITHUB_TOKEN_FILE).catch(e=>{if(e.code!=='ENOENT')throw e;});res.setHeader('Cache-Control','no-store, private');res.json({ok:true,configured:false});}catch(_){res.status(500).json({error:'حذف GitHub Token ناموفق بود.'});}});
 app.get('/api/admin/smart-update/settings', auth, managerOnly, (_req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.json({ settings: smartUpdateSettings, status: githubAutoUpdater.getStatus() });
@@ -1807,7 +1814,7 @@ app.post('/api/admin/apps/from-github', auth, need('upload'), managerOnly, async
   let tempDir = null, storedFile = null, storedIcon = null;
   try {
     const repoInfo = githubAppUpdater.parseGitHubRepo(source.repo);
-    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, source.channel);
+    const latest = await githubAppUpdater.getLatestRelease(repoInfo, undefined, source.channel, { token: readSmartUpdateGithubToken() });
     const asset = githubAppUpdater.selectReleaseAsset(latest.release.assets, extension, source.assetPattern);
     if (!/^sha256:[a-f0-9]{64}$/i.test(String(asset.digest || ''))) throw new Error('GitHub برای فایل انتخاب‌شده checksum معتبر SHA-256 ارائه نکرده است.');
     if (!Number.isSafeInteger(Number(asset.size)) || Number(asset.size) < 1 || Number(asset.size) > MAX_APK) throw new Error('حجم فایل انتشار از سقف مجاز فروشگاه بیشتر است.');
